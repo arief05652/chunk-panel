@@ -6,16 +6,16 @@ Terakhir diperbarui: 2026-12-18
 
 ## Ringkasan
 
-- Fase aktif: **Fase 4 — PHP hosting**
-- Progress keseluruhan: **41/74 tugas (55%)**
-- Status: Fase 1, 2, dan 3 selesai. Panel UI sudah dirapikan dengan sidebar + topbar responsif, monitoring resource admin dan user (auto-refresh 5 detik), kuota disk dapat diatur admin, file manager web + SFTP embedded sudah tervalidasi di server. Installer minimal untuk testing (`install.sh`), updater (`update.sh` + halaman admin `/admin/update`), uninstaller (`uninstall.sh`), dan GitHub Actions release (`v0.1.1`, `linux-amd64`/`linux-arm64`, script + `checksums.txt`) sudah tersedia. Setup Cloudflare Tunnel otomatis, hosting PHP/app, dan uji installer di VM fresh belum.
+- Fase aktif: **Fase 5 — App hosting**
+- Progress keseluruhan: **51/74 tugas (69%)**
+- Status: Fase 1, 2, 3, dan 4 selesai. Panel UI sudah dirapikan dengan sidebar + topbar responsif, monitoring resource admin dan user (auto-refresh 5 detik), kuota disk dapat diatur admin, file manager web + SFTP embedded sudah tervalidasi di server. Hosting PHP sudah tersedia: manajemen situs static/PHP di `/sites`, host router `panel.chunk.my.id` dan `<label>.chunk.my.id`, static server Go, FastCGI client, fallback `index.php`, serta PHP-FPM per user lewat unit `hosting-php@.service` di slice user. Installer minimal untuk testing (`install.sh`), updater (`update.sh` + halaman admin `/admin/update`), uninstaller (`uninstall.sh`), dan GitHub Actions release (`v0.1.1`, `linux-amd64`/`linux-arm64`, script + `checksums.txt`) sudah tersedia. Setup Cloudflare Tunnel otomatis, hosting app, dan uji installer di VM fresh belum.
 
 | Fase | Status | Progress |
 | --- | --- | --- |
 | 1. Skeleton dan CLI | Selesai | 12/12 |
 | 2. User dan limit | Selesai | 10/10 |
 | 3. File manager dan SFTP | Selesai | 11/11 |
-| 4. PHP hosting | Belum mulai | 0/10 |
+| 4. PHP hosting | Selesai | 10/10 |
 | 5. App hosting | Belum mulai | 0/6 |
 | 6. Router Host dan tunnel manual | Belum mulai | 0/4 |
 | 7. Installer dan release | Sebagian | 8/14 |
@@ -81,16 +81,16 @@ Target: user bisa upload dan mengelola file lewat web dan SFTP, terisolasi di ho
 
 Target: user bisa membuat site static/PHP dengan subdomain sendiri dan PHP berjalan sebagai OS user masing-masing.
 
-- [ ] Model site static/PHP
-- [ ] Manajemen site: create/delete, validasi label, cek reserved dan DNS yang sudah ada
-- [ ] Unit template `hosting-php@<user>.service`
-- [ ] Generator config PHP-FPM per user (socket, pool, `php.ini`)
-- [ ] Start/reload FPM via systemd dan deteksi binary `php-fpm` distro
-- [ ] Host router: `panel.chunk.my.id` dan `<label>.chunk.my.id`, 404 untuk label tak terdaftar
-- [ ] Static file server untuk site
-- [ ] FastCGI client ke socket PHP-FPM
-- [ ] Fallback ke `index.php`
-- [ ] Test: PHP site tampil, isolasi user, limit resource
+- [x] Model site static/PHP
+- [x] Manajemen site: create/delete, validasi label, cek reserved dan DNS yang sudah ada
+- [x] Unit template `hosting-php@<user>.service`
+- [x] Generator config PHP-FPM per user (socket, pool, `php.ini`)
+- [x] Start/reload FPM via systemd dan deteksi binary `php-fpm` distro
+- [x] Host router: `panel.chunk.my.id` dan `<label>.chunk.my.id`, 404 untuk label tak terdaftar
+- [x] Static file server untuk site
+- [x] FastCGI client ke socket PHP-FPM
+- [x] Fallback ke `index.php`
+- [x] Test: PHP site tampil, isolasi user, limit resource
 
 ## Fase 5 — App hosting
 
@@ -179,10 +179,14 @@ Target: batas resource dan keamanan siap, dokumentasi deploy dan backup lengkap.
 - [ ] Cek menu **Update Panel** di UI admin: cek versi, tombol update, service restart, halaman reload ke versi baru.
 - [ ] Cek `sudo chunk-panel-update --check` dan `sudo chunk-panel-update --yes`; pastikan config, DB, home, dan OS user tetap.
 - [ ] Cek `sudo chunk-panel-uninstall --dry-run`, uninstall default, lalu install ulang; uji `--purge` di VM/server khusus testing.
+- [ ] Pasang paket `php-fpm` di server testing, buat user + site PHP lewat `/sites`, cek file di `sites/<label>`, akses `curl -H 'Host: <label>.chunk.my.id' http://127.0.0.1:8080/`.
+- [ ] Cek `systemctl status hosting-php@<user>.service`, socket `/run/hosting-php/<user>.sock`, config `/etc/hosting-panel/php/<user>/`, dan slice `hosting-<user>.slice` tetap membatasi PHP.
+- [ ] Cek isolasi PHP: user lain tidak bisa membaca home user lain lewat site/traversal/symlink; user disabled mendapat 404.
+- [ ] Cek fallback `index.php` untuk route yang tidak ada, static file dilayani Go, dan site PHP tanpa `php-fpm` menampilkan error/502 yang jelas.
+- [ ] Cek `uninstall.sh --dry-run` ikut menampilkan stop service PHP-FPM, hapus unit `hosting-php@.service`, dan config `/etc/hosting-panel/php`.
 
 ## Langkah Berikutnya
 
-1. Validasi installer minimal dan UI/monitoring di server testing.
-2. Model site static/PHP dan manajemen subdomain.
-3. Unit template `hosting-php@<user>.service` dan generator config PHP-FPM per user.
-4. Host router `panel.chunk.my.id` dan `<label>.chunk.my.id`, static file server, FastCGI client, fallback `index.php`.
+1. Validasi hosting PHP dan installer minimal di server testing (termasuk paket php-fpm).
+2. Fase 5 — App hosting: model app + alokasi port, unit systemd app, kontrol start/stop/restart/status/log, reverse proxy per Host + WebSocket, UI manajemen app, test app Node/Python/WebSocket/502.
+3. Fase 6 — Router Host dan tunnel manual: middleware normalisasi Host, config cloudflared manual, panduan DNS wildcard + record `portofolio`/`wirelab`, verifikasi HTTPS.

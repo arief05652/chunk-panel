@@ -8,7 +8,7 @@ Rencana lengkap ada di [PLAN.md](PLAN.md), status pengerjaan ada di [PROGRESS.md
 
 ## Status Saat Ini
 
-**Fase 1 — Skeleton dan CLI selesai. Fase 2 — User dan limit selesai. Fase 3 — File manager dan SFTP selesai. Installer minimal testing, update panel (script + UI admin), uninstall, dan release workflow sudah tersedia.**
+**Fase 1 — Skeleton dan CLI selesai. Fase 2 — User dan limit selesai. Fase 3 — File manager dan SFTP selesai. Fase 4 — PHP hosting selesai. Installer minimal testing, update panel (script + UI admin), uninstall, dan release workflow sudah tersedia.**
 
 Yang sudah jalan:
 
@@ -30,20 +30,26 @@ Yang sudah jalan:
 - Layer file aman memakai `os.Root` dengan validasi path, penolakan symlink keluar home, dan `chown` ke OS user `web_<username>`.
 - SFTP server embedded di `SFTP_ADDR` (default `0.0.0.0:2222`): password auth dari database panel, user disabled ditolak, hanya subsystem SFTP, jail ke home user, dan rate limit login per IP/username. `ls -l` menampilkan UID/GID OS user yang benar.
 - Host key ed25519 dibuat sekali di `$DATA_DIR/ssh_host_ed25519_key` mode `0600`.
+- Situs web di `/sites`: user bisa membuat dan menghapus situs static atau PHP dengan label subdomain `<label>.<DOMAIN>`. Label divalidasi (3–30 karakter, lowercase/angka/strip), menolak subdomain reserved, label yang sudah ada di DNS, dan label duplikat. Document root situs ada di `sites/<label>` dalam home user.
+- Host router di Go: `panel.<DOMAIN>` (default `panel.chunk.my.id`) melayani panel; `<label>.<DOMAIN>` melayani situs terdaftar; label tak terdaftar, reserved, atau user disabled mendapat 404. Site static dilayani langsung oleh Go dengan `os.Root` (tanpa traversal/symlink escape).
+- Hosting PHP: satu instance PHP-FPM per user lewat unit template `hosting-php@.service` (service `hosting-php@<user>.service`) yang masuk slice `hosting-<user>.slice`. Panel menulis `php-fpm.conf` + `php.ini` per user di `/etc/hosting-panel/php/<user>/`, socket FastCGI di `/run/hosting-php/<user>.sock`, lalu start/reload via systemd. Binary `php-fpm` distro dideteksi otomatis (`php-fpm`, `php-fpm8.x`, `/usr/sbin/php-fpm*`).
+- FastCGI client Go internal: file `.php` diteruskan ke socket PHP-FPM user; file tidak ditemukan fallback ke `index.php` dengan `PATH_INFO`; error socket menghasilkan 502.
 - Validasi username, subdomain reserved, dan limit resource.
 - CLI `serve`, `admin create`, `admin reset-password`, dan `version`.
 - Endpoint `GET /healthz`.
 - `install.sh` minimal untuk testing: preflight check, download binary release + verifikasi checksum, config `0600`, systemd unit, bootstrap admin, helper `chunk-panel-update`/`chunk-panel-uninstall`, `--check`, `--upgrade`, `--yes`, `--domain`, `--sftp-port`, cek `/healthz` dan listener HTTP/SFTP.
 - `update.sh` (`chunk-panel-update`): update binary/helper/unit ke release terbaru, verifikasi checksum, restart service, cek health/listener; config, data, home, OS user, dan slice tidak diubah. Mode `--check`, `--yes`, `--version`, `--force`, `--dry-run`.
 - Halaman admin `/admin/update`: cek versi terbaru GitHub, tombol update dari panel, status versi, dan log update terakhir. Hanya admin + CSRF.
-- `uninstall.sh` (`chunk-panel-uninstall`): default hapus service/unit/slice/binary/helper/config, data & OS user tetap; `--purge` hapus data, home, dan OS user `web_*`; ada `--yes` dan `--dry-run`.
+- `uninstall.sh` (`chunk-panel-uninstall`): default hapus service/unit/slice/service PHP-FPM/unit PHP/config PHP/binary/helper/config, data & OS user tetap; `--purge` hapus data, home, dan OS user `web_*`; ada `--yes` dan `--dry-run`.
 - GitHub Actions release: test + vet, build `linux-amd64` dan `linux-arm64`, asset `install.sh`/`update.sh`/`uninstall.sh`, `checksums.txt`, publish GitHub Release saat tag `v*`.
 
 Catatan: membuat user dan menerapkan limit membutuhkan akses root di Linux karena memanggil `useradd`, `install`, dan `systemctl daemon-reload`. Di local run tanpa root, halaman admin tetap bisa dibuka tetapi aksi tersebut akan gagal dengan pesan error. `admin create` dijalankan sebagai root juga memprovision OS user admin; di local non-root, file manager memakai UID/GID user yang menjalankan panel. Admin yang dibuat sebelum Fase 3 perlu OS user `web_<username>` agar file manager dan SFTP bisa menulis file. Perubahan kuota disk berlaku untuk file manager dan sesi SFTP baru; sesi SFTP lama perlu reconnect.
 
+Untuk hosting PHP, server membutuhkan paket `php-fpm` distro (misalnya `sudo apt-get install -y php-fpm php-cli php-mbstring php-xml php-curl php-zip php-gd php-mysql php-sqlite3`). Installer minimal saat ini belum memasang paket PHP/Node/Python; itu bagian Fase 7. Site PHP yang dibuat lewat `/sites` akan gagal dengan pesan jelas bila `php-fpm` belum terpasang. Routing subdomain di production membutuhkan wildcard DNS + Cloudflare Tunnel ingress (Fase 6); sebelum itu, uji lokal bisa memakai `curl -H 'Host: blog.chunk.my.id' http://127.0.0.1:8080/` atau entri `/etc/hosts` + port panel.
+
 Yang belum tersedia:
 
-- Hosting PHP, app Node/Python, dan reverse proxy.
+- Hosting app Node/Python dan reverse proxy.
 - Setup Cloudflare Tunnel/DNS otomatis di installer, instalasi package PHP/Node/Python, dan pengujian installer di VM fresh.
 - Kuota disk level kernel (saat ini kuota level panel/SFTP).
 
@@ -388,7 +394,7 @@ go test ./...
 go vet ./...
 ```
 
-Test saat ini mencakup config loader, password hashing dan token, validasi username/subdomain/limit RAM/CPU/disk, healthz, login, CSRF, session, dashboard, logout, halaman akun, landing page beserta asset JS, lifecycle user admin (buat, limit RAM/CPU/disk, reset password, disable/enable, self-disable ditolak), rollback saat provisioning gagal, provisioning OS user dan slice systemd dengan fake runner, parser usage systemd + perhitungan delta CPU, endpoint `/api/usage` (auth, data user sendiri, error aman), monitoring admin, halaman/aksi update admin (versi, CSRF, role admin, script belum terpasang, starter sukses/gagal, status endpoint), file manager web (upload, edit, rename, hapus, extract zip, kuota, CSRF, traversal, isolasi user), layer file aman (`os.Root`, symlink escape, quota, lock), serta SFTP (host key, auth DB, disabled user, operasi file, jail, kuota, UID/GID listing, hanya subsystem SFTP, rate limit).
+Test saat ini mencakup config loader, password hashing dan token, validasi username/subdomain/limit RAM/CPU/disk, healthz, login, CSRF, session, dashboard, logout, halaman akun, landing page beserta asset JS, lifecycle user admin (buat, limit RAM/CPU/disk, reset password, disable/enable, self-disable ditolak), rollback saat provisioning gagal, provisioning OS user dan slice systemd dengan fake runner, parser usage systemd + perhitungan delta CPU, endpoint `/api/usage` (auth, data user sendiri, error aman), monitoring admin, halaman/aksi update admin (versi, CSRF, role admin, script belum terpasang, starter sukses/gagal, status endpoint), file manager web (upload, edit, rename, hapus, extract zip, kuota, CSRF, traversal, isolasi user), layer file aman (`os.Root`, symlink escape, quota, lock), SFTP (host key, auth DB, disabled user, operasi file, jail, kuota, UID/GID listing, hanya subsystem SFTP, rate limit), manajemen situs (validasi label/reserved/DNS/duplikat, CSRF, rollback, IDOR), host router static/PHP/fallback/404/isolasi user, FastCGI client + fake server, serta generator config/unit PHP-FPM (`Slice=hosting-%i.slice`, socket, php.ini, systemd start/reload) dengan fake runner.
 
 ## Task Runner (`just`)
 
@@ -422,16 +428,18 @@ chunk-panel/
   internal/config/               loader config file dan env
   internal/db/                   koneksi SQLite, pragma, migrasi
   internal/db/migrations/        file SQL migrasi
+  internal/fastcgi/              FastCGI client Unix socket ke PHP-FPM
   internal/files/                layer file aman (os.Root, path, chown, kuota, lock, zip)
-  internal/store/                query user dan session
-  internal/system/               provisioning OS user dan systemd slice
+  internal/store/                query user, session, dan site
+  internal/system/               provisioning OS user, systemd slice, PHP-FPM per user
   internal/sftpserver/           SSH/SFTP server embedded, host key, rate limit, handler
   internal/validate/             validasi username, subdomain, limit
-  internal/web/                  handler Gin, middleware, template, static asset
+  internal/web/                  handler Gin, host router, template, static asset
+  internal/web/sites.go          manajemen situs, host router, static + PHP handler
   internal/web/src/app.css       source Tailwind CSS + komponen panel
   internal/web/src/app.js        source animasi Motion landing page
   internal/web/src/panel.js      sidebar mobile, polling monitoring 5 detik, tunggu update
-  internal/web/templates/        layout, landing, login, dashboard, akun, files, admin
+  internal/web/templates/        layout, landing, login, dashboard, akun, sites, files, admin
   internal/web/update_handlers.go cek release GitHub + trigger updater dari UI admin
   internal/web/static/style.css  hasil build Tailwind (di-embed)
   internal/web/static/app.js     hasil bundle Motion + esbuild (di-embed)
@@ -481,7 +489,7 @@ Catatan production: panel direncanakan berjalan sebagai root untuk mengelola OS 
 | 1. Skeleton dan CLI | Selesai |
 | 2. User dan limit | Selesai |
 | 3. File manager dan SFTP | Selesai |
-| 4. PHP hosting | Belum mulai |
+| 4. PHP hosting | Selesai |
 | 5. App hosting | Belum mulai |
 | 6. Router Host dan tunnel manual | Belum mulai |
 | 7. Installer dan release | Sebagian (installer minimal + release; Cloudflare Tunnel dan uji VM belum) |
@@ -498,6 +506,9 @@ Untuk local run, set `DATA_DIR` dan `HOSTING_ROOT` ke folder yang bisa ditulis s
 **Gagal membuat user atau menerapkan limit dari halaman admin**
 
 Aksi ini membutuhkan root dan Linux dengan `useradd` serta `systemctl`. Jalankan panel sebagai root di server, atau uji alur user di VM/server Ubuntu/Debian. Di local non-root, error akan ditampilkan di halaman admin.
+
+**Site PHP menampilkan 502 Bad Gateway atau gagal dibuat**
+Pastikan paket `php-fpm` terpasang dan binary `php-fpm`/`php-fpm8.x` ada di PATH atau `/usr/sbin`. Cek service `systemctl status hosting-php@<username>.service`, log di `/home/hosting/<username>/.php-logs/fpm.log`, dan socket `/run/hosting-php/<username>.sock`.
 
 **Port 8080 sudah dipakai**
 

@@ -9,6 +9,8 @@ UPDATE_BIN="/usr/local/bin/chunk-panel-update"
 UNINSTALL_BIN="/usr/local/bin/chunk-panel-uninstall"
 SERVICE="hosting-panel.service"
 UNIT_FILE="/etc/systemd/system/${SERVICE}"
+PHP_UNIT_FILE="/etc/systemd/system/hosting-php@.service"
+PHP_CONFIG_DIR="${CONFIG_DIR}/php"
 UNIT_DIR="/etc/systemd/system"
 DEFAULT_DATA_DIR="/var/lib/hosting-panel"
 DEFAULT_HOSTING_ROOT="/home/hosting"
@@ -26,9 +28,10 @@ Pemakaian: sudo bash uninstall.sh [opsi]
 
 Default:
   Hentikan dan hapus hosting-panel.service, unit, slice hosting-*.slice,
-  binary /usr/local/bin/chunk-panel, helper update/uninstall, dan
-  /etc/hosting-panel/config.env. Database, file hosting, dan OS user web_*
-  TETAP disimpan.
+  service PHP-FPM hosting-php@*.service, unit hosting-php@.service, config
+  PHP /etc/hosting-panel/php, binary /usr/local/bin/chunk-panel, helper
+  update/uninstall, dan /etc/hosting-panel/config.env. Database, file
+  hosting, dan OS user web_* TETAP disimpan.
 
 Opsi:
   --purge       Hapus juga data panel, home hosting, dan OS user web_* yang dibuat panel
@@ -170,14 +173,14 @@ main() {
       printf '\n'
       if ((PURGE)); then
         log "Mode --purge akan MENGHAPUS PERMANEN:"
-        printf '  - service, unit, slice, binary, config panel\n'
+        printf '  - service, unit, slice, service/config PHP-FPM, binary, config panel\n'
         printf '  - database/data: %s\n' "$DATA_DIR_VALUE"
         printf '  - home hosting: %s\n' "$HOSTING_ROOT_VALUE"
         printf '  - OS user web_* yang home-nya berada di %s\n' "$HOSTING_ROOT_VALUE"
         read -r -p "Ketik PURGE untuk lanjut: " answer || true
         [[ "$answer" == "PURGE" ]] || die "dibatalkan"
       else
-        log "Akan menghapus service, unit, slice, binary, dan config Chunk Panel."
+        log "Akan menghapus service, unit, slice, service/config PHP-FPM, binary, dan config Chunk Panel."
         printf '  Data %s, home %s, dan OS user web_* akan DIPERTAHANKAN.\n' "$DATA_DIR_VALUE" "$HOSTING_ROOT_VALUE"
         read -r -p "Lanjut uninstall? [y/N] " answer || true
         [[ "$answer" =~ ^[Yy]$ ]] || die "dibatalkan"
@@ -202,6 +205,27 @@ main() {
     warn "systemctl tidak ditemukan; service tidak bisa dihentikan lewat systemd."
   fi
 
+  log "Menghentikan service PHP-FPM hosting-php@*.service..."
+  if command -v systemctl >/dev/null 2>&1; then
+    local php_units php_unit
+    php_units="$(systemctl list-units --type=service --all --plain --no-legend 'hosting-php@*.service' 2>/dev/null | awk '{print $1}' || true)"
+    if [[ -z "$php_units" ]]; then
+      log "Tidak ada service PHP-FPM aktif/terdaftar."
+    else
+      while IFS= read -r php_unit; do
+        [[ -n "$php_unit" ]] || continue
+        log "stop/disable: ${php_unit}"
+        if ((DRY_RUN)); then
+          printf '  [dry-run] systemctl disable --now %s\n' "$php_unit"
+        else
+          systemctl disable --now "$php_unit" 2>/dev/null || warn "gagal stop/disable ${php_unit}"
+        fi
+      done <<<"$php_units"
+    fi
+  else
+    warn "systemctl tidak ditemukan; service PHP-FPM tidak bisa dihentikan lewat systemd."
+  fi
+
   log "Menghapus slice hosting-*.slice..."
   shopt -s nullglob
   local slices=("${UNIT_DIR}"/hosting-*.slice)
@@ -221,6 +245,9 @@ main() {
   fi
   if [[ -d "${UNIT_FILE}.d" ]]; then
     do_cmd rm -rf -- "${UNIT_FILE}.d"
+  fi
+  if [[ -e "$PHP_UNIT_FILE" || "$DRY_RUN" -eq 1 ]]; then
+    do_cmd rm -f -- "$PHP_UNIT_FILE"
   fi
   if command -v systemctl >/dev/null 2>&1; then
     if ((DRY_RUN)); then
@@ -243,6 +270,9 @@ main() {
   fi
   if [[ -e "$CONFIG_FILE" || "$DRY_RUN" -eq 1 ]]; then
     do_cmd rm -f -- "$CONFIG_FILE"
+  fi
+  if [[ -d "$PHP_CONFIG_DIR" || "$DRY_RUN" -eq 1 ]]; then
+    do_cmd rm -rf -- "$PHP_CONFIG_DIR"
   fi
   if [[ -d "$CONFIG_DIR" && "$PURGE" -eq 1 ]]; then
     do_cmd rm -rf -- "$CONFIG_DIR"
@@ -280,10 +310,10 @@ main() {
   printf '\n'
   if ((PURGE)); then
     log "Chunk Panel di-uninstall dengan --purge."
-    printf '  Dihapus: service, unit, slice, binary, config, OS user web_*, data, dan home hosting.\n'
+    printf '  Dihapus: service, unit, slice, service/config PHP-FPM, binary, config, OS user web_*, data, dan home hosting.\n'
   else
     log "Chunk Panel di-uninstall."
-    printf '  Dihapus   : service, unit, slice, binary, config.\n'
+    printf '  Dihapus   : service, unit, slice, service/config PHP-FPM, binary, config.\n'
     printf '  Disimpan  : data %s\n' "$DATA_DIR_VALUE"
     printf '              home %s\n' "$HOSTING_ROOT_VALUE"
     printf '              OS user web_* (home dan file tetap ada)\n'

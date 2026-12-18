@@ -1,0 +1,79 @@
+{{define "content"}}
+<div class="space-y-6">
+  <section class="panel-card p-6">
+    <div class="flex flex-wrap items-start justify-between gap-4">
+      <div>
+        <h2 class="text-xl font-bold text-slate-900">Situs Web</h2>
+        <p class="mt-1 text-sm text-slate-600">Buat situs static atau PHP dengan subdomain <span class="font-mono">&lt;label&gt;.{{.Domain}}</span>. File situs dikelola lewat File Manager di folder <span class="font-mono">sites/&lt;label&gt;</span>.</p>
+      </div>
+      <span class="panel-badge-blue">Hosting</span>
+    </div>
+    {{if .Notice}}<p class="panel-alert-info mt-4">{{.Notice}}</p>{{end}}
+    {{if .Error}}<p class="panel-alert-error mt-4">{{.Error}}</p>{{end}}
+    <form method="post" action="/sites" class="mt-5 grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-4">
+      <input type="hidden" name="csrf_token" value="{{.CSRF}}">
+      <label class="panel-label lg:col-span-2">
+        Label subdomain
+        <input class="panel-input" type="text" name="label" value="{{.FormLabel}}" placeholder="contoh: blog" autocomplete="off" maxlength="30" required>
+        <span class="mt-1 block text-xs font-normal text-slate-500">3–30 karakter, huruf kecil, angka, atau strip. Host: &lt;label&gt;.{{.Domain}}</span>
+      </label>
+      <label class="panel-label">
+        Tipe site
+        <select class="panel-input" name="type">
+          <option value="static" {{if eq .FormType "static"}}selected{{end}}>Static (HTML/CSS/JS)</option>
+          <option value="php" {{if eq .FormType "php"}}selected{{end}}>PHP (PHP-FPM)</option>
+        </select>
+      </label>
+      <div class="flex items-end">
+        <button class="panel-btn-primary w-full" type="submit">Buat Situs</button>
+      </div>
+    </form>
+  </section>
+
+  <section class="panel-card overflow-hidden">
+    <div class="border-b border-slate-200 px-6 py-4">
+      <h2 class="text-lg font-semibold text-slate-900">Daftar Situs</h2>
+      <p class="text-sm text-slate-500">Hapus situs akan menghapus record situs dan folder document root-nya.</p>
+    </div>
+    <div class="overflow-x-auto">
+      <table class="w-full min-w-[820px] text-left text-sm">
+        <thead class="bg-slate-50 text-xs uppercase tracking-wide text-slate-500">
+          <tr>
+            <th class="px-6 py-3 font-medium">Subdomain</th>
+            <th class="px-4 py-3 font-medium">Tipe</th>
+            <th class="px-4 py-3 font-medium">Document Root</th>
+            <th class="px-4 py-3 font-medium">Dibuat</th>
+            <th class="px-6 py-3 text-right font-medium">Aksi</th>
+          </tr>
+        </thead>
+        <tbody class="divide-y divide-slate-100">
+          {{range .Sites}}
+          <tr class="align-middle hover:bg-slate-50/70">
+            <td class="px-6 py-4">
+              <a class="font-medium text-blue-700 hover:underline" href="{{.URL}}" target="_blank" rel="noopener">{{.Hostname}}</a>
+              <div class="mt-1 text-xs text-slate-500">{{.Label}}</div>
+            </td>
+            <td class="px-4 py-4">
+              <span class="panel-badge {{if eq .Type "php"}}panel-badge-blue{{else}}panel-badge-slate{{end}}">{{.TypeLabel}}</span>
+            </td>
+            <td class="px-4 py-4 font-mono text-xs text-slate-600">{{.DocRoot}}</td>
+            <td class="px-4 py-4 text-slate-600">{{.CreatedAt}}</td>
+            <td class="px-6 py-4 text-right">
+              <form method="post" action="/sites/delete" class="inline-flex">
+                <input type="hidden" name="csrf_token" value="{{$.CSRF}}">
+                <input type="hidden" name="id" value="{{.ID}}">
+                <button class="panel-btn-danger px-3 py-1.5" type="submit">Hapus</button>
+              </form>
+            </td>
+          </tr>
+          {{else}}
+          <tr>
+            <td class="px-6 py-6 text-center text-slate-500" colspan="5">Belum ada situs. Buat situs pertama Anda di atas.</td>
+          </tr>
+          {{end}}
+        </tbody>
+      </table>
+    </div>
+  </section>
+</div>
+{{end}}

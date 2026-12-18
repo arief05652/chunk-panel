@@ -42,6 +42,9 @@ func (ExecRunner) Run(ctx context.Context, name string, args ...string) (string,
 type Manager struct {
 	hostingRoot string
 	unitDir     string
+	configDir   string
+	phpRunDir   string
+	phpBinary   func() (string, error)
 	runner      Runner
 	mu          sync.Mutex
 	samples     map[string]cpuSample
@@ -60,6 +63,9 @@ func NewManager(hostingRoot string, runner Runner) *Manager {
 	return &Manager{
 		hostingRoot: hostingRoot,
 		unitDir:     "/etc/systemd/system",
+		configDir:   "/etc/hosting-panel",
+		phpRunDir:   "/run/hosting-php",
+		phpBinary:   findPHPFPM,
 		runner:      runner,
 		samples:     map[string]cpuSample{},
 		now:         time.Now,

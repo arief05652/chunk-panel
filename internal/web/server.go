@@ -44,6 +44,8 @@ type HostingManager interface {
 	ProvisionUser(ctx context.Context, username string) error
 	ApplySlice(ctx context.Context, username string, ramMB, cpuPercent int) error
 	Usage(ctx context.Context, username string) (system.Usage, error)
+	ApplyPHP(ctx context.Context, username string, ramMB int) error
+	DisablePHP(ctx context.Context, username string) error
 }
 
 type Server struct {
@@ -58,6 +60,8 @@ type Server struct {
 	updateScript string
 	checkLatest  func(context.Context) (releaseInfo, error)
 	startUpdate  func(script, logPath string) error
+	dnsConflict  func(ctx context.Context, domain, label string) (bool, error)
+	phpSocket    func(username string) string
 }
 
 type pageData struct {
@@ -95,6 +99,10 @@ type pageData struct {
 	EditQuery   string
 	EditContent string
 	BackQuery   string
+	Notice      string
+	Sites       []siteView
+	FormLabel   string
+	FormType    string
 }
 
 type usageView struct {
@@ -158,6 +166,8 @@ func NewWithFiles(cfg config.Config, st *store.Store, hosting HostingManager, fm
 		updateScript: defaultUpdateScript,
 		checkLatest:  fetchLatestRelease,
 		startUpdate:  startUpdateScript,
+		dnsConflict:  defaultDNSConflict,
+		phpSocket:    system.PHPSocketPath,
 	}
 	if cfg.DevMode {
 		s.devVersion = strconv.FormatInt(time.Now().UnixNano(), 10)
@@ -179,6 +189,9 @@ func NewWithFiles(cfg config.Config, st *store.Store, hosting HostingManager, fm
 	engine.GET("/dashboard", s.withAuth(s.handleDashboard))
 	engine.GET("/account", s.withAuth(s.handleAccount))
 	engine.GET("/api/usage", s.handleAPIUsage)
+	engine.GET("/sites", s.withAuth(s.handleSites))
+	engine.POST("/sites", s.withAuth(s.handleSiteCreate))
+	engine.POST("/sites/delete", s.withAuth(s.handleSiteDelete))
 	engine.GET("/files", s.withAuth(s.handleFiles))
 	engine.POST("/files/mkdir", s.withAuth(s.handleFilesMkdir))
 	engine.POST("/files/upload", s.withAuth(s.handleFilesUpload))
@@ -204,7 +217,7 @@ func NewWithFiles(cfg config.Config, st *store.Store, hosting HostingManager, fm
 }
 
 func (s *Server) Handler() http.Handler {
-	return s.engine
+	return http.HandlerFunc(s.routeHost)
 }
 
 func parseTemplates() (map[string]*template.Template, error) {
@@ -213,6 +226,7 @@ func parseTemplates() (map[string]*template.Template, error) {
 		"login":        {"templates/layout.html", "templates/login.html"},
 		"dashboard":    {"templates/layout.html", "templates/dashboard.html"},
 		"account":      {"templates/layout.html", "templates/account.html"},
+		"sites":        {"templates/layout.html", "templates/sites.html"},
 		"files":        {"templates/layout.html", "templates/files.html"},
 		"file_edit":    {"templates/layout.html", "templates/file_edit.html"},
 		"admin_users":  {"templates/layout.html", "templates/admin_users.html"},

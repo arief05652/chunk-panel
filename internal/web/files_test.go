@@ -36,6 +36,7 @@ func doMultipartRequest(t *testing.T, h http.Handler, target string, fields map[
 		t.Fatal(err)
 	}
 	req := httptest.NewRequest(http.MethodPost, target, &buf)
+	req.Host = "panel.chunk.my.id"
 	req.Header.Set("Content-Type", mw.FormDataContentType())
 	for _, c := range cookies {
 		req.AddCookie(c)

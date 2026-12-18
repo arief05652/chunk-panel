@@ -30,6 +30,25 @@ type fakeHosting struct {
 	failSlice     error
 	usage         map[string]system.Usage
 	usageErr      error
+	phpApplied    map[string]int
+	phpDisabled   []string
+	failPHP       error
+}
+
+func (f *fakeHosting) ApplyPHP(_ context.Context, username string, ramMB int) error {
+	if f.failPHP != nil {
+		return f.failPHP
+	}
+	if f.phpApplied == nil {
+		f.phpApplied = map[string]int{}
+	}
+	f.phpApplied[username] = ramMB
+	return nil
+}
+
+func (f *fakeHosting) DisablePHP(_ context.Context, username string) error {
+	f.phpDisabled = append(f.phpDisabled, username)
+	return nil
 }
 
 func (f *fakeHosting) Usage(_ context.Context, username string) (system.Usage, error) {
@@ -113,6 +132,10 @@ func newTestEnvWithConfig(t *testing.T, mutate func(*config.Config)) testEnv {
 }
 
 func doRequest(h http.Handler, method, target string, form url.Values, cookies []*http.Cookie) *httptest.ResponseRecorder {
+	return doHostRequest(h, "panel.chunk.my.id", method, target, form, cookies)
+}
+
+func doHostRequest(h http.Handler, host, method, target string, form url.Values, cookies []*http.Cookie) *httptest.ResponseRecorder {
 	var body *strings.Reader
 	if form != nil {
 		body = strings.NewReader(form.Encode())
@@ -120,6 +143,7 @@ func doRequest(h http.Handler, method, target string, form url.Values, cookies [
 		body = strings.NewReader("")
 	}
 	req := httptest.NewRequest(method, target, body)
+	req.Host = host
 	if form != nil {
 		req.Header.Set("Content-Type", "application/x-www-form-urlencoded")
 	}
