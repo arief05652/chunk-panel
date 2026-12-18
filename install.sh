@@ -3,7 +3,7 @@
 set -Eeuo pipefail
 
 REPO="${CHUNK_PANEL_REPO:-arief05652/chunk-panel}"
-VERSION="${CHUNK_PANEL_VERSION:-v0.4.0}"
+VERSION="${CHUNK_PANEL_VERSION:-v0.4.1}"
 CONFIG_DIR="/etc/hosting-panel"
 CONFIG_FILE="${CONFIG_DIR}/config.env"
 CLOUDFLARE_STATE_FILE="${CONFIG_DIR}/cloudflare.env"
@@ -79,7 +79,7 @@ Opsi:
   --panel-host <host>        Host panel (default: panel.<domain>)
   --http-addr <host:port>    Alamat HTTP panel (default: 127.0.0.1:8080)
   --sftp-port <port>         Port SFTP (default: 2222)
-  --version <tag>            Tag release yang diunduh (default: v0.4.0)
+  --version <tag>            Tag release yang diunduh (default: v0.4.1)
   --cf-api-token <token>     API token Cloudflare (atau env CF_API_TOKEN)
   --reconfigure-tunnel       Jalankan ulang setup Cloudflare Tunnel/DNS
   --force-dns                Timpa record DNS panel/* yang bentrok
@@ -91,7 +91,7 @@ Opsi:
   -h, --help                 Tampilkan bantuan ini
 
 Environment:
-  CHUNK_PANEL_VERSION        Tag release (default: v0.4.0)
+  CHUNK_PANEL_VERSION        Tag release (default: v0.4.1)
   CHUNK_PANEL_REPO           Repo GitHub (default: arief05652/chunk-panel)
   ADMIN_USERNAME             Username admin (default: admin)
   WHATSAPP_NUMBER            Nomor WhatsApp landing page
@@ -456,7 +456,7 @@ detect_quota() {
 
 validate_cf_token_format() {
   [[ -n "$1" ]] || return 1
-  [[ "$1" =~ ^[A-Za-z0-9._~+/=-]+$ ]]
+  [[ "$1" =~ ^[A-Za-z0-9_-]{40}$ ]]
 }
 
 write_cf_token_file() {
@@ -503,6 +503,26 @@ def read_token(path):
     return token
 
 
+def error_messages(payload):
+    msgs = []
+    for item in payload.get("errors") or []:
+        if isinstance(item, dict):
+            msg = str(item.get("message") or item.get("code") or "error")
+            chain = item.get("error_chain") or []
+            parts = []
+            for sub in chain:
+                if isinstance(sub, dict):
+                    part = sub.get("message") or sub.get("code")
+                    if part:
+                        parts.append(str(part))
+            if parts:
+                msg = "%s (%s)" % (msg, "; ".join(parts))
+            msgs.append(msg)
+        else:
+            msgs.append(str(item))
+    return msgs
+
+
 def api(token, method, path, body=None, query=None):
     url = API + path
     if query:
@@ -522,12 +542,7 @@ def api(token, method, path, body=None, query=None):
             payload = json.loads(raw)
         except Exception:
             payload = {}
-        msgs = []
-        for item in payload.get("errors") or []:
-            if isinstance(item, dict):
-                msgs.append(str(item.get("message") or item.get("code") or "error"))
-            else:
-                msgs.append(str(item))
+        msgs = error_messages(payload)
         detail = "; ".join(msgs) if msgs else ("HTTP %s" % exc.code)
         raise CFError(detail)
     except Exception as exc:
@@ -537,12 +552,7 @@ def api(token, method, path, body=None, query=None):
     except Exception:
         raise CFError("respons API bukan JSON")
     if not payload.get("success", False):
-        msgs = []
-        for item in payload.get("errors") or []:
-            if isinstance(item, dict):
-                msgs.append(str(item.get("message") or item.get("code") or "error"))
-            else:
-                msgs.append(str(item))
+        msgs = error_messages(payload)
         raise CFError("; ".join(msgs) if msgs else "request gagal")
     return payload
 
@@ -902,7 +912,7 @@ check_cloudflare_token() {
     return 0
   fi
   if ! validate_cf_token_format "$CF_API_TOKEN_VALUE"; then
-    check_fail "format token Cloudflare tidak valid"
+    check_fail "format token Cloudflare tidak valid (butuh API Token 40 karakter alfanumerik/_/-; jangan pakai Global API Key atau tunnel token)"
     return 0
   fi
   if command -v python3 >/dev/null 2>&1; then
