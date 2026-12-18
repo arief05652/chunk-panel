@@ -3,7 +3,7 @@
 set -Eeuo pipefail
 
 REPO="${CHUNK_PANEL_REPO:-arief05652/chunk-panel}"
-VERSION="${CHUNK_PANEL_VERSION:-v0.1.1}"
+VERSION="${CHUNK_PANEL_VERSION:-v0.2.0}"
 CONFIG_DIR="/etc/hosting-panel"
 CONFIG_FILE="${CONFIG_DIR}/config.env"
 BIN="/usr/local/bin/chunk-panel"
@@ -51,7 +51,7 @@ Opsi:
   -h, --help          Tampilkan bantuan ini
 
 Environment:
-  CHUNK_PANEL_VERSION  Tag release yang diunduh (default: v0.1.1)
+  CHUNK_PANEL_VERSION  Tag release yang diunduh (default: v0.2.0)
   ADMIN_USERNAME       Username admin saat bootstrap (default: admin)
   WHATSAPP_NUMBER      Nomor WhatsApp landing page (default: 6281234567890)
 
