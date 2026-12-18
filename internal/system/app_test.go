@@ -39,6 +39,10 @@ func TestApplyAppWritesUnitScriptAndControls(t *testing.T) {
 		"ProtectSystem=full",
 		"ProtectHome=false",
 		"RestrictAddressFamilies=AF_UNIX AF_INET AF_INET6 AF_NETLINK",
+		"RestrictSUIDSGID=true",
+		"RestrictNamespaces=true",
+		"CapabilityBoundingSet=",
+		"AmbientCapabilities=",
 	} {
 		if !strings.Contains(unit, want) {
 			t.Errorf("unit app tidak memuat %q:\n%s", want, unit)

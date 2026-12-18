@@ -8,7 +8,7 @@ Rencana lengkap: [PLAN.md](PLAN.md). Status: [PROGRESS.md](PROGRESS.md).
 
 ## Status
 
-Fase 1–6 selesai dan Fase 7 hampir lengkap: installer otomatis package runtime + Cloudflare Tunnel/DNS via API token, updater, uninstaller. Release terbaru: `v0.4.4`; tinggal uji installer di VM fresh.
+Fase 1–6 dan Fase 8 selesai; Fase 7 hampir lengkap: installer otomatis package runtime + Cloudflare Tunnel/DNS, updater, uninstaller. Release terbaru: `v0.5.0`; tinggal uji installer di VM fresh.
 
 Fitur utama:
 
@@ -94,6 +94,20 @@ SFTP lokal:
 sftp -P 2222 admin@127.0.0.1
 ```
 
+SFTP server (port `2222`, bukan lewat Cloudflare Tunnel):
+
+```bash
+# Dari LAN yang sama dengan server:
+sftp -P 2222 <username>@192.168.1.100
+
+# Dari internet (butuh port forward router TCP 2222 -> 192.168.1.100:2222):
+sftp -P 2222 <username>@114.12.2.173
+# atau jika DNS A sftp.chunk.my.id (DNS-only, bukan proxied) sudah mengarah ke IP publik:
+sftp -P 2222 <username>@sftp.chunk.my.id
+```
+
+FileZilla/WinSCP: protokol **SFTP**, host server, port `2222`, username/password panel. Server ini di belakang NAT, jadi installer tidak membuat A record `sftp`; buat manual di Cloudflare (DNS-only) setelah port forward siap.
+
 Catatan lokal: membuat user dan menerapkan limit butuh root karena memanggil `useradd`/`systemctl`. Di local non-root, UI tetap bisa dibuka tetapi aksi tersebut gagal dengan pesan error.
 
 ## Konfigurasi
@@ -142,10 +156,10 @@ Password dibaca dari stdin. Di terminal diminta dua kali tanpa echo; di pipe/scr
 
 ## Install, Update, Uninstall
 
-### Install v0.4.4
+### Install v0.5.0
 
 ```bash
-curl -fsSL -o install.sh https://raw.githubusercontent.com/arief05652/chunk-panel/v0.4.4/install.sh
+curl -fsSL -o install.sh https://raw.githubusercontent.com/arief05652/chunk-panel/v0.5.0/install.sh
 sudo bash install.sh --check
 sudo bash install.sh
 ```
@@ -179,7 +193,7 @@ Installer sekarang otomatis:
 
 Opsi utama: `--check`, `--upgrade`, `--yes`, `--domain`, `--panel-host`, `--http-addr`, `--sftp-port`, `--version`, `--cf-api-token`, `--reconfigure-tunnel`, `--force-dns`, `--admin-user`, `--php/--no-php`, `--node/--no-node`, `--python/--no-python`, `--node-version`.
 
-Env: `CHUNK_PANEL_VERSION` (default `v0.4.4`), `CF_API_TOKEN`, `ADMIN_USERNAME`, `WHATSAPP_NUMBER`, `NODE_MAJOR`, `CHUNK_PANEL_REPO`.
+Env: `CHUNK_PANEL_VERSION` (default `v0.5.0`), `CF_API_TOKEN`, `ADMIN_USERNAME`, `WHATSAPP_NUMBER`, `NODE_MAJOR`, `CHUNK_PANEL_REPO`.
 
 Izin API token Cloudflare: **Account: Cloudflare Tunnel: Edit**, **Zone: DNS: Edit**, **Zone: Zone: Read**. Token API harus **API Token** Cloudflare (format baru `cfut_`/`cfat_` atau format lama 40 karakter), bukan Global API Key. Installer juga menerima **Tunnel Token** Cloudflare (base64 JSON berisi `a`/`t`/`s`, biasanya dari dashboard **Install connector**): token itu hanya dipakai untuk menjalankan `cloudflared`, sedangkan ingress/DNS publik harus diatur manual di dashboard Cloudflare. Token hanya dipakai saat install, tidak ditulis ke config/log. State tunnel non-rahasia di `/etc/hosting-panel/cloudflare.env`; token tunnel di `/etc/cloudflared/tunnel.env` mode `0600`. Saat `--upgrade`, token tidak diminta lagi jika tunnel sudah tersimpan.
 
@@ -206,7 +220,7 @@ Dari SSH:
 ```bash
 sudo chunk-panel-update --check
 sudo chunk-panel-update --yes
-sudo chunk-panel-update --version v0.4.4 --yes
+sudo chunk-panel-update --version v0.5.0 --yes
 sudo chunk-panel-update --dry-run
 ```
 
@@ -226,6 +240,10 @@ sudo bash uninstall.sh
 ```
 
 Default: hapus service/unit/slice/PHP/app service+config/binary/helper/config, dan cloudflared yang dikelola panel (`cloudflared.service`, `/etc/cloudflared/tunnel.env`, `cloudflare.env`); data, home, dan OS user `web_*` tetap. Tunnel/DNS remote di Cloudflare tidak dihapus otomatis.
+
+### Backup dan Restore
+
+Panduan lengkap: [docs/backup-restore.md](docs/backup-restore.md). Backup mencakup config, database, home user, unit systemd, dan token tunnel; restore wajib memperbaiki ownership `web_<username>` dan mode file rahasia `0600`.
 
 ```bash
 sudo bash uninstall.sh --purge
@@ -397,7 +415,7 @@ Local run: set `DATA_DIR` dan `HOSTING_ROOT` ke folder yang bisa ditulis, atau p
 Butuh root + `useradd` + `systemctl`. Jalankan sebagai root di server, atau uji di VM Ubuntu/Debian.
 
 **Preflight installer gagal di cek systemd**
-Pastikan systemd PID 1 (`cat /proc/1/comm` = `systemd`) dan `/run/systemd/system` ada. Installer `v0.4.4` sudah memakai cek direktori yang benar.
+Pastikan systemd PID 1 (`cat /proc/1/comm` = `systemd`) dan `/run/systemd/system` ada. Installer `v0.5.0` sudah memakai cek direktori yang benar.
 
 **Tidak mau ketik token di command line**
 Jalankan `sudo bash install.sh` biasa, lalu paste token saat installer meminta. Input tidak ditampilkan dan tidak disimpan. Jangan taruh token di `.bashrc`.
@@ -409,7 +427,7 @@ Pastikan yang dipakai adalah **API Token** Cloudflare (format baru `cfut_`/`cfat
 Installer tetap lanjut dan hanya melewati A record `sftp`. SFTP butuh port forward/relay manual di router atau server. Tunnel HTTP/HTTPS tetap jalan.
 
 **Quota filesystem tidak didukung**
-Installer memberi warning dan panel memakai fallback pemakaian disk level panel/SFTP. Hard quota kernel dikerjakan di Fase 8.
+Installer memberi warning dan panel memakai fallback pemakaian disk level panel/SFTP. Jika filesystem mendukung quota kernel (ext4 `usrquota` atau xfs `prjquota`/`uquota`), panel menerapkan `setquota`/`xfs_quota` per user dan tetap mengecek kuota byte di panel/SFTP.
 
 **cloudflared gagal start / tunnel belum aktif**
 Cek `systemctl status cloudflared`, `journalctl -u cloudflared -n 100`, dan file `/etc/cloudflared/tunnel.env` (mode `0600`). Ulangi setup dengan `sudo bash install.sh --upgrade --reconfigure-tunnel --cf-api-token "$CF_API_TOKEN" --yes`.
@@ -460,7 +478,7 @@ Helper `/usr/local/bin/chunk-panel-update` belum terpasang. Update manual sekali
 | 4. PHP hosting | Selesai |
 | 5. App hosting | Selesai |
 | 6. Router Host dan tunnel manual | Selesai |
-| 7. Installer dan release | Sebagian (installer minimal + release; Cloudflare API + uji VM belum) |
-| 8. Kuota, hardening, dokumentasi | Belum mulai |
+| 7. Installer dan release | Sebagian (uji VM fresh belum) |
+| 8. Kuota, hardening, dokumentasi | Selesai (hardening + backup/restore; kuota kernel butuh filesystem ber-quota) |
 
 Catatan production: jangan aktifkan `DEV_MODE=1`. Port `8080` hanya listen di `127.0.0.1`; port SFTP `2222` perlu dibuka di firewall/security group.

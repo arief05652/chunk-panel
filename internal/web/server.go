@@ -15,6 +15,7 @@ import (
 	"net/url"
 	"strconv"
 	"strings"
+	"sync"
 	"time"
 
 	"github.com/gin-gonic/gin"
@@ -31,6 +32,8 @@ const (
 	sessionCookieName = "chunk_panel_session"
 	csrfCookieName    = "chunk_panel_csrf"
 	sessionTTL        = 7 * 24 * time.Hour
+	maxLoginAttempts  = 5
+	loginWindow       = 5 * time.Minute
 
 	defaultRAMMB      = 256
 	defaultCPUPercent = 50
@@ -43,6 +46,7 @@ var assets embed.FS
 type HostingManager interface {
 	ProvisionUser(ctx context.Context, username string) error
 	ApplySlice(ctx context.Context, username string, ramMB, cpuPercent int) error
+	ApplyDiskQuota(ctx context.Context, username string, diskMB int) error
 	Usage(ctx context.Context, username string) (system.Usage, error)
 	ApplyPHP(ctx context.Context, username string, ramMB int) error
 	DisablePHP(ctx context.Context, username string) error
@@ -69,6 +73,84 @@ type Server struct {
 	startUpdate  func(script, logPath string) error
 	dnsConflict  func(ctx context.Context, domain, label string) (bool, error)
 	phpSocket    func(username string) string
+	loginLimiter *loginLimiter
+}
+
+type loginEntry struct {
+	count   int
+	resetAt time.Time
+}
+
+type loginLimiter struct {
+	mu      sync.Mutex
+	entries map[string]*loginEntry
+	now     func() time.Time
+}
+
+func newLoginLimiter() *loginLimiter {
+	return &loginLimiter{entries: map[string]*loginEntry{}, now: time.Now}
+}
+
+func (l *loginLimiter) keys(ip, username string) [2]string {
+	return [2]string{"ip:" + ip, "user:" + username}
+}
+
+func (l *loginLimiter) allow(ip, username string) bool {
+	l.mu.Lock()
+	defer l.mu.Unlock()
+	now := l.now()
+	for _, key := range l.keys(ip, username) {
+		entry := l.entries[key]
+		if entry == nil {
+			continue
+		}
+		if !now.Before(entry.resetAt) {
+			delete(l.entries, key)
+			continue
+		}
+		if entry.count >= maxLoginAttempts {
+			return false
+		}
+	}
+	return true
+}
+
+func (l *loginLimiter) fail(ip, username string) {
+	l.mu.Lock()
+	defer l.mu.Unlock()
+	now := l.now()
+	for _, key := range l.keys(ip, username) {
+		entry := l.entries[key]
+		if entry == nil || !now.Before(entry.resetAt) {
+			entry = &loginEntry{resetAt: now.Add(loginWindow)}
+			l.entries[key] = entry
+		}
+		entry.count++
+	}
+	if len(l.entries) > 4096 {
+		for key, entry := range l.entries {
+			if !now.Before(entry.resetAt) {
+				delete(l.entries, key)
+			}
+		}
+	}
+}
+
+func (l *loginLimiter) success(username string) {
+	l.mu.Lock()
+	defer l.mu.Unlock()
+	delete(l.entries, "user:"+username)
+}
+
+func requestIP(r *http.Request) string {
+	if ip := strings.TrimSpace(r.Header.Get("CF-Connecting-IP")); ip != "" && net.ParseIP(ip) != nil {
+		return ip
+	}
+	host, _, err := net.SplitHostPort(r.RemoteAddr)
+	if err != nil {
+		return r.RemoteAddr
+	}
+	return host
 }
 
 type pageData struct {
@@ -180,6 +262,7 @@ func NewWithFiles(cfg config.Config, st *store.Store, hosting HostingManager, fm
 		startUpdate:  startUpdateScript,
 		dnsConflict:  defaultDNSConflict,
 		phpSocket:    system.PHPSocketPath,
+		loginLimiter: newLoginLimiter(),
 	}
 	if cfg.DevMode {
 		s.devVersion = strconv.FormatInt(time.Now().UnixNano(), 10)
@@ -270,6 +353,9 @@ func securityHeaders(c *gin.Context) {
 	c.Header("X-Frame-Options", "DENY")
 	c.Header("Referrer-Policy", "same-origin")
 	c.Header("Content-Security-Policy", "default-src 'self'; style-src 'self'; img-src 'self' data:; form-action 'self'; frame-ancestors 'none'; base-uri 'self'")
+	if c.Request.TLS != nil || strings.EqualFold(c.Request.Header.Get("X-Forwarded-Proto"), "https") {
+		c.Header("Strict-Transport-Security", "max-age=31536000; includeSubDomains")
+	}
 	c.Next()
 }
 
@@ -384,9 +470,16 @@ func (s *Server) handleLoginPost(c *gin.Context) {
 		s.renderLogin(c, http.StatusBadRequest, "Username dan password wajib diisi.", username)
 		return
 	}
+	ip := requestIP(c.Request)
+	if !s.loginLimiter.allow(ip, username) {
+		c.Header("Retry-After", "300")
+		s.renderLogin(c, http.StatusTooManyRequests, "Terlalu banyak percobaan login. Coba lagi nanti.", username)
+		return
+	}
 
 	user, err := s.store.UserByUsername(c.Request.Context(), username)
 	if errors.Is(err, store.ErrNotFound) {
+		s.loginLimiter.fail(ip, username)
 		s.renderLogin(c, http.StatusUnauthorized, "Username atau password salah.", username)
 		return
 	}
@@ -396,9 +489,11 @@ func (s *Server) handleLoginPost(c *gin.Context) {
 		return
 	}
 	if user.Disabled || !auth.CheckPassword(user.PasswordHash, password) {
+		s.loginLimiter.fail(ip, username)
 		s.renderLogin(c, http.StatusUnauthorized, "Username atau password salah.", username)
 		return
 	}
+	s.loginLimiter.success(username)
 
 	token, err := auth.NewToken()
 	if err != nil {
@@ -755,6 +850,12 @@ func (s *Server) handleAdminUserCreate(c *gin.Context, current store.User, sess 
 		s.renderAdminUsers(c, current, sess, http.StatusInternalServerError, "Gagal menerapkan limit: "+err.Error(), username, formRAM, formCPU, formDisk)
 		return
 	}
+	if err := s.hosting.ApplyDiskQuota(ctx, username, diskMB); err != nil {
+		_ = s.store.DeleteUser(ctx, username)
+		log.Printf("apply quota %s: %v", username, err)
+		s.renderAdminUsers(c, current, sess, http.StatusInternalServerError, "Gagal menerapkan kuota disk: "+err.Error(), username, formRAM, formCPU, formDisk)
+		return
+	}
 
 	c.Redirect(http.StatusSeeOther, "/admin/users")
 }
@@ -783,6 +884,11 @@ func (s *Server) handleAdminUserLimits(c *gin.Context, current store.User, sess 
 	if err := s.hosting.ApplySlice(c.Request.Context(), target.Username, ramMB, cpuPercent); err != nil {
 		log.Printf("apply slice %s: %v", target.Username, err)
 		s.renderAdminUser(c, current, sess, target, http.StatusInternalServerError, "Gagal menerapkan limit: "+err.Error())
+		return
+	}
+	if err := s.hosting.ApplyDiskQuota(c.Request.Context(), target.Username, diskMB); err != nil {
+		log.Printf("apply quota %s: %v", target.Username, err)
+		s.renderAdminUser(c, current, sess, target, http.StatusInternalServerError, "Gagal menerapkan kuota disk: "+err.Error())
 		return
 	}
 	if err := s.store.UpdateLimits(c.Request.Context(), target.Username, ramMB, cpuPercent, diskMB); err != nil {

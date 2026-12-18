@@ -3,7 +3,7 @@
 set -Eeuo pipefail
 
 REPO="${CHUNK_PANEL_REPO:-arief05652/chunk-panel}"
-VERSION="${CHUNK_PANEL_VERSION:-v0.4.4}"
+VERSION="${CHUNK_PANEL_VERSION:-v0.5.0}"
 CONFIG_DIR="/etc/hosting-panel"
 CONFIG_FILE="${CONFIG_DIR}/config.env"
 CLOUDFLARE_STATE_FILE="${CONFIG_DIR}/cloudflare.env"
@@ -80,7 +80,7 @@ Opsi:
   --panel-host <host>        Host panel (default: panel.<domain>)
   --http-addr <host:port>    Alamat HTTP panel (default: 127.0.0.1:8080)
   --sftp-port <port>         Port SFTP (default: 2222)
-  --version <tag>            Tag release yang diunduh (default: v0.4.4)
+  --version <tag>            Tag release yang diunduh (default: v0.5.0)
   --cf-api-token <token>     API token atau tunnel token Cloudflare (atau env CF_API_TOKEN)
                              Jika kosong saat interaktif, installer meminta paste token
                              tersembunyi; Enter kosong = lewati tunnel
@@ -94,7 +94,7 @@ Opsi:
   -h, --help                 Tampilkan bantuan ini
 
 Environment:
-  CHUNK_PANEL_VERSION        Tag release (default: v0.4.4)
+  CHUNK_PANEL_VERSION        Tag release (default: v0.5.0)
   CHUNK_PANEL_REPO           Repo GitHub (default: arief05652/chunk-panel)
   ADMIN_USERNAME             Username admin (default: admin)
   WHATSAPP_NUMBER            Nomor WhatsApp landing page
@@ -1240,6 +1240,17 @@ install_packages() {
   if ((INSTALL_PYTHON)) || [[ -n "$CF_API_TOKEN_VALUE" ]]; then
     install_python_packages
   fi
+  if ((QUOTA_SUPPORTED)); then
+    local quota_pkgs=(quota)
+    if [[ "$QUOTA_FS" == "xfs" ]]; then
+      quota_pkgs+=(xfsprogs)
+    fi
+    if apt_install_missing "${quota_pkgs[@]}"; then
+      check_ok "paket quota terpasang (${quota_pkgs[*]})"
+    else
+      check_warn "gagal memasang paket quota; fallback pemakaian panel dipakai"
+    fi
+  fi
   install_cloudflared_package
 }
 
@@ -1294,6 +1305,14 @@ Restart=on-failure
 RestartSec=3
 LimitNOFILE=65536
 User=root
+NoNewPrivileges=true
+ProtectControlGroups=true
+ProtectKernelTunables=true
+ProtectKernelModules=true
+ProtectKernelLogs=true
+RestrictRealtime=true
+LockPersonality=true
+UMask=0027
 
 [Install]
 WantedBy=multi-user.target
@@ -1334,6 +1353,14 @@ User=root
 NoNewPrivileges=true
 PrivateTmp=true
 ProtectSystem=full
+ProtectControlGroups=true
+ProtectKernelTunables=true
+ProtectKernelModules=true
+ProtectKernelLogs=true
+RestrictRealtime=true
+RestrictSUIDSGID=true
+LockPersonality=true
+UMask=0027
 
 [Install]
 WantedBy=multi-user.target

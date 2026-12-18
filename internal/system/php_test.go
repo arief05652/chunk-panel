@@ -35,6 +35,12 @@ func TestApplyPHPWritesConfigUnitAndSystemd(t *testing.T) {
 		"ExecReload=/bin/kill -USR2 $MAINPID",
 		"Restart=on-failure",
 		"NoNewPrivileges=true",
+		"ProtectControlGroups=true",
+		"RestrictSUIDSGID=true",
+		"RestrictNamespaces=true",
+		"CapabilityBoundingSet=",
+		"AmbientCapabilities=",
+		"UMask=0027",
 	} {
 		if !strings.Contains(unit, want) {
 			t.Errorf("unit PHP tidak memuat %q:\n%s", want, unit)

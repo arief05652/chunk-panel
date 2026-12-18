@@ -34,8 +34,10 @@ type fakeAppCall struct {
 type fakeHosting struct {
 	provisioned   []string
 	slices        map[string][2]int
+	diskQuotas    map[string]int
 	failProvision error
 	failSlice     error
+	failQuota     error
 	usage         map[string]system.Usage
 	usageErr      error
 	phpApplied    map[string]int
@@ -165,6 +167,17 @@ func (f *fakeHosting) ApplySlice(_ context.Context, username string, ramMB, cpuP
 		f.slices = map[string][2]int{}
 	}
 	f.slices[username] = [2]int{ramMB, cpuPercent}
+	return nil
+}
+
+func (f *fakeHosting) ApplyDiskQuota(_ context.Context, username string, diskMB int) error {
+	if f.failQuota != nil {
+		return f.failQuota
+	}
+	if f.diskQuotas == nil {
+		f.diskQuotas = map[string]int{}
+	}
+	f.diskQuotas[username] = diskMB
 	return nil
 }
 
@@ -465,6 +478,57 @@ func TestLoginRejectsBadCSRF(t *testing.T) {
 	}
 }
 
+func TestLoginRateLimited(t *testing.T) {
+	env := newTestEnv(t)
+	h := env.handler
+	rec := doRequest(h, http.MethodGet, "/login", nil, nil)
+	csrfCookie := findCookie(rec.Result().Cookies(), csrfCookieName)
+	csrf := extractCSRF(t, rec.Body.String())
+	for i := 0; i < maxLoginAttempts; i++ {
+		rec = doRequest(h, http.MethodPost, "/login", url.Values{
+			"csrf_token": {csrf},
+			"username":   {"admin"},
+			"password":   {"salahbanget"},
+		}, []*http.Cookie{csrfCookie})
+		if rec.Code != http.StatusUnauthorized {
+			t.Fatalf("percobaan %d = %d, mau 401", i+1, rec.Code)
+		}
+	}
+	rec = doRequest(h, http.MethodPost, "/login", url.Values{
+		"csrf_token": {csrf},
+		"username":   {"admin"},
+		"password":   {"password123"},
+	}, []*http.Cookie{csrfCookie})
+	if rec.Code != http.StatusTooManyRequests {
+		t.Fatalf("setelah batas = %d, mau 429", rec.Code)
+	}
+	if rec.Header().Get("Retry-After") == "" {
+		t.Fatal("429 harus memuat Retry-After")
+	}
+}
+
+func TestSecurityHeadersAndHSTS(t *testing.T) {
+	env := newTestEnv(t)
+	rec := doRequest(env.handler, http.MethodGet, "/login", nil, nil)
+	for _, key := range []string{"Content-Security-Policy", "X-Content-Type-Options", "X-Frame-Options", "Referrer-Policy"} {
+		if rec.Header().Get(key) == "" {
+			t.Errorf("header %s kosong", key)
+		}
+	}
+	if rec.Header().Get("Strict-Transport-Security") != "" {
+		t.Error("HSTS tidak boleh dikirim lewat HTTP polos")
+	}
+
+	req := httptest.NewRequest(http.MethodGet, "/login", nil)
+	req.Host = "panel.chunk.my.id"
+	req.Header.Set("X-Forwarded-Proto", "https")
+	rec = httptest.NewRecorder()
+	env.handler.ServeHTTP(rec, req)
+	if rec.Header().Get("Strict-Transport-Security") == "" {
+		t.Error("HSTS harus dikirim saat HTTPS")
+	}
+}
+
 func TestLoginWrongPassword(t *testing.T) {
 	env := newTestEnv(t)
 	h := env.handler
@@ -524,6 +588,9 @@ func TestAdminUserLifecycle(t *testing.T) {
 	if env.hosting.slices["alice"] != [2]int{512, 150} {
 		t.Fatalf("slice salah: %v", env.hosting.slices)
 	}
+	if env.hosting.diskQuotas["alice"] != 2048 {
+		t.Fatalf("quota disk tidak diterapkan: %v", env.hosting.diskQuotas)
+	}
 	alice, err := env.store.UserByUsername(context.Background(), "alice")
 	if err != nil {
 		t.Fatal(err)
@@ -551,6 +618,9 @@ func TestAdminUserLifecycle(t *testing.T) {
 	}
 	if env.hosting.slices["alice"] != [2]int{1024, 200} {
 		t.Fatalf("slice tidak update: %v", env.hosting.slices)
+	}
+	if env.hosting.diskQuotas["alice"] != 4096 {
+		t.Fatalf("quota disk tidak update: %v", env.hosting.diskQuotas)
 	}
 	alice, _ = env.store.UserByUsername(context.Background(), "alice")
 	if alice.RAMMB != 1024 || alice.CPUPercent != 200 || alice.DiskMB != 4096 {
@@ -658,6 +728,29 @@ func TestAdminCreateUserRollbackOnProvisionFailure(t *testing.T) {
 	}
 	if _, ok := env.hosting.slices["bob"]; ok {
 		t.Fatal("slice tidak boleh diterapkan saat provisioning gagal")
+	}
+}
+
+func TestAdminCreateUserRollbackOnQuotaFailure(t *testing.T) {
+	env := newTestEnv(t)
+	env.hosting.failQuota = errors.New("setquota gagal")
+	h := env.handler
+	adminCookie := loginAs(t, h, "admin", "password123")
+	csrf := pageCSRF(t, h, "/admin/users", adminCookie)
+
+	rec := doRequest(h, http.MethodPost, "/admin/users", url.Values{
+		"csrf_token":  {csrf},
+		"username":    {"bob"},
+		"password":    {"password123"},
+		"ram_mb":      {"256"},
+		"cpu_percent": {"50"},
+		"disk_mb":     {"1024"},
+	}, []*http.Cookie{adminCookie})
+	if rec.Code != http.StatusInternalServerError {
+		t.Fatalf("quota gagal = %d, mau 500", rec.Code)
+	}
+	if _, err := env.store.UserByUsername(context.Background(), "bob"); !errors.Is(err, store.ErrNotFound) {
+		t.Fatalf("user bob harus di-rollback, err=%v", err)
 	}
 }
 

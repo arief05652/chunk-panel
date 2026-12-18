@@ -101,7 +101,11 @@ ProtectKernelModules=true
 ProtectKernelLogs=true
 RestrictAddressFamilies=AF_UNIX AF_INET AF_INET6 AF_NETLINK
 RestrictRealtime=true
+RestrictSUIDSGID=true
+RestrictNamespaces=true
 LockPersonality=true
+CapabilityBoundingSet=
+AmbientCapabilities=
 UMask=0027
 
 [Install]

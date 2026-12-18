@@ -16,6 +16,8 @@ type fakeRunner struct {
 	failPrefix    string
 	showOutput    string
 	journalOutput string
+	findmntOutput string
+	findmntErr    error
 }
 
 func (f *fakeRunner) Run(_ context.Context, name string, args ...string) (string, error) {
@@ -35,6 +37,12 @@ func (f *fakeRunner) Run(_ context.Context, name string, args ...string) (string
 	}
 	if name == "journalctl" {
 		return f.journalOutput, nil
+	}
+	if name == "findmnt" {
+		if f.findmntErr != nil {
+			return "", f.findmntErr
+		}
+		return f.findmntOutput, nil
 	}
 	return "", nil
 }
@@ -103,6 +111,55 @@ func TestApplySliceWritesFileAndReloads(t *testing.T) {
 	}
 	if !strings.Contains(strings.Join(runner.calls, "\n"), "systemctl daemon-reload") {
 		t.Fatalf("daemon-reload tidak dipanggil: %v", runner.calls)
+	}
+}
+
+func TestApplyDiskQuotaExt4AndXFS(t *testing.T) {
+	runner := &fakeRunner{findmntOutput: "ext4 rw,relatime,usrquota /home/hosting\n"}
+	m := NewManager(t.TempDir(), runner)
+	if err := m.ApplyDiskQuota(context.Background(), "alice", 1024); err != nil {
+		t.Fatalf("ApplyDiskQuota ext4: %v", err)
+	}
+	if !strings.Contains(strings.Join(runner.calls, "\n"), "setquota -u web_alice 1048576 1048576 0 0 /home/hosting") {
+		t.Fatalf("setquota tidak dipanggil benar: %v", runner.calls)
+	}
+
+	runner = &fakeRunner{findmntOutput: "xfs rw,prjquota /home/hosting\n"}
+	m = NewManager(t.TempDir(), runner)
+	if err := m.ApplyDiskQuota(context.Background(), "bob", 512); err != nil {
+		t.Fatalf("ApplyDiskQuota xfs: %v", err)
+	}
+	joined := strings.Join(runner.calls, "\n")
+	if !strings.Contains(joined, "xfs_quota -x -c limit -u bsoft=524288k bhard=524288k web_bob /home/hosting") {
+		t.Fatalf("xfs_quota tidak dipanggil benar: %v", runner.calls)
+	}
+}
+
+func TestApplyDiskQuotaFallbackAndErrors(t *testing.T) {
+	for _, out := range []string{"ext4 rw,relatime /home/hosting\n", "xfs rw /home/hosting\n", "tmpfs rw /home/hosting\n", ""} {
+		runner := &fakeRunner{findmntOutput: out}
+		m := NewManager(t.TempDir(), runner)
+		if err := m.ApplyDiskQuota(context.Background(), "alice", 1024); err != nil {
+			t.Fatalf("fallback %q: %v", out, err)
+		}
+		if strings.Contains(strings.Join(runner.calls, "\n"), "setquota") || strings.Contains(strings.Join(runner.calls, "\n"), "xfs_quota") {
+			t.Fatalf("fallback tidak boleh memanggil quota: %v", runner.calls)
+		}
+	}
+
+	runner := &fakeRunner{findmntErr: errors.New("findmnt tidak ada")}
+	m := NewManager(t.TempDir(), runner)
+	if err := m.ApplyDiskQuota(context.Background(), "alice", 1024); err != nil {
+		t.Fatalf("findmnt error harus fallback: %v", err)
+	}
+
+	runner = &fakeRunner{findmntOutput: "ext4 rw,usrquota /home/hosting\n", failPrefix: "setquota"}
+	m = NewManager(t.TempDir(), runner)
+	if err := m.ApplyDiskQuota(context.Background(), "alice", 1024); err == nil {
+		t.Fatal("error setquota harus diteruskan")
+	}
+	if err := m.ApplyDiskQuota(context.Background(), "alice", 0); err == nil {
+		t.Fatal("diskMB invalid harus ditolak")
 	}
 }
 

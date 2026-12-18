@@ -200,6 +200,56 @@ func (m *Manager) ProvisionUser(ctx context.Context, username string) error {
 	return nil
 }
 
+// ApplyDiskQuota menerapkan user quota kernel jika filesystem mendukung.
+// Jika quota tidak aktif, fungsi ini no-op dan panel memakai fallback pemakaian.
+func (m *Manager) ApplyDiskQuota(ctx context.Context, username string, diskMB int) error {
+	if err := validate.Username(username); err != nil {
+		return err
+	}
+	if err := validate.DiskMB(diskMB); err != nil {
+		return err
+	}
+	out, err := m.runner.Run(ctx, "findmnt", "-n", "-o", "FSTYPE,OPTIONS,TARGET", "-T", m.hostingRoot)
+	if err != nil {
+		return nil
+	}
+	fields := strings.Fields(strings.TrimSpace(out))
+	if len(fields) < 3 {
+		return nil
+	}
+	fs, opts, target := fields[0], fields[1], strings.Join(fields[2:], " ")
+	kb := strconv.FormatInt(int64(diskMB)*1024, 10)
+	switch fs {
+	case "ext4":
+		if !hasAnyOption(opts, "usrquota", "quota") {
+			return nil
+		}
+		if _, err := m.runner.Run(ctx, "setquota", "-u", OSUsername(username), kb, kb, "0", "0", target); err != nil {
+			return fmt.Errorf("terapkan quota disk %s: %w", username, err)
+		}
+	case "xfs":
+		if !hasAnyOption(opts, "uquota", "usrquota", "prjquota", "pquota") {
+			return nil
+		}
+		spec := fmt.Sprintf("limit -u bsoft=%sk bhard=%sk %s", kb, kb, OSUsername(username))
+		if _, err := m.runner.Run(ctx, "xfs_quota", "-x", "-c", spec, target); err != nil {
+			return fmt.Errorf("terapkan quota disk %s: %w", username, err)
+		}
+	}
+	return nil
+}
+
+func hasAnyOption(opts string, want ...string) bool {
+	for _, opt := range strings.Split(opts, ",") {
+		for _, w := range want {
+			if opt == w {
+				return true
+			}
+		}
+	}
+	return false
+}
+
 // ApplySlice menulis systemd slice user dan menjalankan daemon-reload.
 func (m *Manager) ApplySlice(ctx context.Context, username string, ramMB, cpuPercent int) error {
 	if err := validate.Limits(ramMB, cpuPercent); err != nil {

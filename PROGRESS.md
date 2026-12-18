@@ -6,9 +6,9 @@ Terakhir diperbarui: 2026-12-18
 
 ## Ringkasan
 
-- Fase aktif: **Fase 7 — Installer dan release (tinggal uji VM fresh)**
-- Progress keseluruhan: **66/74 tugas (89%)**
-- Status: Fase 1, 2, 3, 4, 5, dan 6 selesai. Fase 7 sudah mengimplementasikan installer otomatis: preflight distro/systemd/cgroup/port/IP-CGNAT/quota/token Cloudflare, install package PHP-FPM/Node LTS/Python/cloudflared idempotent, setup Cloudflare Tunnel + ingress + DNS wildcard + reserved label DNS + A record SFTP opsional, flag `--check`/`--upgrade`/`--reconfigure-tunnel`/`--force-dns` dan opsi runtime, serta test unit shell `tests/installer_test.sh`. Uninstaller ikut membersihkan cloudflared yang dikelola panel. Yang belum: uji installer di VM fresh Ubuntu 22.04/24.04/26.04 dan Debian 12/13.
+- Fase aktif: **Fase 8 selesai; tersisa uji VM fresh Fase 7**
+- Progress keseluruhan: **73/74 tugas (99%)**
+- Status: Fase 1–6 dan Fase 8 selesai. Fase 7 sudah mengimplementasikan installer otomatis: preflight distro/systemd/cgroup/port/IP-CGNAT/quota/token Cloudflare, install package PHP-FPM/Node LTS/Python/cloudflared idempotent, setup Cloudflare Tunnel + ingress + DNS wildcard + reserved label DNS + A record SFTP opsional, flag `--check`/`--upgrade`/`--reconfigure-tunnel`/`--force-dns` dan opsi runtime, serta test unit shell `tests/installer_test.sh`. Installer juga menerima tunnel token dan memasang paket `quota` saat filesystem mendukung quota kernel. Uninstaller ikut membersihkan cloudflared yang dikelola panel. Fase 8 menambahkan penerapan user quota kernel (`setquota`/`xfs_quota`) dengan fallback pemakaian panel, rate limit login HTTP, HSTS, hardening unit systemd, serta dokumentasi backup/restore. Yang belum: uji installer di VM fresh Ubuntu 22.04/24.04/26.04 dan Debian 12/13 serta validasi live quota kernel di server ber-quota.
 
 | Fase | Status | Progress |
 | --- | --- | --- |
@@ -19,7 +19,7 @@ Terakhir diperbarui: 2026-12-18
 | 5. App hosting | Selesai | 6/6 |
 | 6. Router Host dan tunnel manual | Selesai | 4/4 |
 | 7. Installer dan release | Hampir selesai (tinggal VM fresh) | 13/14 |
-| 8. Kuota, hardening, dokumentasi | Belum mulai | 0/7 |
+| 8. Kuota, hardening, dokumentasi | Selesai | 7/7 |
 
 Legenda: `[x]` selesai, `[ ]` belum selesai.
 
@@ -135,13 +135,13 @@ Target: `curl` installer di server Ubuntu/Debian yang didukung memasang semuanya
 
 Target: batas resource dan keamanan siap, dokumentasi deploy dan backup lengkap.
 
-- [ ] Preflight filesystem quota `ext4`/`xfs`
-- [ ] Terapkan user quota kernel untuk `web_<user>`
-- [ ] Fallback tampilan pemakaian jika quota tidak didukung
-- [ ] Audit path, escaping, CSRF, header, dan rate limit SFTP
-- [ ] Hardening systemd unit dan validasi input
-- [ ] README deploy, backup, dan restore DB + home + config
-- [ ] Audit keamanan akhir dan test suite lengkap
+- [x] Preflight filesystem quota `ext4`/`xfs`
+- [x] Terapkan user quota kernel untuk `web_<user>` (mock test; live butuh filesystem ber-quota)
+- [x] Fallback tampilan pemakaian jika quota tidak didukung
+- [x] Audit path, escaping, CSRF, header, dan rate limit SFTP (plus rate limit login HTTP)
+- [x] Hardening systemd unit dan validasi input
+- [x] README deploy, backup, dan restore DB + home + config (`docs/backup-restore.md`)
+- [x] Audit keamanan akhir dan test suite lengkap (Go tests, race, vet, 46 test installer)
 
 ## Catatan dan Blocker
 
