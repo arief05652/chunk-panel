@@ -32,6 +32,19 @@ func TestSubdomain(t *testing.T) {
 	}
 }
 
+func TestSubdomainWithReserved(t *testing.T) {
+	extra := map[string]bool{"existing": true}
+	if err := SubdomainWithReserved("existing", extra); err == nil {
+		t.Fatal("label reserved tambahan harus error")
+	}
+	if err := SubdomainWithReserved("blog", extra); err != nil {
+		t.Fatalf("label biasa error: %v", err)
+	}
+	if !IsReservedSubdomain("panel", nil) || !IsReservedSubdomain("existing", extra) {
+		t.Fatal("IsReservedSubdomain salah")
+	}
+}
+
 func TestLimits(t *testing.T) {
 	if err := Limits(256, 50); err != nil {
 		t.Fatalf("limit valid error: %v", err)

@@ -14,16 +14,17 @@ const DefaultPath = "/etc/hosting-panel/config.env"
 
 // Config berisi konfigurasi runtime Chunk Panel.
 type Config struct {
-	Domain         string
-	PanelHost      string
-	HTTPAddr       string
-	SFTPAddr       string
-	DataDir        string
-	HostingRoot    string
-	WhatsAppNumber string
-	DevMode        bool
-	PortMin        int
-	PortMax        int
+	Domain             string
+	PanelHost          string
+	HTTPAddr           string
+	SFTPAddr           string
+	DataDir            string
+	HostingRoot        string
+	WhatsAppNumber     string
+	DevMode            bool
+	PortMin            int
+	PortMax            int
+	ReservedSubdomains map[string]bool
 }
 
 func Default() Config {
@@ -64,7 +65,7 @@ func Load(path string) (Config, error) {
 		}
 	}
 
-	for _, key := range []string{"DOMAIN", "PANEL_HOST", "HTTP_ADDR", "SFTP_ADDR", "DATA_DIR", "HOSTING_ROOT", "WHATSAPP_NUMBER", "DEV_MODE", "PORT_RANGE"} {
+	for _, key := range []string{"DOMAIN", "PANEL_HOST", "HTTP_ADDR", "SFTP_ADDR", "DATA_DIR", "HOSTING_ROOT", "WHATSAPP_NUMBER", "DEV_MODE", "PORT_RANGE", "RESERVED_SUBDOMAINS"} {
 		if v, ok := os.LookupEnv(key); ok && v != "" {
 			values[key] = v
 		}
@@ -107,6 +108,9 @@ func Load(path string) (Config, error) {
 			return cfg, err
 		}
 		cfg.PortMin, cfg.PortMax = min, max
+	}
+	if v, ok := values["RESERVED_SUBDOMAINS"]; ok {
+		cfg.ReservedSubdomains = parseReservedSubdomains(v)
 	}
 
 	if cfg.DataDir != "" {
@@ -213,6 +217,20 @@ func parseFile(path string) (map[string]string, error) {
 		return nil, fmt.Errorf("baca config %s: %w", path, err)
 	}
 	return values, nil
+}
+
+func parseReservedSubdomains(s string) map[string]bool {
+	out := map[string]bool{}
+	for _, part := range strings.Split(s, ",") {
+		label := strings.ToLower(strings.TrimSpace(part))
+		if label != "" {
+			out[label] = true
+		}
+	}
+	if len(out) == 0 {
+		return nil
+	}
+	return out
 }
 
 func normalizePhone(s string) string {

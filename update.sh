@@ -60,7 +60,7 @@ Contoh:
   sudo chunk-panel-update
   sudo chunk-panel-update --check
   sudo chunk-panel-update --yes
-  sudo chunk-panel-update --version v0.3.0 --yes
+  sudo chunk-panel-update --version v0.4.0 --yes
 EOF
 }
 

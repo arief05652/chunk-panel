@@ -21,6 +21,7 @@ jobs:
         run: |
           go test ./...
           go vet ./...
+          bash tests/installer_test.sh
 
   build:
     needs: test

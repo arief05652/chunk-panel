@@ -1,0 +1,243 @@
+#!/usr/bin/env bash
+# Unit test ringan untuk fungsi install.sh tanpa root/systemd/network.
+set -euo pipefail
+
+ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
+TMP="$(mktemp -d /tmp/chunk-panel-installer-test.XXXXXX)"
+trap 'rm -rf "$TMP"' EXIT
+
+# shellcheck source=../install.sh
+source "$ROOT/install.sh"
+TMP_DIR="$TMP"
+
+passed=0
+failed=0
+
+ok() {
+  passed=$((passed + 1))
+  printf '  ok   %s\n' "$1"
+}
+
+fail() {
+  failed=$((failed + 1))
+  printf '  FAIL %s\n' "$1" >&2
+}
+
+assert_true() {
+  local name="$1"
+  shift
+  if "$@"; then
+    ok "$name"
+  else
+    fail "$name"
+  fi
+}
+
+assert_false() {
+  local name="$1"
+  shift
+  if "$@"; then
+    fail "$name"
+  else
+    ok "$name"
+  fi
+}
+
+echo "CGNAT dan IP"
+assert_true "100.64.1.2 CGNAT" is_cgnat_ipv4 100.64.1.2
+assert_true "100.127.255.254 CGNAT" is_cgnat_ipv4 100.127.255.254
+assert_false "100.128.1.2 bukan CGNAT" is_cgnat_ipv4 100.128.1.2
+assert_false "100.63.1.2 bukan CGNAT" is_cgnat_ipv4 100.63.1.2
+assert_true "192.168.1.10 private" is_private_ipv4 192.168.1.10
+assert_true "172.16.0.1 private" is_private_ipv4 172.16.0.1
+assert_false "8.8.8.8 publik" is_private_ipv4 8.8.8.8
+
+echo "Deteksi jaringan (mock curl/ip)"
+mkdir -p "$TMP/bin-direct" "$TMP/bin-cgnat" "$TMP/bin-nat" "$TMP/bin-nonet"
+cat >"$TMP/bin-direct/curl" <<'EOF'
+#!/bin/sh
+printf '203.0.113.10'
+EOF
+cat >"$TMP/bin-direct/ip" <<'EOF'
+#!/bin/sh
+printf '1.1.1.1 via 203.0.113.1 dev eth0 src 203.0.113.10 uid 0\n'
+EOF
+cat >"$TMP/bin-cgnat/curl" <<'EOF'
+#!/bin/sh
+printf '203.0.113.20'
+EOF
+cat >"$TMP/bin-cgnat/ip" <<'EOF'
+#!/bin/sh
+printf '1.1.1.1 via 100.64.0.1 dev wwan0 src 100.64.1.5 uid 0\n'
+EOF
+cat >"$TMP/bin-nat/curl" <<'EOF'
+#!/bin/sh
+printf '203.0.113.30'
+EOF
+cat >"$TMP/bin-nat/ip" <<'EOF'
+#!/bin/sh
+printf '1.1.1.1 via 192.168.1.1 dev eth0 src 192.168.1.5 uid 0\n'
+EOF
+cat >"$TMP/bin-nonet/curl" <<'EOF'
+#!/bin/sh
+exit 1
+EOF
+chmod +x "$TMP"/bin-*/*
+
+( export PATH="$TMP/bin-direct:$PATH"; detect_network; [[ "$NETWORK_STATUS" == "direct" && "$PUBLIC_IP_DIRECT" -eq 1 && "$PUBLIC_IP_VALUE" == "203.0.113.10" ]] ) && ok "IP publik langsung" || fail "IP publik langsung"
+( export PATH="$TMP/bin-cgnat:$PATH"; detect_network; [[ "$NETWORK_STATUS" == "cgnat" && "$PUBLIC_IP_DIRECT" -eq 0 ]] ) && ok "CGNAT terdeteksi" || fail "CGNAT terdeteksi"
+( export PATH="$TMP/bin-nat:$PATH"; detect_network; [[ "$NETWORK_STATUS" == "nat" && "$PUBLIC_IP_DIRECT" -eq 0 ]] ) && ok "NAT terdeteksi" || fail "NAT terdeteksi"
+( export PATH="$TMP/bin-nonet:$PATH"; detect_network; [[ "$NETWORK_STATUS" == "unknown" && "$PUBLIC_IP_DIRECT" -eq 0 ]] ) && ok "IP publik gagal = unknown" || fail "IP publik gagal = unknown"
+
+echo "Deteksi quota filesystem (mock findmnt)"
+mkdir -p "$TMP/quota"
+for kind in enabled noquota xfs ext3; do
+  mkdir -p "$TMP/bin-q-$kind"
+  case "$kind" in
+    enabled)
+      printf '#!/bin/sh\ncase "$*" in *OPTIONS*) printf "usrquota,errors=remount-ro\\n";; *) printf "ext4\\n";; esac\n' >"$TMP/bin-q-$kind/findmnt"
+      ;;
+    noquota)
+      printf '#!/bin/sh\ncase "$*" in *OPTIONS*) printf "errors=remount-ro\\n";; *) printf "ext4\\n";; esac\n' >"$TMP/bin-q-$kind/findmnt"
+      ;;
+    xfs)
+      printf '#!/bin/sh\ncase "$*" in *OPTIONS*) printf "rrelatime,prjquota\\n";; *) printf "xfs\\n";; esac\n' >"$TMP/bin-q-$kind/findmnt"
+      ;;
+    ext3)
+      printf '#!/bin/sh\ncase "$*" in *OPTIONS*) printf "rw\\n";; *) printf "ext3\\n";; esac\n' >"$TMP/bin-q-$kind/findmnt"
+      ;;
+  esac
+  chmod +x "$TMP/bin-q-$kind/findmnt"
+done
+HOSTING_ROOT_VALUE="$TMP/quota"
+( export PATH="$TMP/bin-q-enabled:$PATH"; detect_quota; [[ "$QUOTA_STATUS" == "enabled" && "$QUOTA_SUPPORTED" -eq 1 ]] ) && ok "quota ext4 aktif" || fail "quota ext4 aktif"
+( export PATH="$TMP/bin-q-noquota:$PATH"; detect_quota; [[ "$QUOTA_STATUS" == "ext4-no-quota" && "$QUOTA_SUPPORTED" -eq 0 ]] ) && ok "ext4 tanpa quota fallback" || fail "ext4 tanpa quota fallback"
+( export PATH="$TMP/bin-q-xfs:$PATH"; detect_quota; [[ "$QUOTA_STATUS" == "enabled" ]] ) && ok "quota xfs prjquota" || fail "quota xfs prjquota"
+( export PATH="$TMP/bin-q-ext3:$PATH"; detect_quota; [[ "$QUOTA_STATUS" == "unsupported" ]] ) && ok "ext3 tidak didukung" || fail "ext3 tidak didukung"
+
+echo "Port"
+mkdir -p "$TMP/bin-ss"
+cat >"$TMP/bin-ss/ss" <<'EOF'
+#!/bin/sh
+printf 'LISTEN 0 4096 127.0.0.1:8080 0.0.0.0:*\n'
+EOF
+chmod +x "$TMP/bin-ss/ss"
+( export PATH="$TMP/bin-ss:$PATH"; port_in_use 8080 ) && ok "port 8080 terdeteksi terpakai" || fail "port 8080 terdeteksi terpakai"
+( export PATH="$TMP/bin-ss:$PATH"; ! port_in_use 2222 ) && ok "port 2222 bebas" || fail "port 2222 bebas"
+
+echo "Token Cloudflare"
+assert_true "format token valid" validate_cf_token_format "abc_DEF-123.xyz"
+assert_false "token kosong invalid" validate_cf_token_format ""
+assert_false "token dengan kutip invalid" validate_cf_token_format 'abc"def'
+assert_false "token dengan spasi invalid" validate_cf_token_format "abc def"
+CF_API_TOKEN_VALUE="abc_DEF-123"
+write_cf_token_file
+assert_true "file token mode 0600" test "$(stat -c %a "$CF_TOKEN_FILE")" = "600"
+assert_true "isi token benar" test "$(cat "$CF_TOKEN_FILE")" = "$CF_API_TOKEN_VALUE"
+
+echo "Reserved subdomain merge"
+printf 'new\nportofolio\npanel\n*\nblog\nfoo.bar\n' >"$TMP/reserved.txt"
+out="$(merge_reserved_labels "Blog, old" "$TMP/reserved.txt")"
+[[ "$out" == "blog,new,old,portofolio" ]] && ok "merge reserved unik dan filter" || fail "merge reserved: $out"
+
+echo "Konflik dan reserved DNS (Python helper)"
+TMP_DIR="$TMP"
+write_cf_helper
+python3 - "$TMP_DIR/cf_setup.py" <<'PY'
+import importlib.util
+import sys
+
+spec = importlib.util.spec_from_file_location("cf_setup", sys.argv[1])
+mod = importlib.util.module_from_spec(spec)
+spec.loader.exec_module(mod)
+
+domain = "chunk.my.id"
+records = [
+    {"name": "portofolio.chunk.my.id", "type": "A", "content": "203.0.113.5"},
+    {"name": "blog.chunk.my.id", "type": "CNAME", "content": "old.example"},
+    {"name": "panel.chunk.my.id", "type": "CNAME", "content": "tunnel-1.cfargotunnel.com"},
+    {"name": "*.chunk.my.id", "type": "CNAME", "content": "tunnel-1.cfargotunnel.com"},
+    {"name": "chunk.my.id", "type": "A", "content": "203.0.113.5"},
+]
+labels = sorted({lbl for r in records for lbl in [mod.label_for(r, domain)] if lbl})
+assert labels == ["blog", "portofolio"], labels
+
+mod.check_conflicts(records, domain, "panel.chunk.my.id", "tunnel-1", False)
+try:
+    mod.check_conflicts(records, domain, "panel.chunk.my.id", "tunnel-2", False)
+    raise SystemExit("conflict tunnel beda harus gagal")
+except mod.CFError:
+    pass
+mod.check_conflicts(records, domain, "panel.chunk.my.id", "tunnel-2", True)
+
+bad = [{"name": "panel.chunk.my.id", "type": "A", "content": "203.0.113.9"}]
+try:
+    mod.check_conflicts(bad, domain, "panel.chunk.my.id", "", False)
+    raise SystemExit("record panel bentrok harus gagal")
+except mod.CFError:
+    pass
+mod.check_conflicts(bad, domain, "panel.chunk.my.id", "", True)
+PY
+ok "label DNS reserved dan konflik"
+
+echo "Apt idempotent (mock dpkg/apt-get)"
+mkdir -p "$TMP/bin-apt" "$TMP/installed"
+cat >"$TMP/bin-apt/dpkg" <<EOF
+#!/bin/sh
+pkg="\${2:-}"
+[ -f "$TMP/installed/\$pkg" ]
+EOF
+cat >"$TMP/bin-apt/apt-get" <<EOF
+#!/bin/sh
+printf '%s\n' "\$*" >>"$TMP/apt.log"
+for arg in "\$@"; do
+  case "\$arg" in
+    -*) ;;
+    install|--no-install-recommends) ;;
+    *) touch "$TMP/installed/\$arg" ;;
+  esac
+done
+EOF
+chmod +x "$TMP/bin-apt/dpkg" "$TMP/bin-apt/apt-get"
+: >"$TMP/apt.log"
+( export PATH="$TMP/bin-apt:$PATH"; apt_install_missing php-fpm php-cli ) && ok "apt install pertama" || fail "apt install pertama"
+first_count="$(wc -l <"$TMP/apt.log")"
+( export PATH="$TMP/bin-apt:$PATH"; apt_install_missing php-fpm php-cli ) && ok "apt install kedua" || fail "apt install kedua"
+second_count="$(wc -l <"$TMP/apt.log")"
+[[ "$first_count" -eq 1 && "$second_count" -eq 1 ]] && ok "rerun apt tidak install ulang" || fail "rerun apt masih install ($first_count -> $second_count)"
+
+echo "Resolve settings dan reserved config"
+cat >"$TMP/config.env" <<EOF
+DOMAIN=example.test
+PANEL_HOST=panel.example.test
+HTTP_ADDR=127.0.0.1:18080
+SFTP_ADDR=0.0.0.0:12222
+DATA_DIR=$TMP/data
+HOSTING_ROOT=$TMP/hosting
+RESERVED_SUBDOMAINS=existing,blog
+EOF
+CONFIG_FILE="$TMP/config.env"
+MODE="install"
+DOMAIN_SET=0
+PANEL_HOST_SET=0
+HTTP_ADDR_SET=0
+SFTP_PORT_SET=0
+VERSION="v0.4.0"
+NODE_MAJOR="22"
+CF_API_TOKEN_VALUE=""
+resolve_settings
+[[ "$DOMAIN_VALUE" == "example.test" && "$PANEL_HOST_VALUE" == "panel.example.test" && "$HTTP_PORT_VALUE" == "18080" && "$SFTP_PORT_VALUE" == "12222" && "$RESERVED_SUBDOMAINS_VALUE" == "existing,blog" ]] && ok "config lama terbaca" || fail "config lama terbaca"
+DOMAIN_SET=1
+DOMAIN_FLAG="new.example"
+PANEL_HOST_SET=1
+PANEL_HOST_FLAG="admin.new.example"
+HTTP_ADDR_SET=1
+HTTP_ADDR_FLAG="127.0.0.1:18081"
+SFTP_PORT_SET=1
+SFTP_PORT_FLAG="12223"
+resolve_settings
+[[ "$DOMAIN_VALUE" == "new.example" && "$PANEL_HOST_VALUE" == "admin.new.example" && "$HTTP_PORT_VALUE" == "18081" && "$SFTP_PORT_VALUE" == "12223" ]] && ok "override flag terbaca" || fail "override flag terbaca"
+( SFTP_PORT_SET=1; SFTP_PORT_FLAG="18081"; HTTP_ADDR_SET=1; HTTP_ADDR_FLAG="127.0.0.1:18081"; DOMAIN_SET=0; PANEL_HOST_SET=0; resolve_settings ) >/dev/null 2>&1 && fail "port HTTP=SFTP harus ditolak" || ok "port HTTP=SFTP ditolak"
+
+printf '\n%s test lulus, %s gagal\n' "$passed" "$failed"
+((failed == 0))

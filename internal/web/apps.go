@@ -125,7 +125,7 @@ func (s *Server) handleAppCreate(c *gin.Context, user store.User, sess store.Ses
 	label := strings.ToLower(strings.TrimSpace(c.Request.PostFormValue("label")))
 	rawWorkdir := strings.TrimSpace(c.Request.PostFormValue("workdir"))
 	command := strings.TrimSpace(c.Request.PostFormValue("command"))
-	if err := validate.Subdomain(label); err != nil {
+	if err := validate.SubdomainWithReserved(label, s.cfg.ReservedSubdomains); err != nil {
 		s.renderApps(c, user, sess, http.StatusBadRequest, err.Error(), label, rawWorkdir, command, "")
 		return
 	}

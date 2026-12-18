@@ -4,6 +4,10 @@ set -Eeuo pipefail
 
 CONFIG_DIR="/etc/hosting-panel"
 CONFIG_FILE="${CONFIG_DIR}/config.env"
+CLOUDFLARE_STATE_FILE="${CONFIG_DIR}/cloudflare.env"
+CLOUDFLARED_SERVICE="cloudflared.service"
+CLOUDFLARED_UNIT="/etc/systemd/system/${CLOUDFLARED_SERVICE}"
+CLOUDFLARED_TOKEN_FILE="/etc/cloudflared/tunnel.env"
 BIN="/usr/local/bin/chunk-panel"
 UPDATE_BIN="/usr/local/bin/chunk-panel-update"
 UNINSTALL_BIN="/usr/local/bin/chunk-panel-uninstall"
@@ -207,6 +211,35 @@ main() {
     warn "systemctl tidak ditemukan; service tidak bisa dihentikan lewat systemd."
   fi
 
+  if [[ -f "$CLOUDFLARE_STATE_FILE" ]]; then
+    log "Menghentikan service cloudflared yang dikelola panel..."
+    if command -v systemctl >/dev/null 2>&1; then
+      if systemctl is-active --quiet "$CLOUDFLARED_SERVICE" 2>/dev/null || systemctl is-enabled --quiet "$CLOUDFLARED_SERVICE" 2>/dev/null; then
+        if ((DRY_RUN)); then
+          printf '  [dry-run] systemctl disable --now %s\n' "$CLOUDFLARED_SERVICE"
+        else
+          systemctl disable --now "$CLOUDFLARED_SERVICE" 2>/dev/null || warn "gagal stop/disable ${CLOUDFLARED_SERVICE}"
+        fi
+      fi
+    fi
+    if [[ -e "$CLOUDFLARED_UNIT" || "$DRY_RUN" -eq 1 ]]; then
+      do_cmd rm -f -- "$CLOUDFLARED_UNIT"
+    fi
+    if [[ -e "$CLOUDFLARED_TOKEN_FILE" || "$DRY_RUN" -eq 1 ]]; then
+      do_cmd rm -f -- "$CLOUDFLARED_TOKEN_FILE"
+    fi
+    if [[ -e "$CLOUDFLARE_STATE_FILE" || "$DRY_RUN" -eq 1 ]]; then
+      do_cmd rm -f -- "$CLOUDFLARE_STATE_FILE"
+    fi
+    if [[ -d "/etc/cloudflared" ]]; then
+      if ((DRY_RUN)); then
+        printf '  [dry-run] rmdir /etc/cloudflared (jika kosong)\n'
+      else
+        rmdir /etc/cloudflared 2>/dev/null || true
+      fi
+    fi
+  fi
+
   log "Menghentikan service PHP-FPM hosting-php@*.service..."
   if command -v systemctl >/dev/null 2>&1; then
     local php_units php_unit
@@ -347,10 +380,10 @@ main() {
   printf '\n'
   if ((PURGE)); then
     log "Chunk Panel di-uninstall dengan --purge."
-    printf '  Dihapus: service, unit, slice, service/config PHP-FPM, service/config app, binary, config, OS user web_*, data, dan home hosting.\n'
+    printf '  Dihapus: service, unit, slice, service/config PHP-FPM, service/config app, cloudflared managed, binary, config, OS user web_*, data, dan home hosting.\n'
   else
     log "Chunk Panel di-uninstall."
-    printf '  Dihapus   : service, unit, slice, service/config PHP-FPM, service/config app, binary, config.\n'
+    printf '  Dihapus   : service, unit, slice, service/config PHP-FPM, service/config app, cloudflared managed, binary, config.\n'
     printf '  Disimpan  : data %s\n' "$DATA_DIR_VALUE"
     printf '              home %s\n' "$HOSTING_ROOT_VALUE"
     printf '              OS user web_* (home dan file tetap ada)\n'

@@ -1,16 +1,22 @@
 #!/usr/bin/env bash
-# Chunk Panel minimal installer untuk testing (tanpa setup Cloudflare Tunnel).
+# Chunk Panel installer: paket runtime, panel, dan Cloudflare Tunnel via API token.
 set -Eeuo pipefail
 
 REPO="${CHUNK_PANEL_REPO:-arief05652/chunk-panel}"
-VERSION="${CHUNK_PANEL_VERSION:-v0.3.0}"
+VERSION="${CHUNK_PANEL_VERSION:-v0.4.0}"
 CONFIG_DIR="/etc/hosting-panel"
 CONFIG_FILE="${CONFIG_DIR}/config.env"
+CLOUDFLARE_STATE_FILE="${CONFIG_DIR}/cloudflare.env"
 BIN="/usr/local/bin/chunk-panel"
 UPDATE_BIN="/usr/local/bin/chunk-panel-update"
 UNINSTALL_BIN="/usr/local/bin/chunk-panel-uninstall"
 SERVICE="hosting-panel.service"
 UNIT_FILE="/etc/systemd/system/${SERVICE}"
+CLOUDFLARED_DIR="/etc/cloudflared"
+CLOUDFLARED_TOKEN_FILE="${CLOUDFLARED_DIR}/tunnel.env"
+CLOUDFLARED_SERVICE="cloudflared.service"
+CLOUDFLARED_UNIT="/etc/systemd/system/${CLOUDFLARED_SERVICE}"
+LOG_FILE="/var/log/hosting-panel-install.log"
 DEFAULT_DOMAIN="chunk.my.id"
 DEFAULT_HTTP_ADDR="127.0.0.1:8080"
 DEFAULT_SFTP_PORT="2222"
@@ -20,13 +26,35 @@ DEFAULT_WHATSAPP="6281234567890"
 
 MODE="install"
 ASSUME_YES=0
+FORCE_DNS=0
+RECONFIGURE_TUNNEL=0
 DOMAIN_FLAG=""
 DOMAIN_SET=0
+PANEL_HOST_FLAG=""
+PANEL_HOST_SET=0
+HTTP_ADDR_FLAG=""
+HTTP_ADDR_SET=0
 SFTP_PORT_FLAG=""
 SFTP_PORT_SET=0
 ADMIN_USERNAME="${ADMIN_USERNAME:-admin}"
+CF_API_TOKEN_VALUE="${CF_API_TOKEN:-}"
+INSTALL_PHP=1
+INSTALL_NODE=1
+INSTALL_PYTHON=1
+NODE_MAJOR="${NODE_MAJOR:-24}"
 ARCH=""
 CHECKS_FAILED=0
+LOG_ENABLED=0
+TMP_DIR=""
+CF_FULL_CHECKED=0
+CF_TOKEN_FILE=""
+PUBLIC_IP_VALUE=""
+LOCAL_IP_VALUE=""
+PUBLIC_IP_DIRECT=0
+NETWORK_STATUS="unknown"
+QUOTA_FS=""
+QUOTA_STATUS="unknown"
+QUOTA_SUPPORTED=0
 
 DOMAIN_VALUE=""
 PANEL_HOST_VALUE=""
@@ -37,80 +65,201 @@ SFTP_PORT_VALUE=""
 DATA_DIR_VALUE=""
 HOSTING_ROOT_VALUE=""
 WHATSAPP_VALUE=""
+RESERVED_SUBDOMAINS_VALUE=""
 
 usage() {
   cat <<'EOF'
 Pemakaian: sudo bash install.sh [opsi]
 
 Opsi:
-  --check             Jalankan preflight check saja, tanpa mengubah sistem
-  --upgrade           Ganti binary/unit/config yang ada, data tetap disimpan
-  --yes, -y           Lewati konfirmasi interaktif
-  --domain <domain>   Domain utama (default: chunk.my.id atau nilai config lama)
-  --sftp-port <port>  Port SFTP (default: 2222 atau nilai config lama)
-  -h, --help          Tampilkan bantuan ini
+  --check                    Jalankan preflight check saja, tanpa mengubah sistem
+  --upgrade                  Ganti binary/unit/config yang ada, data tetap disimpan
+  --yes, -y                  Lewati konfirmasi interaktif
+  --domain <domain>          Domain utama (default: chunk.my.id atau config lama)
+  --panel-host <host>        Host panel (default: panel.<domain>)
+  --http-addr <host:port>    Alamat HTTP panel (default: 127.0.0.1:8080)
+  --sftp-port <port>         Port SFTP (default: 2222)
+  --version <tag>            Tag release yang diunduh (default: v0.4.0)
+  --cf-api-token <token>     API token Cloudflare (atau env CF_API_TOKEN)
+  --reconfigure-tunnel       Jalankan ulang setup Cloudflare Tunnel/DNS
+  --force-dns                Timpa record DNS panel/* yang bentrok
+  --admin-user <user>        Username admin saat bootstrap (default: admin)
+  --php, --no-php            Pasang / lewati PHP-FPM + ekstensi
+  --node, --no-node          Pasang / lewati Node.js LTS
+  --python, --no-python      Pasang / lewati Python 3
+  --node-version <major>     Major Node LTS (default: 24 atau env NODE_MAJOR)
+  -h, --help                 Tampilkan bantuan ini
 
 Environment:
-  CHUNK_PANEL_VERSION  Tag release yang diunduh (default: v0.3.0)
-  ADMIN_USERNAME       Username admin saat bootstrap (default: admin)
-  WHATSAPP_NUMBER      Nomor WhatsApp landing page (default: 6281234567890)
+  CHUNK_PANEL_VERSION        Tag release (default: v0.4.0)
+  CHUNK_PANEL_REPO           Repo GitHub (default: arief05652/chunk-panel)
+  ADMIN_USERNAME             Username admin (default: admin)
+  WHATSAPP_NUMBER            Nomor WhatsApp landing page
+  CF_API_TOKEN               API token Cloudflare (lebih aman dari argumen CLI)
+  NODE_MAJOR                 Major Node.js LTS (default: 24)
+
+Izin API token Cloudflare:
+  Account: Cloudflare Tunnel: Edit
+  Zone:    DNS: Edit
+  Zone:    Zone: Read
 
 Contoh:
   sudo bash install.sh
   sudo bash install.sh --check
   sudo bash install.sh --yes --domain chunk.my.id --sftp-port 2222
+  sudo bash install.sh --yes --cf-api-token "$TOKEN"
   printf 'password-admin\n' | sudo bash install.sh --yes
   sudo bash install.sh --upgrade --yes
+  sudo bash install.sh --upgrade --reconfigure-tunnel --cf-api-token "$TOKEN" --yes
 EOF
 }
 
-log() { printf '[chunk-panel] %s\n' "$*"; }
-check_ok() { printf '  [ OK ] %s\n' "$*"; }
-check_fail() { printf '  [FAIL] %s\n' "$*" >&2; CHECKS_FAILED=$((CHECKS_FAILED + 1)); }
-check_warn() { printf '  [WARN] %s\n' "$*" >&2; }
-die() { printf '[chunk-panel] ERROR: %s\n' "$*" >&2; exit 1; }
+parse_args() {
+  while (($# > 0)); do
+    case "$1" in
+      --check) MODE="check" ;;
+      --upgrade) MODE="upgrade" ;;
+      --yes|-y) ASSUME_YES=1 ;;
+      --force-dns) FORCE_DNS=1 ;;
+      --reconfigure-tunnel) RECONFIGURE_TUNNEL=1 ;;
+      --domain)
+        (($# >= 2)) || die "--domain butuh nilai"
+        DOMAIN_FLAG="$2"
+        DOMAIN_SET=1
+        shift
+        ;;
+      --domain=*)
+        DOMAIN_FLAG="${1#*=}"
+        DOMAIN_SET=1
+        ;;
+      --panel-host)
+        (($# >= 2)) || die "--panel-host butuh nilai"
+        PANEL_HOST_FLAG="$2"
+        PANEL_HOST_SET=1
+        shift
+        ;;
+      --panel-host=*)
+        PANEL_HOST_FLAG="${1#*=}"
+        PANEL_HOST_SET=1
+        ;;
+      --http-addr)
+        (($# >= 2)) || die "--http-addr butuh nilai"
+        HTTP_ADDR_FLAG="$2"
+        HTTP_ADDR_SET=1
+        shift
+        ;;
+      --http-addr=*)
+        HTTP_ADDR_FLAG="${1#*=}"
+        HTTP_ADDR_SET=1
+        ;;
+      --sftp-port)
+        (($# >= 2)) || die "--sftp-port butuh nilai"
+        SFTP_PORT_FLAG="$2"
+        SFTP_PORT_SET=1
+        shift
+        ;;
+      --sftp-port=*)
+        SFTP_PORT_FLAG="${1#*=}"
+        SFTP_PORT_SET=1
+        ;;
+      --version)
+        (($# >= 2)) || die "--version butuh nilai"
+        VERSION="$2"
+        shift
+        ;;
+      --version=*)
+        VERSION="${1#*=}"
+        ;;
+      --cf-api-token)
+        (($# >= 2)) || die "--cf-api-token butuh nilai"
+        CF_API_TOKEN_VALUE="$2"
+        shift
+        ;;
+      --cf-api-token=*)
+        CF_API_TOKEN_VALUE="${1#*=}"
+        ;;
+      --admin-user)
+        (($# >= 2)) || die "--admin-user butuh nilai"
+        ADMIN_USERNAME="$2"
+        shift
+        ;;
+      --admin-user=*)
+        ADMIN_USERNAME="${1#*=}"
+        ;;
+      --node-version)
+        (($# >= 2)) || die "--node-version butuh nilai"
+        NODE_MAJOR="$2"
+        shift
+        ;;
+      --node-version=*)
+        NODE_MAJOR="${1#*=}"
+        ;;
+      --php) INSTALL_PHP=1 ;;
+      --no-php) INSTALL_PHP=0 ;;
+      --node) INSTALL_NODE=1 ;;
+      --no-node) INSTALL_NODE=0 ;;
+      --python) INSTALL_PYTHON=1 ;;
+      --no-python) INSTALL_PYTHON=0 ;;
+      -h|--help)
+        usage
+        exit 0
+        ;;
+      *)
+        die "argumen tidak dikenal: $1 (pakai --help)"
+        ;;
+    esac
+    shift
+  done
+}
 
-while (($# > 0)); do
-  case "$1" in
-    --check)
-      MODE="check"
-      ;;
-    --upgrade)
-      MODE="upgrade"
-      ;;
-    --yes|-y)
-      ASSUME_YES=1
-      ;;
-    --domain)
-      (($# >= 2)) || die "--domain butuh nilai"
-      DOMAIN_FLAG="$2"
-      DOMAIN_SET=1
-      shift
-      ;;
-    --domain=*)
-      DOMAIN_FLAG="${1#*=}"
-      DOMAIN_SET=1
-      ;;
-    --sftp-port)
-      (($# >= 2)) || die "--sftp-port butuh nilai"
-      SFTP_PORT_FLAG="$2"
-      SFTP_PORT_SET=1
-      shift
-      ;;
-    --sftp-port=*)
-      SFTP_PORT_FLAG="${1#*=}"
-      SFTP_PORT_SET=1
-      ;;
-    -h|--help)
-      usage
-      exit 0
-      ;;
-    *)
-      die "argumen tidak dikenal: $1 (pakai --help)"
-      ;;
-  esac
-  shift
-done
+log_file() {
+  [[ "$LOG_ENABLED" -eq 1 ]] || return 0
+  printf '%s %s\n' "$(date '+%F %T')" "$*" >>"$LOG_FILE" 2>/dev/null || true
+}
+
+log() {
+  printf '[chunk-panel] %s\n' "$*"
+  log_file "[chunk-panel] $*"
+}
+check_ok() {
+  printf '  [ OK ] %s\n' "$*"
+  log_file "[ OK ] $*"
+}
+check_fail() {
+  printf '  [FAIL] %s\n' "$*" >&2
+  log_file "[FAIL] $*"
+  CHECKS_FAILED=$((CHECKS_FAILED + 1))
+}
+check_warn() {
+  printf '  [WARN] %s\n' "$*" >&2
+  log_file "[WARN] $*"
+}
+die() {
+  printf '[chunk-panel] ERROR: %s\n' "$*" >&2
+  log_file "ERROR: $*"
+  exit 1
+}
+
+cleanup() {
+  if [[ -n "${TMP_DIR:-}" && -d "$TMP_DIR" ]]; then
+    rm -rf -- "$TMP_DIR" || true
+  fi
+}
+
+on_error() {
+  local rc=$?
+  local line="${1:-?}"
+  printf '[chunk-panel] ERROR pada baris %s (exit %s)\n' "$line" "$rc" >&2
+  log_file "ERROR pada baris $line (exit $rc)"
+}
+
+init_log() {
+  if [[ "${EUID}" -eq 0 ]]; then
+    touch "$LOG_FILE" 2>/dev/null || true
+    chmod 0640 "$LOG_FILE" 2>/dev/null || true
+    LOG_ENABLED=1
+  fi
+}
 
 config_get() {
   local key="$1"
@@ -118,8 +267,32 @@ config_get() {
   grep -E "^${key}=" "$CONFIG_FILE" | tail -n 1 | cut -d= -f2- | sed -e 's/^"//' -e 's/"$//' -e "s/^'//" -e "s/'$//" || true
 }
 
+merge_reserved_labels() {
+  local existing="${1:-}" new_file="${2:-}"
+  {
+    printf '%s\n' "$existing" | tr ',' '\n'
+    if [[ -n "$new_file" && -f "$new_file" ]]; then
+      cat "$new_file"
+    fi
+  } | tr '[:upper:]' '[:lower:]' | awk '
+    {
+      gsub(/^[ \t]+|[ \t]+$/, "", $0)
+      if ($0 != "" && $0 != "*" && $0 != "panel" && $0 ~ /^[a-z0-9][a-z0-9-]*$/) print
+    }
+  ' | sort -u | awk 'BEGIN{first=1} {if (!first) printf ","; printf "%s", $0; first=0}'
+}
+
+config_set_reserved() {
+  local labels="$1"
+  local tmp="${TMP_DIR}/config.env.reserved"
+  [[ -f "$CONFIG_FILE" ]] || return 0
+  awk 'index($0, "RESERVED_SUBDOMAINS=") != 1 { print }' "$CONFIG_FILE" >"$tmp"
+  printf 'RESERVED_SUBDOMAINS=%s\n' "$labels" >>"$tmp"
+  install -m 0600 -o root -g root "$tmp" "$CONFIG_FILE"
+}
+
 resolve_settings() {
-  local existing_domain existing_panel existing_http existing_sftp existing_data existing_hosting existing_whatsapp
+  local existing_domain existing_panel existing_http existing_sftp existing_data existing_hosting existing_whatsapp existing_reserved
   existing_domain="$(config_get DOMAIN)"
   existing_panel="$(config_get PANEL_HOST)"
   existing_http="$(config_get HTTP_ADDR)"
@@ -127,33 +300,55 @@ resolve_settings() {
   existing_data="$(config_get DATA_DIR)"
   existing_hosting="$(config_get HOSTING_ROOT)"
   existing_whatsapp="$(config_get WHATSAPP_NUMBER)"
+  existing_reserved="$(config_get RESERVED_SUBDOMAINS)"
 
   DOMAIN_VALUE="${existing_domain:-$DEFAULT_DOMAIN}"
+  DOMAIN_VALUE="${DOMAIN_VALUE,,}"
   PANEL_HOST_VALUE="${existing_panel:-panel.${DOMAIN_VALUE}}"
+  PANEL_HOST_VALUE="${PANEL_HOST_VALUE,,}"
   HTTP_ADDR_VALUE="${existing_http:-$DEFAULT_HTTP_ADDR}"
   DATA_DIR_VALUE="${existing_data:-$DEFAULT_DATA_DIR}"
   HOSTING_ROOT_VALUE="${existing_hosting:-$DEFAULT_HOSTING_ROOT}"
   WHATSAPP_VALUE="${existing_whatsapp:-${WHATSAPP_NUMBER:-$DEFAULT_WHATSAPP}}"
   SFTP_PORT_VALUE="${existing_sftp##*:}"
   SFTP_PORT_VALUE="${SFTP_PORT_VALUE:-$DEFAULT_SFTP_PORT}"
+  RESERVED_SUBDOMAINS_VALUE="$existing_reserved"
 
   if ((DOMAIN_SET)); then
     DOMAIN_VALUE="${DOMAIN_FLAG,,}"
     PANEL_HOST_VALUE="panel.${DOMAIN_VALUE}"
+  fi
+  if ((PANEL_HOST_SET)); then
+    PANEL_HOST_VALUE="${PANEL_HOST_FLAG,,}"
+  fi
+  if ((HTTP_ADDR_SET)); then
+    HTTP_ADDR_VALUE="$HTTP_ADDR_FLAG"
   fi
   if ((SFTP_PORT_SET)); then
     SFTP_PORT_VALUE="$SFTP_PORT_FLAG"
   fi
 
   [[ "$DOMAIN_VALUE" =~ ^[a-z0-9]([a-z0-9-]*[a-z0-9])?(\.[a-z0-9]([a-z0-9-]*[a-z0-9])?)+$ ]] || die "domain tidak valid: $DOMAIN_VALUE"
+  [[ "$PANEL_HOST_VALUE" =~ ^[a-z0-9]([a-z0-9-]*[a-z0-9])?(\.[a-z0-9]([a-z0-9-]*[a-z0-9])?)+$ ]] || die "panel host tidak valid: $PANEL_HOST_VALUE"
   [[ "$SFTP_PORT_VALUE" =~ ^[0-9]+$ ]] || die "port SFTP tidak valid: $SFTP_PORT_VALUE"
   ((10#$SFTP_PORT_VALUE >= 1 && 10#$SFTP_PORT_VALUE <= 65535)) || die "port SFTP harus 1-65535"
   SFTP_PORT_VALUE=$((10#$SFTP_PORT_VALUE))
   SFTP_ADDR_VALUE="0.0.0.0:${SFTP_PORT_VALUE}"
-  HTTP_PORT_VALUE="${HTTP_ADDR_VALUE##*:}"
-  [[ "$HTTP_PORT_VALUE" =~ ^[0-9]+$ ]] || die "HTTP_ADDR di config tidak valid: $HTTP_ADDR_VALUE"
+
+  if [[ ! "$HTTP_ADDR_VALUE" =~ ^([^:[:space:]]+|\[[0-9A-Fa-f:]+\]):([0-9]+)$ ]]; then
+    die "HTTP_ADDR tidak valid: $HTTP_ADDR_VALUE"
+  fi
+  HTTP_PORT_VALUE="${BASH_REMATCH[2]}"
+  ((10#$HTTP_PORT_VALUE >= 1 && 10#$HTTP_PORT_VALUE <= 65535)) || die "port HTTP harus 1-65535"
+  HTTP_PORT_VALUE=$((10#$HTTP_PORT_VALUE))
   if [[ "$SFTP_PORT_VALUE" == "$HTTP_PORT_VALUE" ]]; then
     die "port SFTP tidak boleh sama dengan port HTTP ($HTTP_PORT_VALUE)"
+  fi
+
+  [[ "$VERSION" =~ ^v[0-9][A-Za-z0-9._-]*$ ]] || die "versi release tidak valid: $VERSION"
+  [[ "$NODE_MAJOR" =~ ^[0-9]+$ ]] || die "NODE_MAJOR tidak valid: $NODE_MAJOR"
+  if [[ -n "$CF_API_TOKEN_VALUE" ]] && ! validate_cf_token_format "$CF_API_TOKEN_VALUE"; then
+    die "format token Cloudflare tidak valid (tidak boleh kosong, spasi, kutip, atau baris baru)"
   fi
 }
 
@@ -177,6 +372,554 @@ check_arch() {
   check_ok "arsitektur: $machine (${ARCH})"
 }
 
+is_cgnat_ipv4() {
+  [[ "$1" =~ ^100\.(6[4-9]|[7-9][0-9]|1[01][0-9]|12[0-7])\.[0-9]+\.[0-9]+$ ]]
+}
+
+is_private_ipv4() {
+  [[ "$1" =~ ^10\.[0-9]+\.[0-9]+\.[0-9]+$ ]] ||
+    [[ "$1" =~ ^192\.168\.[0-9]+\.[0-9]+$ ]] ||
+    [[ "$1" =~ ^172\.(1[6-9]|2[0-9]|3[01])\.[0-9]+\.[0-9]+$ ]]
+}
+
+detect_network() {
+  PUBLIC_IP_VALUE=""
+  LOCAL_IP_VALUE=""
+  PUBLIC_IP_DIRECT=0
+  NETWORK_STATUS="unknown"
+  if command -v curl >/dev/null 2>&1; then
+    PUBLIC_IP_VALUE="$(curl -fsS --max-time 8 https://api.ipify.org 2>/dev/null || true)"
+    if [[ ! "$PUBLIC_IP_VALUE" =~ ^[0-9a-fA-F:.]+$ ]]; then
+      PUBLIC_IP_VALUE=""
+    fi
+  fi
+  if command -v ip >/dev/null 2>&1; then
+    LOCAL_IP_VALUE="$(ip -4 route get 1.1.1.1 2>/dev/null | awk '{for(i=1;i<=NF;i++) if($i=="src"){print $(i+1); exit}}' || true)"
+  fi
+  if [[ -z "$LOCAL_IP_VALUE" ]] && command -v hostname >/dev/null 2>&1; then
+    LOCAL_IP_VALUE="$(hostname -I 2>/dev/null | awk '{print $1}' || true)"
+  fi
+  if [[ -z "$PUBLIC_IP_VALUE" ]]; then
+    NETWORK_STATUS="unknown"
+    return 0
+  fi
+  if [[ -z "$LOCAL_IP_VALUE" ]]; then
+    NETWORK_STATUS="nat"
+    return 0
+  fi
+  if is_cgnat_ipv4 "$LOCAL_IP_VALUE"; then
+    NETWORK_STATUS="cgnat"
+    return 0
+  fi
+  if is_private_ipv4 "$LOCAL_IP_VALUE"; then
+    NETWORK_STATUS="nat"
+    return 0
+  fi
+  if [[ "$PUBLIC_IP_VALUE" == "$LOCAL_IP_VALUE" ]]; then
+    NETWORK_STATUS="direct"
+    PUBLIC_IP_DIRECT=1
+    return 0
+  fi
+  NETWORK_STATUS="nat"
+}
+
+detect_quota() {
+  QUOTA_FS=""
+  QUOTA_STATUS="unknown"
+  QUOTA_SUPPORTED=0
+  local path="$HOSTING_ROOT_VALUE" fs="" opts=""
+  while [[ ! -e "$path" && "$path" != "/" ]]; do
+    path="$(dirname "$path")"
+  done
+  if command -v findmnt >/dev/null 2>&1; then
+    fs="$(findmnt -n -o FSTYPE -T "$path" 2>/dev/null | head -n1 || true)"
+    opts="$(findmnt -n -o OPTIONS -T "$path" 2>/dev/null | head -n1 || true)"
+  elif command -v stat >/dev/null 2>&1; then
+    fs="$(stat -f -c %T "$path" 2>/dev/null || true)"
+  fi
+  QUOTA_FS="$fs"
+  if [[ "$fs" != "ext4" && "$fs" != "xfs" ]]; then
+    QUOTA_STATUS="unsupported"
+    return 0
+  fi
+  if [[ ",$opts," == *",usrquota,"* || ",$opts," == *",quota,"* || ",$opts," == *",prjquota,"* ]]; then
+    QUOTA_SUPPORTED=1
+    QUOTA_STATUS="enabled"
+    return 0
+  fi
+  if [[ "$fs" == "xfs" ]]; then
+    QUOTA_STATUS="xfs-no-quota"
+  else
+    QUOTA_STATUS="ext4-no-quota"
+  fi
+}
+
+validate_cf_token_format() {
+  [[ -n "$1" ]] || return 1
+  [[ "$1" =~ ^[A-Za-z0-9._~+/=-]+$ ]]
+}
+
+write_cf_token_file() {
+  CF_TOKEN_FILE="${TMP_DIR}/cf-token"
+  (umask 077; printf '%s' "$CF_API_TOKEN_VALUE" >"$CF_TOKEN_FILE")
+  chmod 0600 "$CF_TOKEN_FILE"
+}
+
+basic_cf_token_check() {
+  local cfg="${TMP_DIR}/cf-curl.conf" resp=""
+  (umask 077; printf 'header = "Authorization: Bearer %s"\n' "$CF_API_TOKEN_VALUE" >"$cfg")
+  resp="$(curl -fsS --max-time 20 -K "$cfg" https://api.cloudflare.com/client/v4/user/tokens/verify 2>/dev/null || true)"
+  rm -f "$cfg"
+  [[ "$resp" == *'"success":true'* ]]
+}
+
+write_cf_helper() {
+  [[ -f "${TMP_DIR}/cf_setup.py" ]] && return 0
+  cat >"${TMP_DIR}/cf_setup.py" <<'PY'
+#!/usr/bin/env python3
+import argparse
+import json
+import os
+import re
+import secrets
+import sys
+import tempfile
+import urllib.error
+import urllib.parse
+import urllib.request
+
+API = "https://api.cloudflare.com/client/v4"
+
+
+class CFError(Exception):
+    pass
+
+
+def read_token(path):
+    with open(path, "r", encoding="utf-8") as f:
+        token = f.read().strip()
+    if not token:
+        raise CFError("token Cloudflare kosong")
+    return token
+
+
+def api(token, method, path, body=None, query=None):
+    url = API + path
+    if query:
+        url += "?" + urllib.parse.urlencode(query)
+    headers = {
+        "Authorization": "Bearer " + token,
+        "Content-Type": "application/json",
+    }
+    data = None if body is None else json.dumps(body).encode("utf-8")
+    req = urllib.request.Request(url, data=data, headers=headers, method=method)
+    try:
+        with urllib.request.urlopen(req, timeout=30) as resp:
+            raw = resp.read().decode("utf-8")
+    except urllib.error.HTTPError as exc:
+        raw = exc.read().decode("utf-8", errors="replace")
+        try:
+            payload = json.loads(raw)
+        except Exception:
+            payload = {}
+        msgs = []
+        for item in payload.get("errors") or []:
+            if isinstance(item, dict):
+                msgs.append(str(item.get("message") or item.get("code") or "error"))
+            else:
+                msgs.append(str(item))
+        detail = "; ".join(msgs) if msgs else ("HTTP %s" % exc.code)
+        raise CFError(detail)
+    except Exception as exc:
+        raise CFError(str(exc))
+    try:
+        payload = json.loads(raw or "{}")
+    except Exception:
+        raise CFError("respons API bukan JSON")
+    if not payload.get("success", False):
+        msgs = []
+        for item in payload.get("errors") or []:
+            if isinstance(item, dict):
+                msgs.append(str(item.get("message") or item.get("code") or "error"))
+            else:
+                msgs.append(str(item))
+        raise CFError("; ".join(msgs) if msgs else "request gagal")
+    return payload
+
+
+def verify_and_locate(token, domain):
+    res = api(token, "GET", "/user/tokens/verify").get("result") or {}
+    if isinstance(res, dict) and res.get("status") and res.get("status") != "active":
+        raise CFError("token Cloudflare tidak aktif")
+    zones = api(token, "GET", "/zones", query={"name": domain}).get("result") or []
+    zone = None
+    for item in zones:
+        if isinstance(item, dict) and str(item.get("name", "")).lower().rstrip(".") == domain.lower():
+            zone = item
+            break
+    if zone is None and zones and isinstance(zones[0], dict):
+        zone = zones[0]
+    if zone is None:
+        raise CFError("zone %s tidak ditemukan atau token tidak punya akses zone" % domain)
+    zone_id = zone.get("id")
+    account_id = (zone.get("account") or {}).get("id")
+    if not zone_id or not account_id:
+        raise CFError("zone ID atau account ID tidak ditemukan")
+    api(token, "GET", "/accounts/%s/cfd_tunnel" % account_id, query={"per_page": 1})
+    api(token, "GET", "/zones/%s/dns_records" % zone_id, query={"per_page": 1})
+    return zone_id, account_id
+
+
+def list_dns(token, zone_id):
+    out = []
+    page = 1
+    while True:
+        payload = api(token, "GET", "/zones/%s/dns_records" % zone_id, query={"per_page": 100, "page": page})
+        result = payload.get("result") or []
+        if isinstance(result, list):
+            out.extend(result)
+        info = payload.get("result_info") or {}
+        total_pages = info.get("total_pages") or 1
+        try:
+            total_pages = int(total_pages)
+        except Exception:
+            total_pages = 1
+        if page >= total_pages or page >= 100:
+            break
+        page += 1
+    return out
+
+
+def list_tunnels(token, account_id):
+    out = []
+    page = 1
+    while True:
+        payload = api(
+            token,
+            "GET",
+            "/accounts/%s/cfd_tunnel" % account_id,
+            query={"per_page": 100, "page": page, "is_deleted": "false"},
+        )
+        result = payload.get("result") or []
+        if isinstance(result, list):
+            out.extend(result)
+        info = payload.get("result_info") or {}
+        total_pages = info.get("total_pages") or 1
+        try:
+            total_pages = int(total_pages)
+        except Exception:
+            total_pages = 1
+        if page >= total_pages or page >= 100:
+            break
+        page += 1
+    return out
+
+
+def norm_name(value):
+    return str(value or "").lower().rstrip(".")
+
+
+def label_for(record, domain):
+    name = norm_name(record.get("name"))
+    suffix = "." + domain.lower()
+    if not name.endswith(suffix):
+        return None
+    label = name[:-len(suffix)]
+    if not label or "." in label or label in ("panel", "*"):
+        return None
+    if not re.fullmatch(r"[a-z0-9][a-z0-9-]*", label):
+        return None
+    return label
+
+
+def find_records(records, name):
+    target = norm_name(name)
+    return [r for r in records if norm_name(r.get("name")) == target]
+
+
+def check_conflicts(records, domain, panel_host, tunnel_id, force_dns):
+    names = [panel_host.lower(), "*." + domain.lower()]
+    for name in names:
+        matches = find_records(records, name)
+        if not matches:
+            continue
+        if force_dns:
+            continue
+        expected = (tunnel_id + ".cfargotunnel.com").lower() if tunnel_id else None
+        if len(matches) != 1:
+            raise CFError("record DNS %s bentrok (ada %d record); pakai --force-dns untuk menimpa" % (name, len(matches)))
+        rec = matches[0]
+        if expected is None or rec.get("type") != "CNAME" or norm_name(rec.get("content")) != expected:
+            raise CFError("record DNS %s sudah ada dan bentrok; pakai --force-dns untuk menimpa" % name)
+
+
+def read_env_file(path):
+    values = {}
+    if not path or not os.path.isfile(path):
+        return values
+    try:
+        with open(path, "r", encoding="utf-8") as f:
+            for line in f:
+                line = line.strip()
+                if not line or line.startswith("#") or "=" not in line:
+                    continue
+                key, value = line.split("=", 1)
+                values[key.strip()] = value.strip().strip('"').strip("'")
+    except OSError:
+        return {}
+    return values
+
+
+def write_private(path, content):
+    directory = os.path.dirname(path) or "."
+    os.makedirs(directory, mode=0o755, exist_ok=True)
+    fd, tmp = tempfile.mkstemp(prefix=".chunk-panel-", dir=directory)
+    try:
+        os.fchmod(fd, 0o600)
+        with os.fdopen(fd, "w", encoding="utf-8") as f:
+            f.write(content)
+        os.replace(tmp, path)
+        os.chmod(path, 0o600)
+    finally:
+        if os.path.exists(tmp):
+            os.unlink(tmp)
+
+
+def write_lines(path, lines):
+    if not path:
+        return
+    write_private(path, "\n".join(lines) + ("\n" if lines else ""))
+
+
+def ensure_tunnel(token, account_id, state):
+    existing_id = state.get("CF_TUNNEL_ID", "")
+    tunnels = list_tunnels(token, account_id)
+    tunnel = None
+    if existing_id:
+        for item in tunnels:
+            if isinstance(item, dict) and item.get("id") == existing_id:
+                tunnel = item
+                break
+    if tunnel is None:
+        name = "hosting-panel-" + secrets.token_hex(3)
+        created = api(
+            token,
+            "POST",
+            "/accounts/%s/cfd_tunnel" % account_id,
+            body={"name": name, "config_src": "cloudflare"},
+        ).get("result") or {}
+        if not isinstance(created, dict) or not created.get("id"):
+            raise CFError("gagal membuat tunnel Cloudflare")
+        tunnel = created
+    tunnel_id = tunnel.get("id")
+    tunnel_name = tunnel.get("name") or ("hosting-panel-" + tunnel_id[:8])
+    token_payload = api(token, "GET", "/accounts/%s/cfd_tunnel/%s/token" % (account_id, tunnel_id)).get("result")
+    if isinstance(token_payload, dict):
+        tunnel_token = token_payload.get("token") or token_payload.get("value") or ""
+    else:
+        tunnel_token = token_payload or ""
+    if not isinstance(tunnel_token, str) or not tunnel_token:
+        raise CFError("token tunnel tidak ditemukan")
+    if not re.fullmatch(r"[A-Za-z0-9+/=._-]+", tunnel_token):
+        raise CFError("format token tunnel tidak valid")
+    return tunnel_id, tunnel_name, tunnel_token
+
+
+def upsert_record(token, zone_id, records, name, rtype, content, proxied, force_dns, allow_update):
+    matches = find_records(records, name)
+    body = {"type": rtype, "name": name, "content": content, "proxied": proxied, "ttl": 1}
+    if matches:
+        if len(matches) > 1 and not (force_dns or allow_update):
+            raise CFError("record DNS %s ganda; pakai --force-dns" % name)
+        first = matches[0]
+        if not allow_update and not force_dns:
+            same = first.get("type") == rtype and norm_name(first.get("content")) == norm_name(content)
+            if not same:
+                raise CFError("record DNS %s bentrok; pakai --force-dns" % name)
+        api(token, "PUT", "/zones/%s/dns_records/%s" % (zone_id, first["id"]), body=body)
+        for extra in matches[1:]:
+            api(token, "DELETE", "/zones/%s/dns_records/%s" % (zone_id, extra["id"]))
+    else:
+        api(token, "POST", "/zones/%s/dns_records" % zone_id, body=body)
+
+
+def cmd_preflight(args):
+    token = read_token(args.token_file)
+    zone_id, account_id = verify_and_locate(token, args.domain)
+    state = read_env_file(args.state_file)
+    records = list_dns(token, zone_id)
+    check_conflicts(records, args.domain, args.panel_host, state.get("CF_TUNNEL_ID", ""), args.force_dns)
+    labels = sorted({lbl for r in records for lbl in [label_for(r, args.domain)] if lbl})
+    write_lines(args.reserved_out, labels)
+    print("zone_id=%s account_id=%s reserved=%d" % (zone_id, account_id, len(labels)))
+
+
+def cmd_setup(args):
+    token = read_token(args.token_file)
+    zone_id, account_id = verify_and_locate(token, args.domain)
+    state = read_env_file(args.state_file)
+    records = list_dns(token, zone_id)
+    check_conflicts(records, args.domain, args.panel_host, state.get("CF_TUNNEL_ID", ""), args.force_dns)
+    tunnel_id, tunnel_name, tunnel_token = ensure_tunnel(token, account_id, state)
+    check_conflicts(records, args.domain, args.panel_host, tunnel_id, args.force_dns)
+    labels = sorted({lbl for r in records for lbl in [label_for(r, args.domain)] if lbl})
+    write_lines(args.reserved_out, labels)
+
+    service_addr = args.http_addr
+    if service_addr.startswith("0.0.0.0:"):
+        service_addr = "127.0.0.1:" + service_addr.split(":", 1)[1]
+    elif service_addr.startswith("[::]:"):
+        service_addr = "127.0.0.1:" + service_addr.rsplit(":", 1)[1]
+    service_url = "http://" + service_addr
+    ingress = [
+        {"hostname": args.panel_host, "service": service_url},
+        {"hostname": "*." + args.domain, "service": service_url},
+        {"service": "http_status:404"},
+    ]
+    api(
+        token,
+        "PUT",
+        "/accounts/%s/cfd_tunnel/%s/configurations" % (account_id, tunnel_id),
+        body={"config": {"ingress": ingress}},
+    )
+
+    target = tunnel_id + ".cfargotunnel.com"
+    upsert_record(token, zone_id, records, args.panel_host, "CNAME", target, True, args.force_dns, False)
+    upsert_record(token, zone_id, records, "*." + args.domain, "CNAME", target, True, args.force_dns, False)
+    if args.sftp_ip:
+        upsert_record(token, zone_id, records, "sftp." + args.domain, "A", args.sftp_ip, False, args.force_dns, True)
+
+    state_content = (
+        "CF_ACCOUNT_ID=%s\n" % account_id
+        + "CF_ZONE_ID=%s\n" % zone_id
+        + "CF_TUNNEL_ID=%s\n" % tunnel_id
+        + "CF_TUNNEL_NAME=%s\n" % tunnel_name
+    )
+    write_private(args.state_file, state_content)
+    write_private(args.token_out, "TUNNEL_TOKEN=%s\n" % tunnel_token)
+    print("tunnel_id=%s tunnel_name=%s reserved=%d" % (tunnel_id, tunnel_name, len(labels)))
+
+
+def main():
+    parser = argparse.ArgumentParser()
+    sub = parser.add_subparsers(dest="action", required=True)
+    for name in ("preflight", "setup"):
+        p = sub.add_parser(name)
+        p.add_argument("--token-file", required=True)
+        p.add_argument("--domain", required=True)
+        p.add_argument("--panel-host", required=True)
+        p.add_argument("--force-dns", action="store_true")
+        p.add_argument("--state-file", default="")
+        p.add_argument("--reserved-out", default="")
+        if name == "setup":
+            p.add_argument("--http-addr", required=True)
+            p.add_argument("--token-out", required=True)
+            p.add_argument("--sftp-ip", default="")
+            p.add_argument("--reconfigure-tunnel", action="store_true")
+    args = parser.parse_args()
+    try:
+        if args.action == "preflight":
+            cmd_preflight(args)
+        else:
+            cmd_setup(args)
+    except CFError as exc:
+        print("cloudflare: %s" % exc, file=sys.stderr)
+        sys.exit(1)
+    except Exception as exc:
+        print("cloudflare: %s" % exc, file=sys.stderr)
+        sys.exit(1)
+
+
+if __name__ == "__main__":
+    main()
+PY
+  chmod 0700 "${TMP_DIR}/cf_setup.py"
+}
+
+cf_preflight() {
+  write_cf_helper
+  write_cf_token_file
+  local -a args=(
+    preflight
+    --token-file "$CF_TOKEN_FILE"
+    --domain "$DOMAIN_VALUE"
+    --panel-host "$PANEL_HOST_VALUE"
+    --state-file "$CLOUDFLARE_STATE_FILE"
+    --reserved-out "${TMP_DIR}/reserved_labels.txt"
+  )
+  if ((FORCE_DNS)); then
+    args+=(--force-dns)
+  fi
+  local out=""
+  if out="$(python3 "${TMP_DIR}/cf_setup.py" "${args[@]}" 2>&1)"; then
+    log "Cloudflare preflight OK: ${out}"
+    CF_FULL_CHECKED=1
+    return 0
+  fi
+  printf '%s\n' "$out" >&2
+  return 1
+}
+
+cf_setup() {
+  local sftp_ip="${1:-}"
+  write_cf_helper
+  write_cf_token_file
+  local -a args=(
+    setup
+    --token-file "$CF_TOKEN_FILE"
+    --domain "$DOMAIN_VALUE"
+    --panel-host "$PANEL_HOST_VALUE"
+    --http-addr "$HTTP_ADDR_VALUE"
+    --state-file "$CLOUDFLARE_STATE_FILE"
+    --reserved-out "${TMP_DIR}/reserved_labels.txt"
+    --token-out "$CLOUDFLARED_TOKEN_FILE"
+  )
+  if [[ -n "$sftp_ip" ]]; then
+    args+=(--sftp-ip "$sftp_ip")
+  fi
+  if ((FORCE_DNS)); then
+    args+=(--force-dns)
+  fi
+  if ((RECONFIGURE_TUNNEL)); then
+    args+=(--reconfigure-tunnel)
+  fi
+  local out=""
+  if out="$(python3 "${TMP_DIR}/cf_setup.py" "${args[@]}" 2>&1)"; then
+    log "Cloudflare Tunnel siap: ${out}"
+    return 0
+  fi
+  printf '%s\n' "$out" >&2
+  return 1
+}
+
+check_cloudflare_token() {
+  if [[ -z "$CF_API_TOKEN_VALUE" ]]; then
+    if ((RECONFIGURE_TUNNEL)); then
+      check_fail "--reconfigure-tunnel butuh --cf-api-token atau CF_API_TOKEN"
+    else
+      check_warn "token Cloudflare tidak diberikan; tunnel manual tidak disetup otomatis"
+    fi
+    return 0
+  fi
+  if ! validate_cf_token_format "$CF_API_TOKEN_VALUE"; then
+    check_fail "format token Cloudflare tidak valid"
+    return 0
+  fi
+  if command -v python3 >/dev/null 2>&1; then
+    if cf_preflight; then
+      check_ok "token Cloudflare valid, izin tunnel/DNS cukup, DNS panel/* tidak bentrok"
+    else
+      check_fail "preflight Cloudflare gagal (token/izin/DNS; lihat pesan di atas)"
+    fi
+  else
+    if basic_cf_token_check; then
+      check_ok "token Cloudflare valid (cek izin penuh setelah python3 terpasang)"
+    else
+      check_fail "token Cloudflare tidak valid atau tidak bisa diverifikasi"
+    fi
+  fi
+}
+
 run_checks() {
   CHECKS_FAILED=0
   log "Preflight check Chunk Panel ${VERSION}"
@@ -187,11 +930,23 @@ run_checks() {
     check_fail "installer harus dijalankan sebagai root (sudo)"
   fi
 
-  local os_id os_name
+  local os_id os_name os_version
   os_id="$(sed -n 's/^ID=//p' /etc/os-release 2>/dev/null | tr -d '"')"
   os_name="$(sed -n 's/^PRETTY_NAME=//p' /etc/os-release 2>/dev/null | tr -d '"')"
+  os_version="$(sed -n 's/^VERSION_ID=//p' /etc/os-release 2>/dev/null | tr -d '"')"
   case "$os_id" in
-    ubuntu|debian) check_ok "distro: ${os_name:-$os_id}" ;;
+    ubuntu)
+      case "$os_version" in
+        22.04|24.04|26.04) check_ok "distro: ${os_name:-$os_id}" ;;
+        *) check_fail "Ubuntu ${os_version:-?} tidak didukung (butuh 22.04/24.04/26.04)" ;;
+      esac
+      ;;
+    debian)
+      case "$os_version" in
+        12|13) check_ok "distro: ${os_name:-$os_id}" ;;
+        *) check_fail "Debian ${os_version:-?} tidak didukung (butuh 12/13)" ;;
+      esac
+      ;;
     *) check_fail "distro tidak didukung: ${os_name:-${os_id:-unknown}} (butuh Ubuntu/Debian)" ;;
   esac
 
@@ -210,7 +965,7 @@ run_checks() {
   fi
 
   local missing=() cmd
-  for cmd in curl sha256sum systemctl useradd install ss awk grep sed; do
+  for cmd in curl sha256sum systemctl useradd install ss awk grep sed apt-get dpkg; do
     command -v "$cmd" >/dev/null 2>&1 || missing+=("$cmd")
   done
   if ((${#missing[@]} > 0)); then
@@ -232,13 +987,143 @@ run_checks() {
     fi
   done
 
+  detect_network
+  case "$NETWORK_STATUS" in
+    direct)
+      check_ok "IP publik langsung terdeteksi: ${PUBLIC_IP_VALUE} (bukan CGNAT; A record SFTP bisa dibuat)"
+      ;;
+    cgnat)
+      check_warn "IP lokal ${LOCAL_IP_VALUE} berada di rentang CGNAT 100.64.0.0/10; A record SFTP dilewati (port forward manual)"
+      ;;
+    nat)
+      check_warn "server di belakang NAT (lokal ${LOCAL_IP_VALUE:-?}, publik ${PUBLIC_IP_VALUE}); A record SFTP dilewati (port forward manual)"
+      ;;
+    *)
+      check_warn "IP publik tidak bisa dideteksi; A record SFTP dilewati"
+      ;;
+  esac
+
+  detect_quota
+  case "$QUOTA_STATUS" in
+    enabled)
+      check_ok "filesystem ${QUOTA_FS} mendukung quota kernel"
+      ;;
+    ext4-no-quota|xfs-no-quota)
+      check_warn "filesystem ${QUOTA_FS} terdeteksi tapi opsi quota belum aktif; pakai fallback pemakaian panel"
+      ;;
+    unsupported)
+      check_warn "filesystem ${QUOTA_FS:-unknown} bukan ext4/xfs; kuota kernel tidak didukung (fallback pemakaian panel)"
+      ;;
+    *)
+      check_warn "dukungan quota filesystem tidak bisa dideteksi"
+      ;;
+  esac
+
+  check_cloudflare_token
+
   log "Target: domain=${DOMAIN_VALUE} panel=${PANEL_HOST_VALUE} http=${HTTP_ADDR_VALUE} sftp=0.0.0.0:${SFTP_PORT_VALUE} versi=${VERSION}"
   return $((CHECKS_FAILED > 0 ? 1 : 0))
 }
 
+apt_install_missing() {
+  local pkg
+  local missing=()
+  for pkg in "$@"; do
+    dpkg -s "$pkg" >/dev/null 2>&1 || missing+=("$pkg")
+  done
+  if ((${#missing[@]} == 0)); then
+    return 0
+  fi
+  apt-get install -y --no-install-recommends "${missing[@]}"
+}
+
+node_major_version() {
+  node -v 2>/dev/null | sed -E 's/^v([0-9]+).*/\1/'
+}
+
+install_php_packages() {
+  local packages=(php-fpm php-cli php-mbstring php-xml php-curl php-zip php-gd php-mysql php-sqlite3)
+  log "Memastikan package PHP-FPM + ekstensi terpasang..."
+  if apt_install_missing "${packages[@]}"; then
+    check_ok "PHP-FPM + ekstensi terpasang"
+  else
+    die "gagal memasang package PHP"
+  fi
+}
+
+install_node_packages() {
+  local current=""
+  if command -v node >/dev/null 2>&1; then
+    current="$(node_major_version || true)"
+  fi
+  if [[ "$current" == "$NODE_MAJOR" ]] && command -v npm >/dev/null 2>&1; then
+    check_ok "Node.js $(node -v) sudah terpasang"
+    return 0
+  fi
+  log "Memasang Node.js ${NODE_MAJOR}.x dari NodeSource..."
+  local setup="${TMP_DIR}/nodesource_setup.sh"
+  curl -fsSL --retry 3 -o "$setup" "https://deb.nodesource.com/setup_${NODE_MAJOR}.x" || die "gagal mengunduh setup NodeSource"
+  bash "$setup" || die "gagal menyiapkan repo NodeSource"
+  apt-get install -y --no-install-recommends nodejs || die "gagal memasang nodejs"
+  if ! command -v npm >/dev/null 2>&1; then
+    apt-get install -y --no-install-recommends npm || die "gagal memasang npm"
+  fi
+  current="$(node_major_version || true)"
+  if [[ "$current" != "$NODE_MAJOR" ]]; then
+    die "Node.js terpasang versi ${current:-?}, diminta major ${NODE_MAJOR}"
+  fi
+  check_ok "Node.js $(node -v) terpasang"
+}
+
+install_python_packages() {
+  log "Memastikan Python 3 + venv + pip terpasang..."
+  if apt_install_missing python3 python3-venv python3-pip; then
+    check_ok "Python 3, venv, dan pip terpasang"
+  else
+    die "gagal memasang package Python"
+  fi
+}
+
+install_cloudflared_package() {
+  if command -v cloudflared >/dev/null 2>&1; then
+    check_ok "cloudflared sudah terpasang: $(command -v cloudflared)"
+    return 0
+  fi
+  log "Memasang cloudflared dari repo resmi Cloudflare..."
+  install -d -m 0755 /usr/share/keyrings
+  local key="/usr/share/keyrings/cloudflare-public-v2.gpg"
+  if [[ ! -s "$key" ]]; then
+    curl -fsSL --retry 3 -o "${key}.tmp" https://pkg.cloudflare.com/cloudflare-public-v2.gpg || die "gagal mengunduh key Cloudflare"
+    install -m 0644 -o root -g root "${key}.tmp" "$key"
+    rm -f "${key}.tmp"
+  fi
+  printf 'deb [signed-by=%s] https://pkg.cloudflare.com/cloudflared any main\n' "$key" > /etc/apt/sources.list.d/cloudflared.list
+  chmod 0644 /etc/apt/sources.list.d/cloudflared.list
+  apt-get update || die "apt-get update setelah menambah repo cloudflared gagal"
+  apt-get install -y --no-install-recommends cloudflared || die "gagal memasang cloudflared"
+  command -v cloudflared >/dev/null 2>&1 || die "cloudflared tidak ditemukan setelah install"
+  check_ok "cloudflared terpasang: $(command -v cloudflared)"
+}
+
+install_packages() {
+  export DEBIAN_FRONTEND=noninteractive
+  log "Update indeks package apt..."
+  apt-get update || die "apt-get update gagal"
+  if ((INSTALL_PHP)); then
+    install_php_packages
+  fi
+  if ((INSTALL_NODE)); then
+    install_node_packages
+  fi
+  if ((INSTALL_PYTHON)) || [[ -n "$CF_API_TOKEN_VALUE" ]]; then
+    install_python_packages
+  fi
+  install_cloudflared_package
+}
+
 install_config() {
   local tmp_config="${TMP_DIR}/config.env"
-  if [[ ! -f "$CONFIG_FILE" ]] || ((DOMAIN_SET || SFTP_PORT_SET)); then
+  if [[ ! -f "$CONFIG_FILE" ]] || ((DOMAIN_SET || PANEL_HOST_SET || HTTP_ADDR_SET || SFTP_PORT_SET)); then
     cat >"$tmp_config" <<EOF
 DOMAIN=${DOMAIN_VALUE}
 PANEL_HOST=${PANEL_HOST_VALUE}
@@ -248,6 +1133,7 @@ DATA_DIR=${DATA_DIR_VALUE}
 HOSTING_ROOT=${HOSTING_ROOT_VALUE}
 WHATSAPP_NUMBER=${WHATSAPP_VALUE}
 PORT_RANGE=30000-39999
+RESERVED_SUBDOMAINS=${RESERVED_SUBDOMAINS_VALUE}
 EOF
     install -m 0600 -o root -g root "$tmp_config" "$CONFIG_FILE"
     check_ok "config ditulis: ${CONFIG_FILE} (mode 0600)"
@@ -295,6 +1181,93 @@ EOF
   check_ok "systemd unit terpasang: ${UNIT_FILE}"
 }
 
+install_cloudflared_unit() {
+  local bin
+  bin="$(command -v cloudflared || true)"
+  if [[ -z "$bin" ]]; then
+    check_warn "binary cloudflared tidak ditemukan; service tunnel dilewati"
+    return 1
+  fi
+  if [[ ! -s "$CLOUDFLARED_TOKEN_FILE" ]]; then
+    check_warn "token tunnel tidak ditemukan: ${CLOUDFLARED_TOKEN_FILE}"
+    return 1
+  fi
+  install -d -m 0755 "$CLOUDFLARED_DIR"
+  chmod 0600 "$CLOUDFLARED_TOKEN_FILE"
+  chown root:root "$CLOUDFLARED_TOKEN_FILE" 2>/dev/null || true
+  local tmp_unit="${TMP_DIR}/${CLOUDFLARED_SERVICE}"
+  cat >"$tmp_unit" <<EOF
+[Unit]
+Description=Cloudflare Tunnel for Chunk Panel
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+Type=simple
+EnvironmentFile=${CLOUDFLARED_TOKEN_FILE}
+ExecStart=${bin} --no-autoupdate tunnel run
+Restart=on-failure
+RestartSec=5
+User=root
+NoNewPrivileges=true
+PrivateTmp=true
+ProtectSystem=full
+
+[Install]
+WantedBy=multi-user.target
+EOF
+  install -m 0644 -o root -g root "$tmp_unit" "$CLOUDFLARED_UNIT"
+  systemctl daemon-reload
+  systemctl enable "$CLOUDFLARED_SERVICE" >/dev/null
+  if ! systemctl restart "$CLOUDFLARED_SERVICE"; then
+    check_warn "cloudflared gagal start; cek: journalctl -u ${CLOUDFLARED_SERVICE} -n 50 --no-pager"
+    return 1
+  fi
+  if systemctl is-active --quiet "$CLOUDFLARED_SERVICE"; then
+    check_ok "service ${CLOUDFLARED_SERVICE} berjalan"
+    return 0
+  fi
+  check_warn "service ${CLOUDFLARED_SERVICE} tidak aktif; cek journalctl -u ${CLOUDFLARED_SERVICE} -n 50 --no-pager"
+  return 1
+}
+
+setup_cloudflare_tunnel() {
+  if [[ -z "$CF_API_TOKEN_VALUE" ]]; then
+    if [[ -f "$CLOUDFLARE_STATE_FILE" && -s "$CLOUDFLARED_TOKEN_FILE" ]]; then
+      log "Cloudflare Tunnel tersimpan; memastikan service cloudflared aktif..."
+      install_cloudflared_unit
+      return $?
+    fi
+    check_warn "Cloudflare Tunnel tidak disetup otomatis (token tidak diberikan)."
+    return 0
+  fi
+
+  if ((CF_FULL_CHECKED == 0)); then
+    if ! cf_preflight; then
+      check_warn "preflight Cloudflare gagal; tunnel tidak diubah"
+      return 1
+    fi
+  fi
+
+  local sftp_ip=""
+  if [[ "$PUBLIC_IP_DIRECT" -eq 1 && -n "$PUBLIC_IP_VALUE" ]]; then
+    sftp_ip="$PUBLIC_IP_VALUE"
+  fi
+  if ! cf_setup "$sftp_ip"; then
+    check_warn "setup Cloudflare gagal; panel tetap berjalan di localhost"
+    return 1
+  fi
+
+  local reserved
+  reserved="$(merge_reserved_labels "${RESERVED_SUBDOMAINS_VALUE:-}" "${TMP_DIR}/reserved_labels.txt")"
+  if [[ -n "$reserved" ]]; then
+    config_set_reserved "$reserved"
+    RESERVED_SUBDOMAINS_VALUE="$reserved"
+    check_ok "reserved subdomain dari DNS disimpan ke config"
+  fi
+  install_cloudflared_unit
+}
+
 bootstrap_admin() {
   if [[ -f "${DATA_DIR_VALUE}/panel.db" ]]; then
     log "Database sudah ada; bootstrap admin dilewati."
@@ -302,14 +1275,32 @@ bootstrap_admin() {
   fi
   log "Buat admin pertama"
   local password="" password2="" input=""
+  local interactive=0
   if [[ -t 0 ]]; then
-    read -r -p "Username admin [${ADMIN_USERNAME}]: " input || true
+    interactive=1
+  elif ((ASSUME_YES == 0)) && (: </dev/tty) 2>/dev/null; then
+    interactive=1
+  fi
+
+  if ((interactive)); then
+    if [[ -t 0 ]]; then
+      read -r -p "Username admin [${ADMIN_USERNAME}]: " input || true
+    else
+      read -r -p "Username admin [${ADMIN_USERNAME}]: " input </dev/tty || true
+    fi
     ADMIN_USERNAME="${input:-$ADMIN_USERNAME}"
     while true; do
-      read -r -s -p "Password admin (min 8 karakter): " password || true
-      printf '\n'
-      read -r -s -p "Ulangi password admin: " password2 || true
-      printf '\n'
+      if [[ -t 0 ]]; then
+        read -r -s -p "Password admin (min 8 karakter): " password || true
+        printf '\n'
+        read -r -s -p "Ulangi password admin: " password2 || true
+        printf '\n'
+      else
+        read -r -s -p "Password admin (min 8 karakter): " password </dev/tty || true
+        printf '\n'
+        read -r -s -p "Ulangi password admin: " password2 </dev/tty || true
+        printf '\n'
+      fi
       if [[ "$password" != "$password2" ]]; then
         check_warn "password tidak cocok, coba lagi"
         continue
@@ -342,7 +1333,65 @@ wait_health() {
   return 1
 }
 
+confirm_continue() {
+  local answer=""
+  if [[ -t 0 ]]; then
+    printf '\n'
+    log "Akan ${MODE} Chunk Panel ${VERSION} untuk ${DOMAIN_VALUE} (SFTP port ${SFTP_PORT_VALUE})."
+    read -r -p "Lanjut? [y/N] " answer || true
+  elif (: </dev/tty) 2>/dev/null; then
+    printf '\n'
+    log "Akan ${MODE} Chunk Panel ${VERSION} untuk ${DOMAIN_VALUE} (SFTP port ${SFTP_PORT_VALUE})."
+    read -r -p "Lanjut? [y/N] " answer </dev/tty || true
+  else
+    die "stdin bukan terminal; tambahkan --yes untuk mode non-interaktif"
+  fi
+  [[ "$answer" =~ ^[Yy]$ ]] || die "dibatalkan"
+}
+
+print_summary() {
+  local tunnel_status="belum disetup (lihat docs/cloudflare-tunnel.md)"
+  local panel_url="http://127.0.0.1:${HTTP_PORT_VALUE}"
+  if [[ -f "$CLOUDFLARE_STATE_FILE" && -s "$CLOUDFLARED_TOKEN_FILE" ]]; then
+    tunnel_status="aktif (${CLOUDFLARED_SERVICE})"
+    panel_url="https://${PANEL_HOST_VALUE}"
+  fi
+  printf '\n'
+  log "Chunk Panel ${VERSION} siap dipakai."
+  cat <<EOF
+  Panel lokal : http://127.0.0.1:${HTTP_PORT_VALUE}
+  Panel URL   : ${panel_url}
+  Domain      : ${DOMAIN_VALUE}
+  Panel host  : ${PANEL_HOST_VALUE}
+  SFTP        : 0.0.0.0:${SFTP_PORT_VALUE}
+  Cloudflare  : ${tunnel_status}
+  Reserved    : ${RESERVED_SUBDOMAINS_VALUE:-"(bawaan)"}
+  Jaringan    : ${NETWORK_STATUS} (IP publik: ${PUBLIC_IP_VALUE:-tidak terdeteksi})
+  Quota fs    : ${QUOTA_STATUS} (${QUOTA_FS:-unknown})
+  Config      : ${CONFIG_FILE}
+  Service     : systemctl status ${SERVICE}
+  Log         : journalctl -u ${SERVICE} -f
+  Update      : sudo chunk-panel-update
+  Uninstall   : sudo chunk-panel-uninstall
+
+  Akses dari laptop lewat SSH tunnel:
+    ssh -L ${HTTP_PORT_VALUE}:127.0.0.1:${HTTP_PORT_VALUE} user@IP_SERVER
+  lalu buka http://127.0.0.1:${HTTP_PORT_VALUE}/login
+
+  Tes SFTP (butuh port ${SFTP_PORT_VALUE} dibuka di firewall/port forward):
+    sftp -P ${SFTP_PORT_VALUE} <username>@${DOMAIN_VALUE}
+
+  Jika tunnel belum aktif, ulangi setup tanpa install ulang:
+    sudo bash install.sh --upgrade --reconfigure-tunnel --cf-api-token "\$CF_API_TOKEN" --yes
+EOF
+}
+
 main() {
+  TMP_DIR="$(mktemp -d /tmp/chunk-panel-install.XXXXXX)"
+  chmod 0700 "$TMP_DIR"
+  trap 'cleanup' EXIT
+  trap 'on_error $LINENO' ERR
+
   resolve_settings
 
   if [[ "$MODE" == "check" ]]; then
@@ -359,21 +1408,22 @@ main() {
     fi
   fi
 
+  init_log
   run_checks || die "preflight check gagal"
 
   if ((ASSUME_YES == 0)); then
-    if [[ -t 0 ]]; then
-      printf '\n'
-      log "Akan ${MODE} Chunk Panel ${VERSION} untuk ${DOMAIN_VALUE} (SFTP port ${SFTP_PORT_VALUE})."
-      read -r -p "Lanjut? [y/N] " answer || true
-      [[ "$answer" =~ ^[Yy]$ ]] || die "dibatalkan"
-    else
-      die "stdin bukan terminal; tambahkan --yes untuk mode non-interaktif"
-    fi
+    confirm_continue
   fi
 
-  TMP_DIR="$(mktemp -d /tmp/chunk-panel-install.XXXXXX)"
-  trap 'rm -rf "${TMP_DIR:-}"' EXIT
+  install_packages
+
+  if [[ -n "$CF_API_TOKEN_VALUE" ]] && ((CF_FULL_CHECKED == 0)); then
+    command -v python3 >/dev/null 2>&1 || die "python3 tidak tersedia untuk preflight Cloudflare"
+    if ! cf_preflight; then
+      die "preflight Cloudflare gagal (token/izin/DNS); tidak ada tunnel/DNS yang diubah"
+    fi
+    check_ok "preflight Cloudflare lulus (izin token, zone, DNS)"
+  fi
 
   local asset="chunk-panel-linux-${ARCH}"
   local base_url="https://github.com/${REPO}/releases/download/${VERSION}"
@@ -443,25 +1493,17 @@ main() {
   fi
   check_ok "listener HTTP :${HTTP_PORT_VALUE} dan SFTP :${SFTP_PORT_VALUE} aktif"
 
-  printf '\n'
-  log "Chunk Panel ${VERSION} siap dipakai."
-  cat <<EOF
-  Panel lokal : http://127.0.0.1:${HTTP_PORT_VALUE}
-  Domain      : ${DOMAIN_VALUE}
-  Panel host  : ${PANEL_HOST_VALUE}
-  SFTP        : 0.0.0.0:${SFTP_PORT_VALUE}
-  Config      : ${CONFIG_FILE}
-  Service     : systemctl status ${SERVICE}
-  Log         : journalctl -u ${SERVICE} -f
-  Update      : sudo chunk-panel-update
-  Uninstall   : sudo chunk-panel-uninstall
+  if [[ -n "$CF_API_TOKEN_VALUE" ]] || ((RECONFIGURE_TUNNEL)) ||
+    [[ -f "$CLOUDFLARE_STATE_FILE" && -s "$CLOUDFLARED_TOKEN_FILE" ]]; then
+    if ! setup_cloudflare_tunnel; then
+      check_warn "Panel tetap berjalan di localhost. Ulangi setup tunnel dengan --reconfigure-tunnel."
+    fi
+  fi
 
-  Akses dari laptop lewat SSH tunnel:
-    ssh -L ${HTTP_PORT_VALUE}:127.0.0.1:${HTTP_PORT_VALUE} user@IP_SERVER
-  lalu buka http://127.0.0.1:${HTTP_PORT_VALUE}/login
-
-  Catatan: installer ini belum mengatur Cloudflare Tunnel/DNS.
-EOF
+  print_summary
 }
 
-main "$@"
+if [[ "${BASH_SOURCE[0]}" == "$0" ]]; then
+  parse_args "$@"
+  main "$@"
+fi

@@ -6,9 +6,9 @@ Terakhir diperbarui: 2026-12-18
 
 ## Ringkasan
 
-- Fase aktif: **Fase 7 — Installer dan release**
-- Progress keseluruhan: **61/74 tugas (82%)**
-- Status: Fase 1, 2, 3, 4, 5, dan 6 selesai. Panel UI sudah dirapikan dengan sidebar + topbar responsif, monitoring resource admin dan user (auto-refresh 5 detik), kuota disk dapat diatur admin, file manager web + SFTP embedded sudah tervalidasi di server. Hosting PHP sudah tersedia: manajemen situs static/PHP di `/sites`, host router `panel.chunk.my.id` dan `<label>.chunk.my.id`, static server Go, FastCGI client, fallback `index.php`, serta PHP-FPM per user lewat unit `hosting-php@.service` di slice user. Hosting app Node/Python sudah tersedia di `/apps`: alokasi port `30000–39999`, unit systemd per app di slice user, kontrol start/stop/restart/status/log journald, dan reverse proxy per Host termasuk WebSocket. Fase 6 menyediakan normalisasi Host, test `X-Forwarded-Proto` HTTPS, contoh config cloudflared manual di `deploy/cloudflared/config.yml.example`, dan panduan DNS/verifikasi di `docs/cloudflare-tunnel.md`. Installer minimal untuk testing (`install.sh`), updater (`update.sh` + halaman admin `/admin/update`), uninstaller (`uninstall.sh`), dan GitHub Actions release (`v0.3.0`, `linux-amd64`/`linux-arm64`, script + `checksums.txt`) sudah tersedia. Setup Cloudflare Tunnel otomatis via API token, install package PHP/Node/Python, dan uji installer di VM fresh belum.
+- Fase aktif: **Fase 7 — Installer dan release (tinggal uji VM fresh)**
+- Progress keseluruhan: **66/74 tugas (89%)**
+- Status: Fase 1, 2, 3, 4, 5, dan 6 selesai. Fase 7 sudah mengimplementasikan installer otomatis: preflight distro/systemd/cgroup/port/IP-CGNAT/quota/token Cloudflare, install package PHP-FPM/Node LTS/Python/cloudflared idempotent, setup Cloudflare Tunnel + ingress + DNS wildcard + reserved label DNS + A record SFTP opsional, flag `--check`/`--upgrade`/`--reconfigure-tunnel`/`--force-dns` dan opsi runtime, serta test unit shell `tests/installer_test.sh`. Uninstaller ikut membersihkan cloudflared yang dikelola panel. Yang belum: uji installer di VM fresh Ubuntu 22.04/24.04/26.04 dan Debian 12/13.
 
 | Fase | Status | Progress |
 | --- | --- | --- |
@@ -18,7 +18,7 @@ Terakhir diperbarui: 2026-12-18
 | 4. PHP hosting | Selesai | 10/10 |
 | 5. App hosting | Selesai | 6/6 |
 | 6. Router Host dan tunnel manual | Selesai | 4/4 |
-| 7. Installer dan release | Sebagian | 8/14 |
+| 7. Installer dan release | Hampir selesai (tinggal VM fresh) | 13/14 |
 | 8. Kuota, hardening, dokumentasi | Belum mulai | 0/7 |
 
 Legenda: `[x]` selesai, `[ ]` belum selesai.
@@ -118,16 +118,16 @@ Target: `curl` installer di server Ubuntu/Debian yang didukung memasang semuanya
 
 - [x] `install.sh` minimal testing dengan strict mode, logging, trap, prompt interaktif/stdin
 - [x] Deteksi distro, systemd, cgroup v2, dan arsitektur
-- [ ] Preflight IP publik vs CGNAT, quota filesystem, dan izin token Cloudflare (preflight port sudah ada di installer minimal)
-- [ ] Install package PHP/Node/Python/cloudflared secara idempotent
+- [x] Preflight IP publik vs CGNAT, quota filesystem, dan izin token Cloudflare (preflight port sudah ada di installer minimal)
+- [x] Install package PHP/Node/Python/cloudflared secara idempotent
 - [x] Download binary release, verifikasi checksum, install atomik
 - [x] Config env mode 0600, systemd unit panel, bootstrap admin via stdin
-- [ ] Setup Cloudflare API: zone/account, tunnel, token, ingress, DNS wildcard, reserved DNS, A record SFTP opsional
-- [ ] Mode `--check`, `--upgrade`, `--yes`, `--reconfigure-tunnel`, `--force-dns` (minimal `--check`, `--upgrade`, `--yes` sudah ada)
+- [x] Setup Cloudflare API: zone/account, tunnel, token, ingress, DNS wildcard, reserved DNS, A record SFTP opsional
+- [x] Mode `--check`, `--upgrade`, `--yes`, `--reconfigure-tunnel`, `--force-dns` (minimal `--check`, `--upgrade`, `--yes` sudah ada)
 - [x] Self-check service, `/healthz`, listener 8080/2222, dan ringkasan output
 - [x] GitHub Actions: test, build `amd64`/`arm64`, `checksums.txt`, upload release saat tag
 - [ ] Test installer di VM fresh: Ubuntu 22.04, 24.04, 26.04, Debian 12, 13
-- [ ] Test kegagalan: token salah, port terpakai, CGNAT, tanpa quota, rerun idempotent
+- [x] Test kegagalan: token salah, port terpakai, CGNAT, tanpa quota, rerun idempotent (unit/mock di `tests/installer_test.sh`; VM fresh belum)
 - [x] Update panel: `update.sh` (`chunk-panel-update`) + halaman admin `/admin/update` + helper terpasang oleh installer
 - [x] Uninstaller: `uninstall.sh` (`chunk-panel-uninstall`) default aman, `--purge`, `--yes`, `--dry-run`
 
@@ -188,13 +188,14 @@ Target: batas resource dan keamanan siap, dokumentasi deploy dan backup lengkap.
 - [ ] Cek app Node dan Python tampil lewat `curl -H 'Host: <label>.chunk.my.id' http://127.0.0.1:8080/`, env `PORT`/`HOST` terisi, log journald tampil, start/stop/restart bekerja, dan app mati menghasilkan 502.
 - [ ] Cek WebSocket melewati reverse proxy app (misalnya endpoint WS Node/Python) dan isolasi user: app user lain tidak bisa diakses/dikontrol, user disabled mendapat 404.
 - [ ] Cek `uninstall.sh --dry-run` ikut menampilkan stop service app `hosting-app-*.service`, hapus unit app, dan config `/etc/hosting-panel/apps`.
-- [ ] Pasang config cloudflared manual di server: tunnel `panel.chunk.my.id` + `*.chunk.my.id` ke `http://127.0.0.1:8080`, fallback `http_status:404`; validasi dengan `cloudflared ingress validate` dan cek service cloudflared aktif.
+- [ ] Jalankan installer Fase 7 di server/VM: `sudo CF_API_TOKEN="$CF_API_TOKEN" bash install.sh --check`, lalu install dengan token; cek package PHP/Node/Python/cloudflared, tunnel otomatis, ingress, DNS CNAME `panel`/`*`, A record `sftp` hanya jika bukan CGNAT, dan `RESERVED_SUBDOMAINS` terisi dari DNS existing.
+- [ ] Pasang config cloudflared manual di server (fallback tanpa token): tunnel `panel.chunk.my.id` + `*.chunk.my.id` ke `http://127.0.0.1:8080`, fallback `http_status:404`; validasi dengan `cloudflared ingress validate` dan cek service cloudflared aktif.
 - [ ] Buat DNS CNAME `panel` dan `*` ke `<TUNNEL_ID>.cfargotunnel.com` proxied; pastikan record eksplisit `portofolio` dan `wirelab` tidak berubah dan tetap melayani layanan lamanya.
 - [ ] Verifikasi dari luar: `https://panel.chunk.my.id/healthz` 200, subdomain user 200, `https://tidakada.chunk.my.id/` 404, sertifikat wildcard valid, dan panel tidak bisa diakses langsung lewat IP:8080.
 - [ ] Cek `ss -ltnp | grep ':8080'` menunjukkan `127.0.0.1:8080` dan pastikan firewall/security group tidak membuka 8080 ke publik.
 
 ## Langkah Berikutnya
 
-1. Validasi hosting PHP, app hosting, dan installer minimal di server testing (termasuk paket php-fpm/Node/Python).
-2. Fase 7 — Installer dan release: preflight IP publik/CGNAT/quota/token, package PHP/Node/Python/cloudflared, setup Cloudflare Tunnel via API token, DNS wildcard + reserved record, uji installer di VM fresh.
+1. Uji installer Fase 7 di VM fresh Ubuntu 22.04/24.04/26.04 dan Debian 12/13: `--check`, install dengan/tanpa token Cloudflare, `--upgrade`, `--reconfigure-tunnel`, kegagalan token/port/CGNAT/quota, dan rerun idempotent.
+2. Validasi di server testing: package PHP/Node/Python, Cloudflare Tunnel otomatis, HTTPS, reserved DNS, dan uninstaller cloudflared.
 3. Fase 8 — Kuota, hardening, dokumentasi: user quota kernel, audit keamanan, backup/restore, hardening unit, dan test suite lengkap.

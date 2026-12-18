@@ -6,7 +6,7 @@ import (
 	"testing"
 )
 
-var envKeys = []string{"DOMAIN", "PANEL_HOST", "HTTP_ADDR", "SFTP_ADDR", "DATA_DIR", "HOSTING_ROOT", "WHATSAPP_NUMBER", "DEV_MODE", "PORT_RANGE"}
+var envKeys = []string{"DOMAIN", "PANEL_HOST", "HTTP_ADDR", "SFTP_ADDR", "DATA_DIR", "HOSTING_ROOT", "WHATSAPP_NUMBER", "DEV_MODE", "PORT_RANGE", "RESERVED_SUBDOMAINS"}
 
 func clearEnv(t *testing.T) {
 	t.Helper()
@@ -60,6 +60,29 @@ func TestLoadFileAndEnvOverride(t *testing.T) {
 	}
 	if cfg.WhatsAppNumber != "6281234567890" {
 		t.Fatalf("nomor WA tidak dinormalisasi: %q", cfg.WhatsAppNumber)
+	}
+}
+
+func TestReservedSubdomainsFromFileAndEnv(t *testing.T) {
+	clearEnv(t)
+	cfgPath := filepath.Join(t.TempDir(), "config.env")
+	if err := os.WriteFile(cfgPath, []byte("RESERVED_SUBDOMAINS=Blog, Custom ,foo-bar\n"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	cfg, err := Load(cfgPath)
+	if err != nil {
+		t.Fatalf("Load gagal: %v", err)
+	}
+	if !cfg.ReservedSubdomains["blog"] || !cfg.ReservedSubdomains["custom"] || !cfg.ReservedSubdomains["foo-bar"] {
+		t.Fatalf("reserved dari file tidak terbaca: %+v", cfg.ReservedSubdomains)
+	}
+	t.Setenv("RESERVED_SUBDOMAINS", "envlabel, blog")
+	cfg, err = Load(cfgPath)
+	if err != nil {
+		t.Fatalf("Load env gagal: %v", err)
+	}
+	if !cfg.ReservedSubdomains["envlabel"] || cfg.ReservedSubdomains["custom"] {
+		t.Fatalf("env override reserved salah: %+v", cfg.ReservedSubdomains)
 	}
 }
 

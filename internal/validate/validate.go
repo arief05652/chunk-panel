@@ -42,12 +42,22 @@ func Username(s string) error {
 	return nil
 }
 
+// IsReservedSubdomain memeriksa label reserved bawaan dan tambahan dari config.
+func IsReservedSubdomain(s string, extra map[string]bool) bool {
+	return ReservedSubdomains[s] || extra[s]
+}
+
 // Subdomain memvalidasi label subdomain user.
 func Subdomain(s string) error {
+	return SubdomainWithReserved(s, nil)
+}
+
+// SubdomainWithReserved memvalidasi label subdomain user termasuk daftar reserved tambahan.
+func SubdomainWithReserved(s string, extra map[string]bool) error {
 	if len(s) < 3 || len(s) > 30 || !subdomainRe.MatchString(s) {
 		return errors.New("subdomain harus 3-30 karakter, huruf kecil, angka, atau strip, tanpa strip di awal/akhir")
 	}
-	if ReservedSubdomains[s] {
+	if IsReservedSubdomain(s, extra) {
 		return fmt.Errorf("subdomain %q reserved", s)
 	}
 	return nil

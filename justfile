@@ -28,7 +28,10 @@ test:
 vet:
     go vet ./...
 
-check: css js test vet
+installer-test:
+    bash tests/installer_test.sh
+
+check: css js test vet installer-test
 
 build version="dev": css js
     go build -ldflags "-X main.version={{version}}" -o chunk-panel ./cmd/panel

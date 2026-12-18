@@ -1,6 +1,25 @@
-# Cloudflare Tunnel Manual (Fase 6)
+# Cloudflare Tunnel
 
-Panduan ini menyiapkan tunnel manual untuk Chunk Panel sebelum otomasi API token di Fase 7. Panel tetap listen di `127.0.0.1:8080`; cloudflared meneruskan HTTPS dari Cloudflare ke panel.
+## Otomatis via installer (Fase 7)
+
+Cara utama: jalankan installer dengan API token Cloudflare:
+
+```bash
+sudo CF_API_TOKEN="$CF_API_TOKEN" bash install.sh --yes
+```
+
+Izin token: Account **Cloudflare Tunnel: Edit**, Zone **DNS: Edit**, Zone **Zone: Read**.
+
+Installer memverifikasi token, mencari zone/account, memeriksa konflik DNS `panel`/`*`, membuat atau memakai tunnel `hosting-panel-*`, mengatur ingress `panel.<domain>` + `*.<domain>` ke `http://127.0.0.1:8080`, upsert CNAME proxied, dan membuat A record `sftp.<domain>` DNS-only hanya jika IP publik langsung (bukan CGNAT/NAT). Label DNS existing otomatis ditulis ke `RESERVED_SUBDOMAINS` di config panel.
+
+- Record `panel`/`*` yang bentrok menghentikan setup; pakai `--force-dns` hanya setelah backup DNS.
+- Ulangi setup: `sudo bash install.sh --upgrade --reconfigure-tunnel --cf-api-token "$CF_API_TOKEN" --yes`.
+- Token tunnel disimpan di `/etc/cloudflared/tunnel.env` mode `0600`; state non-rahasia di `/etc/hosting-panel/cloudflare.env`.
+- Jika tunnel gagal, panel tetap jalan di localhost dan bisa diulang tanpa install ulang.
+
+## Manual (fallback)
+
+Panduan ini menyiapkan tunnel manual jika tidak memakai API token. Panel tetap listen di `127.0.0.1:8080`; cloudflared meneruskan HTTPS dari Cloudflare ke panel.
 
 ## Prasyarat
 

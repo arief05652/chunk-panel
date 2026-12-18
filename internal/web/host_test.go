@@ -6,6 +6,8 @@ import (
 	"net/http/httptest"
 	"strings"
 	"testing"
+
+	"github.com/arief05652/chunk-panel/internal/config"
 )
 
 func TestNormalizeHost(t *testing.T) {
@@ -71,6 +73,26 @@ func TestHostRoutingVariants(t *testing.T) {
 		if rec.Code != http.StatusNotFound {
 			t.Errorf("host %q = %d, mau 404", host, rec.Code)
 		}
+	}
+}
+
+func TestReservedSubdomainFromConfig(t *testing.T) {
+	env := newTestEnvWithConfig(t, func(cfg *config.Config) {
+		cfg.ReservedSubdomains = map[string]bool{"existing": true}
+	})
+	env.server.dnsConflict = func(context.Context, string, string) (bool, error) { return false, nil }
+	alice := createSiteUser(t, env, "alice")
+	addTestSite(t, env, alice, "blog", "static")
+	if err := env.files.WriteText("alice", "sites/blog/index.html", "hello blog", 1024); err != nil {
+		t.Fatal(err)
+	}
+	rec := doHostRequest(env.handler, "existing.chunk.my.id", http.MethodGet, "/", nil, nil)
+	if rec.Code != http.StatusNotFound {
+		t.Fatalf("host reserved dari config = %d, mau 404", rec.Code)
+	}
+	rec = doHostRequest(env.handler, "blog.chunk.my.id", http.MethodGet, "/", nil, nil)
+	if rec.Code != http.StatusOK || rec.Body.String() != "hello blog" {
+		t.Fatalf("host site biasa = %d %q", rec.Code, rec.Body.String())
 	}
 }
 

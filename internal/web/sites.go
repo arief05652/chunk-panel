@@ -95,7 +95,7 @@ func (s *Server) handleSiteCreate(c *gin.Context, user store.User, sess store.Se
 	if siteType == "" {
 		siteType = "static"
 	}
-	if err := validate.Subdomain(label); err != nil {
+	if err := validate.SubdomainWithReserved(label, s.cfg.ReservedSubdomains); err != nil {
 		s.renderSites(c, user, sess, http.StatusBadRequest, err.Error(), label, "static", "")
 		return
 	}
@@ -226,7 +226,7 @@ func (s *Server) routeHost(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	label := strings.TrimSuffix(host, suffix)
-	if label == "" || strings.Contains(label, ".") || validate.ReservedSubdomains[label] {
+	if label == "" || strings.Contains(label, ".") || validate.IsReservedSubdomain(label, s.cfg.ReservedSubdomains) {
 		http.NotFound(w, r)
 		return
 	}
