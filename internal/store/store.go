@@ -141,10 +141,10 @@ func (s *Store) UpdatePassword(ctx context.Context, username, passwordHash strin
 	return nil
 }
 
-func (s *Store) UpdateLimits(ctx context.Context, username string, ramMB, cpuPercent int) error {
+func (s *Store) UpdateLimits(ctx context.Context, username string, ramMB, cpuPercent, diskMB int) error {
 	res, err := s.db.ExecContext(ctx,
-		`UPDATE users SET ram_mb = ?, cpu_percent = ?, updated_at = datetime('now') WHERE username = ?`,
-		ramMB, cpuPercent, username,
+		`UPDATE users SET ram_mb = ?, cpu_percent = ?, disk_mb = ?, updated_at = datetime('now') WHERE username = ?`,
+		ramMB, cpuPercent, diskMB, username,
 	)
 	if err != nil {
 		return err

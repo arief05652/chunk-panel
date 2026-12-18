@@ -1,31 +1,60 @@
 {{define "content"}}
-<div class="space-y-4">
-  <section class="rounded-lg border border-slate-200 bg-white p-6 shadow-sm">
-    <h1 class="mb-4 text-xl font-semibold text-slate-900">Akun</h1>
-    <dl class="grid grid-cols-1 gap-x-6 gap-y-2 text-sm sm:grid-cols-[140px_1fr]">
-      <dt class="text-slate-500">Username</dt>
-      <dd>{{.User.Username}}</dd>
-      <dt class="text-slate-500">Role</dt>
-      <dd>{{.User.Role}}</dd>
-      <dt class="text-slate-500">Status</dt>
-      <dd>{{if .User.Disabled}}Nonaktif{{else}}Aktif{{end}}</dd>
-      <dt class="text-slate-500">Batas RAM</dt>
-      <dd>{{.User.RAMMB}} MB</dd>
-      <dt class="text-slate-500">Batas CPU</dt>
-      <dd>{{.User.CPUPercent}}%</dd>
-    </dl>
+<div class="space-y-6">
+  <section class="panel-card p-6">
+    <div class="flex flex-wrap items-center justify-between gap-4">
+      <div class="flex items-center gap-4">
+        <span class="flex h-12 w-12 items-center justify-center rounded-full bg-blue-600 text-lg font-semibold uppercase text-white">{{slice .User.Username 0 1}}</span>
+        <div>
+          <h2 class="text-xl font-bold text-slate-900">{{.User.Username}}</h2>
+          <div class="mt-1 flex flex-wrap items-center gap-2">
+            <span class="panel-badge-blue capitalize">{{.User.Role}}</span>
+            {{if .User.Disabled}}<span class="panel-badge-red">Nonaktif</span>{{else}}<span class="panel-badge-green">Aktif</span>{{end}}
+          </div>
+        </div>
+      </div>
+      <a class="panel-btn-secondary" href="/dashboard">Kembali ke Dashboard</a>
+    </div>
   </section>
-  <section class="rounded-lg border border-slate-200 bg-white p-6 shadow-sm">
-    <h2 class="mb-4 text-lg font-semibold text-slate-900">Info SFTP</h2>
-    <dl class="grid grid-cols-1 gap-x-6 gap-y-2 text-sm sm:grid-cols-[140px_1fr]">
-      <dt class="text-slate-500">Host</dt>
-      <dd>{{.SFTPHost}}</dd>
-      <dt class="text-slate-500">Port</dt>
-      <dd>{{.SFTPPort}}</dd>
-      <dt class="text-slate-500">Username</dt>
-      <dd>{{.User.Username}}</dd>
-    </dl>
-    <p class="mt-4 text-sm text-slate-500">Server SFTP aktif di port di atas. Gunakan username dan password panel Anda. Direktori SFTP sama dengan File Manager dan terisolasi di home Anda.</p>
-  </section>
+
+  <div class="grid grid-cols-1 gap-6 xl:grid-cols-2">
+    <section class="panel-card p-6">
+      <h2 class="text-lg font-semibold text-slate-900">Batas Resource</h2>
+      <p class="mt-1 text-sm text-slate-500">Limit yang diberikan admin untuk akun Anda.</p>
+      <dl class="mt-4 grid grid-cols-1 gap-3 text-sm sm:grid-cols-3">
+        <div class="rounded-lg border border-slate-200 p-4">
+          <dt class="text-slate-500">Batas RAM</dt>
+          <dd class="mt-1 text-lg font-semibold text-slate-900">{{.User.RAMMB}} MB</dd>
+        </div>
+        <div class="rounded-lg border border-slate-200 p-4">
+          <dt class="text-slate-500">Batas CPU</dt>
+          <dd class="mt-1 text-lg font-semibold text-slate-900">{{.User.CPUPercent}}%</dd>
+        </div>
+        <div class="rounded-lg border border-slate-200 p-4">
+          <dt class="text-slate-500">Batas Disk</dt>
+          <dd class="mt-1 text-lg font-semibold text-slate-900">{{.Quota}}</dd>
+        </div>
+      </dl>
+    </section>
+
+    <section class="panel-card p-6">
+      <h2 class="text-lg font-semibold text-slate-900">Info SFTP</h2>
+      <p class="mt-1 text-sm text-slate-500">Gunakan username dan password panel Anda.</p>
+      <dl class="mt-4 grid grid-cols-1 gap-3 text-sm sm:grid-cols-3">
+        <div class="rounded-lg border border-slate-200 p-4">
+          <dt class="text-slate-500">Host</dt>
+          <dd class="mt-1 break-all font-mono font-medium text-slate-900">{{.SFTPHost}}</dd>
+        </div>
+        <div class="rounded-lg border border-slate-200 p-4">
+          <dt class="text-slate-500">Port</dt>
+          <dd class="mt-1 font-mono font-medium text-slate-900">{{.SFTPPort}}</dd>
+        </div>
+        <div class="rounded-lg border border-slate-200 p-4">
+          <dt class="text-slate-500">Username</dt>
+          <dd class="mt-1 break-all font-mono font-medium text-slate-900">{{.User.Username}}</dd>
+        </div>
+      </dl>
+      <p class="mt-4 text-sm text-slate-500">Direktori SFTP sama dengan File Manager dan terisolasi di home Anda.</p>
+    </section>
+  </div>
 </div>
 {{end}}

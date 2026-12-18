@@ -7,12 +7,14 @@ import (
 	"path/filepath"
 	"strings"
 	"testing"
+	"time"
 )
 
 type fakeRunner struct {
 	calls      []string
 	userExists bool
 	failPrefix string
+	showOutput string
 }
 
 func (f *fakeRunner) Run(_ context.Context, name string, args ...string) (string, error) {
@@ -26,6 +28,9 @@ func (f *fakeRunner) Run(_ context.Context, name string, args ...string) (string
 			return "1001\n", nil
 		}
 		return "", errors.New("no such user")
+	}
+	if name == "systemctl" && len(args) > 0 && args[0] == "show" {
+		return f.showOutput, nil
 	}
 	return "", nil
 }
@@ -94,5 +99,69 @@ func TestApplySliceWritesFileAndReloads(t *testing.T) {
 	}
 	if !strings.Contains(strings.Join(runner.calls, "\n"), "systemctl daemon-reload") {
 		t.Fatalf("daemon-reload tidak dipanggil: %v", runner.calls)
+	}
+}
+
+func TestUsageComputesCPUFromSampleDelta(t *testing.T) {
+	runner := &fakeRunner{showOutput: "LoadState=loaded\nActiveState=active\nCPUUsageNSec=1000000000\nMemoryCurrent=134217728\nTasksCurrent=4\n"}
+	m := NewManager(t.TempDir(), runner)
+	now := time.Unix(1000, 0)
+	m.now = func() time.Time { return now }
+
+	first, err := m.Usage(context.Background(), "alice")
+	if err != nil {
+		t.Fatalf("Usage pertama: %v", err)
+	}
+	if !first.Available || !first.MemoryKnown || first.MemoryBytes != 134217728 || !first.TasksKnown || first.Tasks != 4 {
+		t.Fatalf("snapshot pertama salah: %+v", first)
+	}
+	if first.CPUKnown {
+		t.Fatalf("sampel pertama CPU harus belum diketahui: %+v", first)
+	}
+
+	now = now.Add(2 * time.Second)
+	runner.showOutput = "LoadState=loaded\nActiveState=active\nCPUUsageNSec=3000000000\nMemoryCurrent=67108864\nTasksCurrent=2\n"
+	second, err := m.Usage(context.Background(), "alice")
+	if err != nil {
+		t.Fatalf("Usage kedua: %v", err)
+	}
+	if !second.CPUKnown || second.CPUPercent != 100 {
+		t.Fatalf("CPU persen = %+v, mau 100%%", second)
+	}
+	if second.MemoryBytes != 67108864 || second.Tasks != 2 {
+		t.Fatalf("snapshot kedua salah: %+v", second)
+	}
+	joined := strings.Join(runner.calls, "\n")
+	if !strings.Contains(joined, "systemctl show hosting-alice.slice") {
+		t.Fatalf("systemctl show tidak dipanggil benar: %v", runner.calls)
+	}
+}
+
+func TestUsageMissingSliceAndNotSetValues(t *testing.T) {
+	runner := &fakeRunner{showOutput: "LoadState=not-found\nActiveState=inactive\n"}
+	m := NewManager(t.TempDir(), runner)
+	usage, err := m.Usage(context.Background(), "bob")
+	if err != nil {
+		t.Fatalf("Usage: %v", err)
+	}
+	if usage.Available {
+		t.Fatalf("slice not-found tidak boleh Available: %+v", usage)
+	}
+
+	runner.showOutput = "LoadState=loaded\nActiveState=inactive\nCPUUsageNSec=[not set]\nMemoryCurrent=[not set]\nTasksCurrent=[not set]\n"
+	usage, err = m.Usage(context.Background(), "carol")
+	if err != nil {
+		t.Fatalf("Usage: %v", err)
+	}
+	if !usage.Available || usage.MemoryKnown || usage.TasksKnown || usage.CPUKnown {
+		t.Fatalf("nilai [not set] harus aman: %+v", usage)
+	}
+}
+
+func TestUsagePropagatesRunnerError(t *testing.T) {
+	runner := &fakeRunner{failPrefix: "systemctl show"}
+	m := NewManager(t.TempDir(), runner)
+	if _, err := m.Usage(context.Background(), "alice"); err == nil {
+		t.Fatal("error systemctl harus diteruskan")
 	}
 }

@@ -4,10 +4,14 @@ import (
 	"bytes"
 	"context"
 	"fmt"
+	"math"
 	"os"
 	"os/exec"
 	"path/filepath"
+	"strconv"
 	"strings"
+	"sync"
+	"time"
 
 	"github.com/arief05652/chunk-panel/internal/validate"
 )
@@ -39,6 +43,14 @@ type Manager struct {
 	hostingRoot string
 	unitDir     string
 	runner      Runner
+	mu          sync.Mutex
+	samples     map[string]cpuSample
+	now         func() time.Time
+}
+
+type cpuSample struct {
+	nsec uint64
+	at   time.Time
 }
 
 func NewManager(hostingRoot string, runner Runner) *Manager {
@@ -49,7 +61,96 @@ func NewManager(hostingRoot string, runner Runner) *Manager {
 		hostingRoot: hostingRoot,
 		unitDir:     "/etc/systemd/system",
 		runner:      runner,
+		samples:     map[string]cpuSample{},
+		now:         time.Now,
 	}
+}
+
+// Usage adalah snapshot pemakaian resource satu slice user.
+type Usage struct {
+	Available   bool
+	ActiveState string
+	CPUKnown    bool
+	CPUPercent  float64
+	MemoryKnown bool
+	MemoryBytes int64
+	TasksKnown  bool
+	Tasks       int
+}
+
+// Usage membaca metrik slice systemd. CPU persen dihitung dari selisih dua sampel CPUUsageNSec.
+func (m *Manager) Usage(ctx context.Context, username string) (Usage, error) {
+	out, err := m.runner.Run(ctx, "systemctl", "show", SliceName(username),
+		"-p", "LoadState", "-p", "ActiveState", "-p", "CPUUsageNSec",
+		"-p", "MemoryCurrent", "-p", "TasksCurrent", "--no-pager")
+	if err != nil {
+		return Usage{}, fmt.Errorf("baca usage %s: %w", username, err)
+	}
+	usage, cpuNSec, cpuOK, err := parseUsage(out)
+	if err != nil {
+		return Usage{}, err
+	}
+	if !usage.Available {
+		return usage, nil
+	}
+
+	now := m.now()
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	if m.samples == nil {
+		m.samples = map[string]cpuSample{}
+	}
+	prev, hasPrev := m.samples[username]
+	if !cpuOK {
+		delete(m.samples, username)
+		return usage, nil
+	}
+	m.samples[username] = cpuSample{nsec: cpuNSec, at: now}
+	if hasPrev && now.After(prev.at) && cpuNSec >= prev.nsec {
+		elapsed := now.Sub(prev.at).Nanoseconds()
+		if elapsed > 0 {
+			usage.CPUKnown = true
+			usage.CPUPercent = float64(cpuNSec-prev.nsec) / float64(elapsed) * 100
+		}
+	}
+	return usage, nil
+}
+
+func parseUsage(output string) (Usage, uint64, bool, error) {
+	fields := map[string]string{}
+	for _, line := range strings.Split(output, "\n") {
+		key, value, ok := strings.Cut(line, "=")
+		if !ok {
+			continue
+		}
+		fields[strings.TrimSpace(key)] = strings.TrimSpace(value)
+	}
+	usage := Usage{ActiveState: fields["ActiveState"]}
+	if fields["LoadState"] != "loaded" {
+		return usage, 0, false, nil
+	}
+	usage.Available = true
+	if v, ok := parseSystemdUint(fields["MemoryCurrent"]); ok && v <= math.MaxInt64 {
+		usage.MemoryKnown = true
+		usage.MemoryBytes = int64(v)
+	}
+	if v, ok := parseSystemdUint(fields["TasksCurrent"]); ok && v <= math.MaxInt {
+		usage.TasksKnown = true
+		usage.Tasks = int(v)
+	}
+	cpuNSec, cpuOK := parseSystemdUint(fields["CPUUsageNSec"])
+	return usage, cpuNSec, cpuOK, nil
+}
+
+func parseSystemdUint(value string) (uint64, bool) {
+	if value == "" || value == "[not set]" {
+		return 0, false
+	}
+	v, err := strconv.ParseUint(value, 10, 64)
+	if err != nil || v == math.MaxUint64 {
+		return 0, false
+	}
+	return v, true
 }
 
 func OSUsername(username string) string {

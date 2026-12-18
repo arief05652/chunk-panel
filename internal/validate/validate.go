@@ -11,6 +11,8 @@ const (
 	MaxRAMMB      = 65536
 	MinCPUPercent = 1
 	MaxCPUPercent = 6400
+	MinDiskMB     = 64
+	MaxDiskMB     = 102400
 )
 
 var usernameRe = regexp.MustCompile(`^[a-z][a-z0-9]{2,15}$`)
@@ -47,6 +49,14 @@ func Subdomain(s string) error {
 	}
 	if ReservedSubdomains[s] {
 		return fmt.Errorf("subdomain %q reserved", s)
+	}
+	return nil
+}
+
+// DiskMB memvalidasi kuota disk per user dalam MB.
+func DiskMB(diskMB int) error {
+	if diskMB < MinDiskMB || diskMB > MaxDiskMB {
+		return fmt.Errorf("disk harus %d-%d MB", MinDiskMB, MaxDiskMB)
 	}
 	return nil
 }

@@ -2,6 +2,7 @@ package web
 
 import (
 	"context"
+	"encoding/json"
 	"errors"
 	"net/http"
 	"net/http/httptest"
@@ -19,6 +20,7 @@ import (
 	"github.com/arief05652/chunk-panel/internal/db"
 	"github.com/arief05652/chunk-panel/internal/files"
 	"github.com/arief05652/chunk-panel/internal/store"
+	"github.com/arief05652/chunk-panel/internal/system"
 )
 
 type fakeHosting struct {
@@ -26,6 +28,18 @@ type fakeHosting struct {
 	slices        map[string][2]int
 	failProvision error
 	failSlice     error
+	usage         map[string]system.Usage
+	usageErr      error
+}
+
+func (f *fakeHosting) Usage(_ context.Context, username string) (system.Usage, error) {
+	if f.usageErr != nil {
+		return system.Usage{}, f.usageErr
+	}
+	if u, ok := f.usage[username]; ok {
+		return u, nil
+	}
+	return system.Usage{}, nil
 }
 
 func (f *fakeHosting) ProvisionUser(_ context.Context, username string) error {
@@ -86,7 +100,7 @@ func newTestEnvWithConfig(t *testing.T, mutate func(*config.Config)) testEnv {
 	if _, err := st.CreateUser(context.Background(), "admin", hash, "admin"); err != nil {
 		t.Fatal(err)
 	}
-	hosting := &fakeHosting{slices: map[string][2]int{}}
+	hosting := &fakeHosting{slices: map[string][2]int{}, usage: map[string]system.Usage{}}
 	fm := files.NewManager(cfg.HostingRoot, func(string) (int, int, error) {
 		return os.Getuid(), os.Getgid(), nil
 	})
@@ -366,7 +380,7 @@ func TestAccountPageShowsSFTPInfo(t *testing.T) {
 		t.Fatalf("GET /account = %d", rec.Code)
 	}
 	body := rec.Body.String()
-	for _, want := range []string{"sftp.chunk.my.id", "2222", "admin", "256 MB", "50%"} {
+	for _, want := range []string{"sftp.chunk.my.id", "2222", "admin", "256 MB", "50%", "1.0 GB"} {
 		if !strings.Contains(body, want) {
 			t.Errorf("halaman akun tidak memuat %q", want)
 		}
@@ -386,6 +400,7 @@ func TestAdminUserLifecycle(t *testing.T) {
 		"password":    {"password123"},
 		"ram_mb":      {"512"},
 		"cpu_percent": {"150"},
+		"disk_mb":     {"2048"},
 	}, []*http.Cookie{adminCookie})
 	if rec.Code != http.StatusSeeOther || rec.Header().Get("Location") != "/admin/users" {
 		t.Fatalf("create user = %d %q", rec.Code, rec.Header().Get("Location"))
@@ -400,7 +415,7 @@ func TestAdminUserLifecycle(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if alice.Role != "user" || alice.Disabled || alice.RAMMB != 512 || alice.CPUPercent != 150 {
+	if alice.Role != "user" || alice.Disabled || alice.RAMMB != 512 || alice.CPUPercent != 150 || alice.DiskMB != 2048 {
 		t.Fatalf("data user salah: %+v", alice)
 	}
 
@@ -416,6 +431,7 @@ func TestAdminUserLifecycle(t *testing.T) {
 		"csrf_token":  {csrf},
 		"ram_mb":      {"1024"},
 		"cpu_percent": {"200"},
+		"disk_mb":     {"4096"},
 	}, []*http.Cookie{adminCookie})
 	if rec.Code != http.StatusSeeOther {
 		t.Fatalf("update limits = %d", rec.Code)
@@ -424,8 +440,13 @@ func TestAdminUserLifecycle(t *testing.T) {
 		t.Fatalf("slice tidak update: %v", env.hosting.slices)
 	}
 	alice, _ = env.store.UserByUsername(context.Background(), "alice")
-	if alice.RAMMB != 1024 || alice.CPUPercent != 200 {
+	if alice.RAMMB != 1024 || alice.CPUPercent != 200 || alice.DiskMB != 4096 {
 		t.Fatalf("limit DB tidak update: %+v", alice)
+	}
+	aliceFileCookie := loginAs(t, h, "alice", "password123")
+	rec = doRequest(h, http.MethodGet, "/files", nil, []*http.Cookie{aliceFileCookie})
+	if rec.Code != http.StatusOK || !strings.Contains(rec.Body.String(), "4.0 GB") {
+		t.Fatalf("file manager tidak memakai kuota disk baru: %d", rec.Code)
 	}
 
 	// Reset password: password lama gagal, password baru berhasil.
@@ -514,6 +535,7 @@ func TestAdminCreateUserRollbackOnProvisionFailure(t *testing.T) {
 		"password":    {"password123"},
 		"ram_mb":      {"256"},
 		"cpu_percent": {"50"},
+		"disk_mb":     {"1024"},
 	}, []*http.Cookie{adminCookie})
 	if rec.Code != http.StatusInternalServerError {
 		t.Fatalf("provision gagal = %d, mau 500", rec.Code)
@@ -550,11 +572,176 @@ func TestAdminCreateUserValidation(t *testing.T) {
 		"password":    {"password123"},
 		"ram_mb":      {"256"},
 		"cpu_percent": {"50"},
+		"disk_mb":     {"1024"},
 	}, []*http.Cookie{adminCookie})
 	if rec.Code != http.StatusBadRequest {
 		t.Fatalf("username invalid = %d, mau 400", rec.Code)
 	}
 	if len(env.hosting.provisioned) != 0 {
 		t.Fatal("provision tidak boleh dipanggil untuk input invalid")
+	}
+
+	// Disk di bawah minimum.
+	rec = doRequest(h, http.MethodPost, "/admin/users", url.Values{
+		"csrf_token":  {csrf},
+		"username":    {"bob"},
+		"password":    {"password123"},
+		"ram_mb":      {"256"},
+		"cpu_percent": {"50"},
+		"disk_mb":     {"32"},
+	}, []*http.Cookie{adminCookie})
+	if rec.Code != http.StatusBadRequest || !strings.Contains(rec.Body.String(), "disk harus 64-102400 MB") {
+		t.Fatalf("disk invalid = %d", rec.Code)
+	}
+	if len(env.hosting.provisioned) != 0 {
+		t.Fatal("provision tidak boleh dipanggil untuk disk invalid")
+	}
+}
+
+func TestUsageMonitoringDashboardAdminAndAPI(t *testing.T) {
+	env := newTestEnv(t)
+	h := env.handler
+	adminCookie := loginAs(t, h, "admin", "password123")
+	csrf := pageCSRF(t, h, "/admin/users", adminCookie)
+	rec := doRequest(h, http.MethodPost, "/admin/users", url.Values{
+		"csrf_token":  {csrf},
+		"username":    {"alice"},
+		"password":    {"password123"},
+		"ram_mb":      {"256"},
+		"cpu_percent": {"50"},
+		"disk_mb":     {"1024"},
+	}, []*http.Cookie{adminCookie})
+	if rec.Code != http.StatusSeeOther {
+		t.Fatalf("create alice = %d %s", rec.Code, rec.Body.String())
+	}
+	if err := env.files.Mkdir("alice", "site"); err != nil {
+		t.Fatal(err)
+	}
+	if err := env.files.WriteText("alice", "site/index.html", "halo", 1024); err != nil {
+		t.Fatal(err)
+	}
+	env.hosting.usage["alice"] = system.Usage{
+		Available:   true,
+		ActiveState: "active",
+		CPUKnown:    true,
+		CPUPercent:  25,
+		MemoryKnown: true,
+		MemoryBytes: 64 << 20,
+		TasksKnown:  true,
+		Tasks:       3,
+	}
+
+	// API tanpa login harus 401 JSON.
+	rec = doRequest(h, http.MethodGet, "/api/usage", nil, nil)
+	if rec.Code != http.StatusUnauthorized || !strings.Contains(rec.Body.String(), `"error":"unauthorized"`) {
+		t.Fatalf("API tanpa login = %d %s", rec.Code, rec.Body.String())
+	}
+
+	aliceCookie := loginAs(t, h, "alice", "password123")
+	rec = doRequest(h, http.MethodGet, "/dashboard", nil, []*http.Cookie{aliceCookie})
+	body := rec.Body.String()
+	if rec.Code != http.StatusOK {
+		t.Fatalf("GET dashboard = %d", rec.Code)
+	}
+	for _, want := range []string{"Monitoring Resource", "Auto-refresh 5 detik", `data-usage-root`, `data-usage-url="/api/usage"`, "25.0%", "64.0 MB", "Slice aktif", `src="/static/app.js"`} {
+		if !strings.Contains(body, want) {
+			t.Errorf("dashboard tidak memuat %q", want)
+		}
+	}
+	if strings.Contains(body, "Kelola User") {
+		t.Error("dashboard user biasa tidak boleh menampilkan menu admin")
+	}
+	if strings.Contains(body, "ZgotmplZ") || strings.Contains(body, `style="width`) {
+		t.Error("dashboard memuat inline style yang diblokir CSP")
+	}
+	if !strings.Contains(body, `<progress class="panel-progress`) {
+		t.Error("dashboard tidak memuat progress bar native")
+	}
+
+	// API hanya mengembalikan usage user sendiri, query username diabaikan.
+	rec = doRequest(h, http.MethodGet, "/api/usage?username=admin", nil, []*http.Cookie{aliceCookie})
+	if rec.Code != http.StatusOK {
+		t.Fatalf("GET /api/usage = %d %s", rec.Code, rec.Body.String())
+	}
+	var usageResp struct {
+		Username      string `json:"username"`
+		CPUDisplay    string `json:"cpu_display"`
+		CPUBar        int    `json:"cpu_bar"`
+		MemoryDisplay string `json:"memory_display"`
+		MemoryBar     int    `json:"memory_bar"`
+		DiskDisplay   string `json:"disk_display"`
+		TasksDisplay  string `json:"tasks_display"`
+		Status        string `json:"status"`
+	}
+	if err := json.Unmarshal(rec.Body.Bytes(), &usageResp); err != nil {
+		t.Fatalf("decode /api/usage: %v", err)
+	}
+	if usageResp.Username != "alice" || usageResp.CPUDisplay != "25.0%" || usageResp.CPUBar != 50 ||
+		usageResp.MemoryDisplay != "64.0 MB" || usageResp.MemoryBar != 25 || usageResp.TasksDisplay != "3" || usageResp.Status != "Slice aktif" {
+		t.Fatalf("respons usage salah: %+v", usageResp)
+	}
+	if usageResp.DiskDisplay == "" || usageResp.DiskDisplay == "—" {
+		t.Fatalf("disk usage kosong: %+v", usageResp)
+	}
+
+	// Admin melihat usage semua user di daftar dan detail.
+	rec = doRequest(h, http.MethodGet, "/admin/users", nil, []*http.Cookie{adminCookie})
+	body = rec.Body.String()
+	for _, want := range []string{"Ringkasan Resource", "Total User", "Alokasi RAM", "Alokasi CPU", "Alokasi Disk", "25.0%", "64.0 MB", "name=\"disk_mb\""} {
+		if !strings.Contains(body, want) {
+			t.Errorf("admin users tidak memuat %q", want)
+		}
+	}
+	rec = doRequest(h, http.MethodGet, "/admin/users/alice", nil, []*http.Cookie{adminCookie})
+	body = rec.Body.String()
+	for _, want := range []string{"Monitoring Resource", "25.0%", "64.0 MB", "name=\"disk_mb\"", "value=\"1024\""} {
+		if !strings.Contains(body, want) {
+			t.Errorf("admin detail tidak memuat %q", want)
+		}
+	}
+
+	// Error monitoring tidak boleh membuat halaman gagal.
+	env.hosting.usageErr = errors.New("systemctl tidak tersedia")
+	rec = doRequest(h, http.MethodGet, "/dashboard", nil, []*http.Cookie{aliceCookie})
+	if rec.Code != http.StatusOK || !strings.Contains(rec.Body.String(), "Monitoring tidak tersedia") {
+		t.Fatalf("dashboard saat error = %d", rec.Code)
+	}
+	rec = doRequest(h, http.MethodGet, "/api/usage", nil, []*http.Cookie{aliceCookie})
+	if rec.Code != http.StatusOK || !strings.Contains(rec.Body.String(), "Monitoring systemd tidak tersedia.") {
+		t.Fatalf("API saat error = %d %s", rec.Code, rec.Body.String())
+	}
+}
+
+func TestAdminDiskQuotaUpdateValidation(t *testing.T) {
+	env := newTestEnv(t)
+	h := env.handler
+	adminCookie := loginAs(t, h, "admin", "password123")
+	csrf := pageCSRF(t, h, "/admin/users", adminCookie)
+	rec := doRequest(h, http.MethodPost, "/admin/users", url.Values{
+		"csrf_token":  {csrf},
+		"username":    {"bob"},
+		"password":    {"password123"},
+		"ram_mb":      {"256"},
+		"cpu_percent": {"50"},
+		"disk_mb":     {"512"},
+	}, []*http.Cookie{adminCookie})
+	if rec.Code != http.StatusSeeOther {
+		t.Fatalf("create bob = %d %s", rec.Code, rec.Body.String())
+	}
+	rec = doRequest(h, http.MethodPost, "/admin/users/bob/limits", url.Values{
+		"csrf_token":  {csrf},
+		"ram_mb":      {"512"},
+		"cpu_percent": {"100"},
+		"disk_mb":     {"102401"},
+	}, []*http.Cookie{adminCookie})
+	if rec.Code != http.StatusBadRequest || !strings.Contains(rec.Body.String(), "disk harus 64-102400 MB") {
+		t.Fatalf("disk di atas maksimum = %d", rec.Code)
+	}
+	bob, _ := env.store.UserByUsername(context.Background(), "bob")
+	if bob.DiskMB != 512 || bob.RAMMB != 256 {
+		t.Fatalf("limit tidak boleh berubah saat validasi gagal: %+v", bob)
+	}
+	if env.hosting.slices["bob"] != [2]int{256, 50} {
+		t.Fatalf("slice tidak boleh berubah saat validasi gagal: %v", env.hosting.slices)
 	}
 }

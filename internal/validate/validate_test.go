@@ -46,3 +46,16 @@ func TestLimits(t *testing.T) {
 		t.Fatal("CPU di atas maksimum harus error")
 	}
 }
+
+func TestDiskMB(t *testing.T) {
+	for _, valid := range []int{MinDiskMB, 1024, MaxDiskMB} {
+		if err := DiskMB(valid); err != nil {
+			t.Errorf("DiskMB(%d) error: %v", valid, err)
+		}
+	}
+	for _, invalid := range []int{0, MinDiskMB - 1, MaxDiskMB + 1} {
+		if err := DiskMB(invalid); err == nil {
+			t.Errorf("DiskMB(%d) harus error", invalid)
+		}
+	}
+}

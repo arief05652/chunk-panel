@@ -9,6 +9,7 @@ import (
 	"html/template"
 	"io/fs"
 	"log"
+	"math"
 	"net"
 	"net/http"
 	"net/url"
@@ -22,6 +23,7 @@ import (
 	"github.com/arief05652/chunk-panel/internal/config"
 	"github.com/arief05652/chunk-panel/internal/files"
 	"github.com/arief05652/chunk-panel/internal/store"
+	"github.com/arief05652/chunk-panel/internal/system"
 	"github.com/arief05652/chunk-panel/internal/validate"
 )
 
@@ -32,6 +34,7 @@ const (
 
 	defaultRAMMB      = 256
 	defaultCPUPercent = 50
+	defaultDiskMB     = 1024
 )
 
 //go:embed templates/*.html static/*
@@ -40,6 +43,7 @@ var assets embed.FS
 type HostingManager interface {
 	ProvisionUser(ctx context.Context, username string) error
 	ApplySlice(ctx context.Context, username string, ramMB, cpuPercent int) error
+	Usage(ctx context.Context, username string) (system.Usage, error)
 }
 
 type Server struct {
@@ -66,10 +70,14 @@ type pageData struct {
 	WhatsAppURL string
 	IsLanding   bool
 	DevMode     bool
-	Users       []store.User
+	Active      string
+	Users       []adminUserView
+	Summary     adminSummary
 	Target      *store.User
+	UsageView   usageView
 	FormRAM     int
 	FormCPU     int
+	FormDisk    int
 	FilesPath   string
 	HasParent   bool
 	ParentQuery string
@@ -81,6 +89,37 @@ type pageData struct {
 	EditQuery   string
 	EditContent string
 	BackQuery   string
+}
+
+type usageView struct {
+	Username      string `json:"username"`
+	Available     bool   `json:"available"`
+	Status        string `json:"status"`
+	CPUDisplay    string `json:"cpu_display"`
+	CPUBar        int    `json:"cpu_bar"`
+	CPULimit      int    `json:"cpu_limit"`
+	MemoryDisplay string `json:"memory_display"`
+	MemoryBar     int    `json:"memory_bar"`
+	MemoryLimit   string `json:"memory_limit"`
+	DiskDisplay   string `json:"disk_display"`
+	DiskBar       int    `json:"disk_bar"`
+	DiskLimit     string `json:"disk_limit"`
+	TasksDisplay  string `json:"tasks_display"`
+	Error         string `json:"error,omitempty"`
+}
+
+type adminUserView struct {
+	store.User
+	Usage usageView
+}
+
+type adminSummary struct {
+	Total     int
+	Active    int
+	Disabled  int
+	RAMAlloc  string
+	CPUAlloc  string
+	DiskAlloc string
 }
 
 func New(cfg config.Config, st *store.Store, hosting HostingManager) (*Server, error) {
@@ -123,6 +162,7 @@ func NewWithFiles(cfg config.Config, st *store.Store, hosting HostingManager, fm
 	engine.POST("/logout", s.withAuth(s.handleLogout))
 	engine.GET("/dashboard", s.withAuth(s.handleDashboard))
 	engine.GET("/account", s.withAuth(s.handleAccount))
+	engine.GET("/api/usage", s.handleAPIUsage)
 	engine.GET("/files", s.withAuth(s.handleFiles))
 	engine.POST("/files/mkdir", s.withAuth(s.handleFilesMkdir))
 	engine.POST("/files/upload", s.withAuth(s.handleFilesUpload))
@@ -445,10 +485,23 @@ func (s *Server) handleDashboard(c *gin.Context, user store.User, sess store.Ses
 		Title:     "Dashboard",
 		User:      &user,
 		CSRF:      sess.CSRF,
+		Active:    "dashboard",
 		Domain:    s.cfg.Domain,
 		PanelHost: s.cfg.PanelHost,
 		SFTPAddr:  s.cfg.SFTPAddr,
+		UsageView: s.buildUsageView(c.Request.Context(), user),
 	})
+}
+
+func (s *Server) handleAPIUsage(c *gin.Context) {
+	user, _, ok := s.lookupSession(c.Request)
+	if !ok {
+		c.Header("Cache-Control", "no-store")
+		c.JSON(http.StatusUnauthorized, gin.H{"error": "unauthorized"})
+		return
+	}
+	c.Header("Cache-Control", "no-store")
+	c.JSON(http.StatusOK, s.buildUsageView(c.Request.Context(), user))
 }
 
 func (s *Server) handleAccount(c *gin.Context, user store.User, sess store.Session) {
@@ -457,8 +510,10 @@ func (s *Server) handleAccount(c *gin.Context, user store.User, sess store.Sessi
 		Title:    "Akun",
 		User:     &user,
 		CSRF:     sess.CSRF,
+		Active:   "account",
 		SFTPHost: host,
 		SFTPPort: port,
+		Quota:    formatBytes(int64(user.DiskMB) << 20),
 	})
 }
 
@@ -472,26 +527,117 @@ func (s *Server) sftpHostPort() (string, string) {
 }
 
 func (s *Server) handleAdminUsers(c *gin.Context, current store.User, sess store.Session) {
-	s.renderAdminUsers(c, current, sess, http.StatusOK, "", "", defaultRAMMB, defaultCPUPercent)
+	s.renderAdminUsers(c, current, sess, http.StatusOK, "", "", defaultRAMMB, defaultCPUPercent, defaultDiskMB)
 }
 
-func (s *Server) renderAdminUsers(c *gin.Context, current store.User, sess store.Session, status int, errMsg, formUsername string, formRAM, formCPU int) {
-	users, err := s.store.ListUsers(c.Request.Context())
+func (s *Server) renderAdminUsers(c *gin.Context, current store.User, sess store.Session, status int, errMsg, formUsername string, formRAM, formCPU, formDisk int) {
+	ctx := c.Request.Context()
+	users, err := s.store.ListUsers(ctx)
 	if err != nil {
 		log.Printf("list users: %v", err)
 		c.String(http.StatusInternalServerError, "internal error")
 		return
 	}
+	views := make([]adminUserView, 0, len(users))
+	for _, u := range users {
+		views = append(views, adminUserView{User: u, Usage: s.buildUsageView(ctx, u)})
+	}
 	s.render(c, status, "admin_users", pageData{
 		Title:    "Kelola User",
 		User:     &current,
 		CSRF:     sess.CSRF,
+		Active:   "admin_users",
 		Error:    errMsg,
 		Username: formUsername,
 		FormRAM:  formRAM,
 		FormCPU:  formCPU,
-		Users:    users,
+		FormDisk: formDisk,
+		Users:    views,
+		Summary:  summarizeUsers(users),
 	})
+}
+
+func summarizeUsers(users []store.User) adminSummary {
+	summary := adminSummary{Total: len(users)}
+	var ramMB, cpuPercent, diskMB int
+	for _, u := range users {
+		if u.Disabled {
+			summary.Disabled++
+		} else {
+			summary.Active++
+		}
+		ramMB += u.RAMMB
+		cpuPercent += u.CPUPercent
+		diskMB += u.DiskMB
+	}
+	summary.RAMAlloc = formatBytes(int64(ramMB) << 20)
+	summary.CPUAlloc = fmt.Sprintf("%d%%", cpuPercent)
+	summary.DiskAlloc = formatBytes(int64(diskMB) << 20)
+	return summary
+}
+
+func usageBar(used, limit int64) int {
+	if limit <= 0 || used <= 0 {
+		return 0
+	}
+	p := int(math.Round(float64(used) / float64(limit) * 100))
+	if p > 100 {
+		return 100
+	}
+	return p
+}
+
+func (s *Server) buildUsageView(ctx context.Context, u store.User) usageView {
+	view := usageView{
+		Username:      u.Username,
+		Status:        "Tidak tersedia",
+		CPUDisplay:    "—",
+		CPULimit:      u.CPUPercent,
+		MemoryDisplay: "—",
+		MemoryLimit:   formatBytes(int64(u.RAMMB) << 20),
+		DiskDisplay:   "—",
+		DiskLimit:     formatBytes(int64(u.DiskMB) << 20),
+		TasksDisplay:  "—",
+	}
+	diskUsed, err := s.files.Usage(u.Username)
+	if err != nil {
+		log.Printf("usage disk %s: %v", u.Username, err)
+		view.Error = "Gagal membaca pemakaian disk."
+	} else {
+		view.DiskDisplay = formatBytes(diskUsed)
+		view.DiskBar = usageBar(diskUsed, int64(u.DiskMB)<<20)
+	}
+
+	usage, err := s.hosting.Usage(ctx, u.Username)
+	if err != nil {
+		log.Printf("usage systemd %s: %v", u.Username, err)
+		view.Status = "Monitoring tidak tersedia"
+		if view.Error == "" {
+			view.Error = "Monitoring systemd tidak tersedia."
+		}
+		return view
+	}
+	if !usage.Available {
+		view.Status = "Slice belum tersedia"
+		return view
+	}
+	view.Available = true
+	view.Status = "Slice aktif"
+	if usage.ActiveState != "" && usage.ActiveState != "active" {
+		view.Status = "Slice " + usage.ActiveState
+	}
+	if usage.CPUKnown {
+		view.CPUDisplay = fmt.Sprintf("%.1f%%", usage.CPUPercent)
+		view.CPUBar = usageBar(int64(math.Round(usage.CPUPercent*100)), int64(u.CPUPercent)*100)
+	}
+	if usage.MemoryKnown {
+		view.MemoryDisplay = formatBytes(usage.MemoryBytes)
+		view.MemoryBar = usageBar(usage.MemoryBytes, int64(u.RAMMB)<<20)
+	}
+	if usage.TasksKnown {
+		view.TasksDisplay = strconv.Itoa(usage.Tasks)
+	}
+	return view
 }
 
 func (s *Server) handleAdminUserCreate(c *gin.Context, current store.User, sess store.Session) {
@@ -501,33 +647,34 @@ func (s *Server) handleAdminUserCreate(c *gin.Context, current store.User, sess 
 	username := strings.ToLower(strings.TrimSpace(c.Request.PostFormValue("username")))
 	formRAM := formInt(c, "ram_mb", defaultRAMMB)
 	formCPU := formInt(c, "cpu_percent", defaultCPUPercent)
+	formDisk := formInt(c, "disk_mb", defaultDiskMB)
 
 	if err := validate.Username(username); err != nil {
-		s.renderAdminUsers(c, current, sess, http.StatusBadRequest, err.Error(), username, formRAM, formCPU)
+		s.renderAdminUsers(c, current, sess, http.StatusBadRequest, err.Error(), username, formRAM, formCPU, formDisk)
 		return
 	}
-	ramMB, cpuPercent, err := parseLimits(c)
+	ramMB, cpuPercent, diskMB, err := parseLimits(c)
 	if err != nil {
-		s.renderAdminUsers(c, current, sess, http.StatusBadRequest, err.Error(), username, formRAM, formCPU)
+		s.renderAdminUsers(c, current, sess, http.StatusBadRequest, err.Error(), username, formRAM, formCPU, formDisk)
 		return
 	}
 	hash, err := auth.HashPassword(c.Request.PostFormValue("password"))
 	if err != nil {
-		s.renderAdminUsers(c, current, sess, http.StatusBadRequest, err.Error(), username, formRAM, formCPU)
+		s.renderAdminUsers(c, current, sess, http.StatusBadRequest, err.Error(), username, formRAM, formCPU, formDisk)
 		return
 	}
 
 	ctx := c.Request.Context()
 	if _, err := s.store.CreateUser(ctx, username, hash, "user"); err != nil {
 		if errors.Is(err, store.ErrConflict) {
-			s.renderAdminUsers(c, current, sess, http.StatusConflict, "Username sudah dipakai.", username, formRAM, formCPU)
+			s.renderAdminUsers(c, current, sess, http.StatusConflict, "Username sudah dipakai.", username, formRAM, formCPU, formDisk)
 			return
 		}
 		log.Printf("buat user %s: %v", username, err)
 		c.String(http.StatusInternalServerError, "internal error")
 		return
 	}
-	if err := s.store.UpdateLimits(ctx, username, ramMB, cpuPercent); err != nil {
+	if err := s.store.UpdateLimits(ctx, username, ramMB, cpuPercent, diskMB); err != nil {
 		_ = s.store.DeleteUser(ctx, username)
 		log.Printf("set limit user %s: %v", username, err)
 		c.String(http.StatusInternalServerError, "internal error")
@@ -537,13 +684,13 @@ func (s *Server) handleAdminUserCreate(c *gin.Context, current store.User, sess 
 	if err := s.hosting.ProvisionUser(ctx, username); err != nil {
 		_ = s.store.DeleteUser(ctx, username)
 		log.Printf("provision user %s: %v", username, err)
-		s.renderAdminUsers(c, current, sess, http.StatusInternalServerError, "Gagal membuat OS user: "+err.Error(), username, formRAM, formCPU)
+		s.renderAdminUsers(c, current, sess, http.StatusInternalServerError, "Gagal membuat OS user: "+err.Error(), username, formRAM, formCPU, formDisk)
 		return
 	}
 	if err := s.hosting.ApplySlice(ctx, username, ramMB, cpuPercent); err != nil {
 		_ = s.store.DeleteUser(ctx, username)
 		log.Printf("apply slice %s: %v", username, err)
-		s.renderAdminUsers(c, current, sess, http.StatusInternalServerError, "Gagal menerapkan limit: "+err.Error(), username, formRAM, formCPU)
+		s.renderAdminUsers(c, current, sess, http.StatusInternalServerError, "Gagal menerapkan limit: "+err.Error(), username, formRAM, formCPU, formDisk)
 		return
 	}
 
@@ -566,7 +713,7 @@ func (s *Server) handleAdminUserLimits(c *gin.Context, current store.User, sess 
 	if !ok {
 		return
 	}
-	ramMB, cpuPercent, err := parseLimits(c)
+	ramMB, cpuPercent, diskMB, err := parseLimits(c)
 	if err != nil {
 		s.renderAdminUser(c, current, sess, target, http.StatusBadRequest, err.Error())
 		return
@@ -576,7 +723,7 @@ func (s *Server) handleAdminUserLimits(c *gin.Context, current store.User, sess 
 		s.renderAdminUser(c, current, sess, target, http.StatusInternalServerError, "Gagal menerapkan limit: "+err.Error())
 		return
 	}
-	if err := s.store.UpdateLimits(c.Request.Context(), target.Username, ramMB, cpuPercent); err != nil {
+	if err := s.store.UpdateLimits(c.Request.Context(), target.Username, ramMB, cpuPercent, diskMB); err != nil {
 		log.Printf("update limits %s: %v", target.Username, err)
 		c.String(http.StatusInternalServerError, "internal error")
 		return
@@ -662,27 +809,36 @@ func (s *Server) lookupTarget(c *gin.Context) (store.User, bool) {
 
 func (s *Server) renderAdminUser(c *gin.Context, current store.User, sess store.Session, target store.User, status int, errMsg string) {
 	s.render(c, status, "admin_user", pageData{
-		Title:  "User " + target.Username,
-		User:   &current,
-		CSRF:   sess.CSRF,
-		Error:  errMsg,
-		Target: &target,
+		Title:     "User " + target.Username,
+		User:      &current,
+		CSRF:      sess.CSRF,
+		Active:    "admin_users",
+		Error:     errMsg,
+		Target:    &target,
+		UsageView: s.buildUsageView(c.Request.Context(), target),
 	})
 }
 
-func parseLimits(c *gin.Context) (int, int, error) {
+func parseLimits(c *gin.Context) (int, int, int, error) {
 	ramMB, err := strconv.Atoi(strings.TrimSpace(c.Request.PostFormValue("ram_mb")))
 	if err != nil {
-		return 0, 0, errors.New("RAM harus berupa angka")
+		return 0, 0, 0, errors.New("RAM harus berupa angka")
 	}
 	cpuPercent, err := strconv.Atoi(strings.TrimSpace(c.Request.PostFormValue("cpu_percent")))
 	if err != nil {
-		return 0, 0, errors.New("CPU harus berupa angka")
+		return 0, 0, 0, errors.New("CPU harus berupa angka")
+	}
+	diskMB, err := strconv.Atoi(strings.TrimSpace(c.Request.PostFormValue("disk_mb")))
+	if err != nil {
+		return 0, 0, 0, errors.New("Disk harus berupa angka")
 	}
 	if err := validate.Limits(ramMB, cpuPercent); err != nil {
-		return 0, 0, err
+		return 0, 0, 0, err
 	}
-	return ramMB, cpuPercent, nil
+	if err := validate.DiskMB(diskMB); err != nil {
+		return 0, 0, 0, err
+	}
+	return ramMB, cpuPercent, diskMB, nil
 }
 
 func formInt(c *gin.Context, key string, fallback int) int {

@@ -1,4 +1,7 @@
 import { animate, inView, scroll, stagger } from "motion";
+import { initPanel } from "./panel.js";
+
+initPanel();
 
 const reduceMotion = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
 const landing = document.querySelector("[data-landing]");

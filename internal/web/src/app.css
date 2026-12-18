@@ -1,6 +1,135 @@
 @import "tailwindcss";
 @source "../templates";
 
+@layer components {
+  .panel-card {
+    @apply rounded-xl border border-slate-200 bg-white shadow-sm;
+  }
+
+  .panel-label {
+    @apply block text-sm font-medium text-slate-700;
+  }
+
+  .panel-input {
+    @apply mt-1 block w-full rounded-lg border border-slate-300 bg-white px-3 py-2 text-sm text-slate-900 outline-none transition focus:border-blue-500 focus:ring-2 focus:ring-blue-100;
+  }
+
+  .panel-btn-primary {
+    @apply inline-flex items-center justify-center rounded-lg bg-blue-600 px-4 py-2 text-sm font-medium text-white transition hover:bg-blue-700 focus:outline-none focus:ring-2 focus:ring-blue-300 focus:ring-offset-1;
+  }
+
+  .panel-btn-secondary {
+    @apply inline-flex items-center justify-center rounded-lg border border-slate-300 bg-white px-4 py-2 text-sm font-medium text-slate-700 transition hover:bg-slate-50 focus:outline-none focus:ring-2 focus:ring-slate-300 focus:ring-offset-1;
+  }
+
+  .panel-btn-danger {
+    @apply inline-flex items-center justify-center rounded-lg bg-red-600 px-4 py-2 text-sm font-medium text-white transition hover:bg-red-700 focus:outline-none focus:ring-2 focus:ring-red-300 focus:ring-offset-1;
+  }
+
+  .panel-badge {
+    @apply inline-flex items-center gap-1 rounded-full px-2.5 py-0.5 text-xs font-medium;
+  }
+
+  .panel-badge-green {
+    @apply inline-flex items-center gap-1 rounded-full bg-emerald-50 px-2.5 py-0.5 text-xs font-medium text-emerald-700 ring-1 ring-inset ring-emerald-200;
+  }
+
+  .panel-badge-slate {
+    @apply inline-flex items-center gap-1 rounded-full bg-slate-100 px-2.5 py-0.5 text-xs font-medium text-slate-600 ring-1 ring-inset ring-slate-200;
+  }
+
+  .panel-badge-red {
+    @apply inline-flex items-center gap-1 rounded-full bg-red-50 px-2.5 py-0.5 text-xs font-medium text-red-700 ring-1 ring-inset ring-red-200;
+  }
+
+  .panel-badge-blue {
+    @apply inline-flex items-center gap-1 rounded-full bg-blue-50 px-2.5 py-0.5 text-xs font-medium text-blue-700 ring-1 ring-inset ring-blue-200;
+  }
+
+  .panel-nav-link {
+    @apply flex items-center gap-3 rounded-lg px-3 py-2 text-sm font-medium text-slate-600 transition hover:bg-slate-100 hover:text-slate-900;
+  }
+
+  .panel-nav-link-active {
+    @apply flex items-center gap-3 rounded-lg bg-blue-50 px-3 py-2 text-sm font-medium text-blue-700 ring-1 ring-inset ring-blue-100;
+  }
+
+  .panel-alert-error {
+    @apply rounded-lg border border-red-200 bg-red-50 px-3 py-2 text-sm text-red-700;
+  }
+
+  .panel-alert-info {
+    @apply rounded-lg border border-blue-200 bg-blue-50 px-3 py-2 text-sm text-blue-700;
+  }
+}
+
+.panel-progress {
+  display: block;
+  width: 100%;
+  height: 0.5rem;
+  overflow: hidden;
+  border: 0;
+  border-radius: 9999px;
+  background-color: rgb(241 245 249);
+  appearance: none;
+  -webkit-appearance: none;
+}
+
+.panel-progress::-webkit-progress-bar {
+  border-radius: 9999px;
+  background-color: rgb(241 245 249);
+}
+
+.panel-progress::-webkit-progress-value {
+  border-radius: 9999px;
+  background-color: rgb(37 99 235);
+  transition: width 500ms ease;
+}
+
+.panel-progress::-moz-progress-bar {
+  border-radius: 9999px;
+  background-color: rgb(37 99 235);
+}
+
+.panel-progress-blue::-webkit-progress-value {
+  background-color: rgb(37 99 235);
+}
+
+.panel-progress-blue::-moz-progress-bar {
+  background-color: rgb(37 99 235);
+}
+
+.panel-progress-emerald::-webkit-progress-value {
+  background-color: rgb(16 185 129);
+}
+
+.panel-progress-emerald::-moz-progress-bar {
+  background-color: rgb(16 185 129);
+}
+
+.panel-progress-amber::-webkit-progress-value {
+  background-color: rgb(245 158 11);
+}
+
+.panel-progress-amber::-moz-progress-bar {
+  background-color: rgb(245 158 11);
+}
+
+[data-sidebar] {
+  transform: translateX(-100%);
+  transition: transform 200ms ease;
+}
+
+[data-sidebar][data-open="true"] {
+  transform: translateX(0);
+}
+
+@media (min-width: 1024px) {
+  [data-sidebar] {
+    transform: none;
+  }
+}
+
 summary::-webkit-details-marker {
   display: none;
 }
