@@ -1,0 +1,393 @@
+package web
+
+import (
+	"errors"
+	"fmt"
+	"log"
+	"mime"
+	"net/http"
+	"net/url"
+	"os"
+	"path"
+	"strings"
+
+	"github.com/gin-gonic/gin"
+
+	"github.com/arief05652/chunk-panel/internal/files"
+	"github.com/arief05652/chunk-panel/internal/store"
+)
+
+type breadcrumb struct {
+	Name  string
+	Query string
+}
+
+type fileEntryView struct {
+	files.Entry
+	Query string
+	Size  string
+	Mod   string
+}
+
+func formatBytes(n int64) string {
+	if n < 1024 {
+		return fmt.Sprintf("%d B", n)
+	}
+	v := float64(n)
+	units := []string{"KB", "MB", "GB", "TB"}
+	for _, unit := range units {
+		v /= 1024
+		if v < 1024 || unit == "TB" {
+			return fmt.Sprintf("%.1f %s", v, unit)
+		}
+	}
+	return fmt.Sprintf("%.1f TB", v)
+}
+
+func fileErrorMessage(err error) string {
+	switch {
+	case errors.Is(err, files.ErrQuota):
+		return "Kuota disk penuh. Hapus file lain atau minta admin menambah kuota."
+	case errors.Is(err, files.ErrTooLarge):
+		return "File terlalu besar."
+	case errors.Is(err, files.ErrInvalidPath), errors.Is(err, files.ErrInvalidName):
+		return "Nama atau path tidak valid."
+	case errors.Is(err, files.ErrIsDir):
+		return "Path adalah direktori."
+	case errors.Is(err, files.ErrNotDir):
+		return "Path bukan direktori."
+	case errors.Is(err, files.ErrBinary):
+		return "File biner tidak bisa diedit."
+	case os.IsNotExist(err):
+		return "File atau folder tidak ditemukan."
+	case os.IsExist(err):
+		return "File atau folder sudah ada."
+	default:
+		return "Operasi file gagal."
+	}
+}
+
+func queryPath(clean string) string {
+	if clean == "." || clean == "" {
+		return ""
+	}
+	return clean
+}
+
+func buildBreadcrumbs(clean string) []breadcrumb {
+	crumbs := []breadcrumb{{Name: "Home", Query: ""}}
+	if clean == "." {
+		return crumbs
+	}
+	cur := ""
+	for _, part := range strings.Split(clean, "/") {
+		if cur == "" {
+			cur = part
+		} else {
+			cur = path.Join(cur, part)
+		}
+		crumbs = append(crumbs, breadcrumb{Name: part, Query: cur})
+	}
+	return crumbs
+}
+
+func parentPath(p string) string {
+	clean, err := files.CleanPath(p)
+	if err != nil || clean == "." {
+		return "."
+	}
+	parent := path.Dir(clean)
+	if parent == "." {
+		return "."
+	}
+	return parent
+}
+
+func redirectFiles(c *gin.Context, dir string) {
+	if dir == "" || dir == "." {
+		c.Redirect(http.StatusSeeOther, "/files")
+		return
+	}
+	c.Redirect(http.StatusSeeOther, "/files?path="+url.QueryEscape(dir))
+}
+
+func (s *Server) renderFiles(c *gin.Context, user store.User, sess store.Session, status int, p, errMsg string) {
+	clean, err := files.CleanPath(p)
+	if err != nil {
+		if errMsg == "" {
+			errMsg = fileErrorMessage(err)
+		}
+		clean = "."
+		if status == http.StatusOK {
+			status = http.StatusBadRequest
+		}
+	}
+	entries, listErr := s.files.List(user.Username, clean)
+	if listErr != nil {
+		if errMsg == "" {
+			errMsg = fileErrorMessage(listErr)
+		}
+		if status == http.StatusOK {
+			status = http.StatusBadRequest
+		}
+		log.Printf("list file %s %s: %v", user.Username, clean, listErr)
+		entries = nil
+	}
+	usage, usageErr := s.files.Usage(user.Username)
+	if usageErr != nil {
+		log.Printf("usage file %s: %v", user.Username, usageErr)
+		if errMsg == "" {
+			errMsg = "Gagal menghitung pemakaian disk."
+		}
+	}
+	views := make([]fileEntryView, 0, len(entries))
+	for _, entry := range entries {
+		views = append(views, fileEntryView{
+			Entry: entry,
+			Query: entry.Path,
+			Size:  formatBytes(entry.Size),
+			Mod:   entry.ModTime.Format("2006-01-02 15:04"),
+		})
+	}
+	parent := parentPath(clean)
+	parentQuery := queryPath(parent)
+	s.render(c, status, "files", pageData{
+		Title:       "File Manager",
+		User:        &user,
+		CSRF:        sess.CSRF,
+		Error:       errMsg,
+		FilesPath:   clean,
+		HasParent:   clean != ".",
+		ParentQuery: parentQuery,
+		Breadcrumbs: buildBreadcrumbs(clean),
+		Entries:     views,
+		Usage:       formatBytes(usage),
+		Quota:       formatBytes(int64(user.DiskMB) << 20),
+	})
+}
+
+func (s *Server) renderFileEdit(c *gin.Context, user store.User, sess store.Session, status int, p, content, errMsg string) {
+	clean, err := files.CleanPath(p)
+	if err != nil {
+		clean = "."
+	}
+	dir := parentPath(clean)
+	s.render(c, status, "file_edit", pageData{
+		Title:       "Edit " + clean,
+		User:        &user,
+		CSRF:        sess.CSRF,
+		Error:       errMsg,
+		EditPath:    clean,
+		EditQuery:   queryPath(clean),
+		EditContent: content,
+		BackQuery:   queryPath(dir),
+	})
+}
+
+func (s *Server) handleFiles(c *gin.Context, user store.User, sess store.Session) {
+	p := c.Query("path")
+	if _, err := files.CleanPath(p); err != nil {
+		s.renderFiles(c, user, sess, http.StatusBadRequest, ".", fileErrorMessage(err))
+		return
+	}
+	s.renderFiles(c, user, sess, http.StatusOK, p, "")
+}
+
+func (s *Server) handleFilesMkdir(c *gin.Context, user store.User, sess store.Session) {
+	if !s.parsePostForm(c) || !s.checkSessionCSRF(c, sess) {
+		return
+	}
+	dir := c.Request.PostFormValue("path")
+	name := strings.TrimSpace(c.Request.PostFormValue("name"))
+	if err := files.ValidateName(name); err != nil {
+		s.renderFiles(c, user, sess, http.StatusBadRequest, dir, fileErrorMessage(err))
+		return
+	}
+	clean, err := files.CleanPath(dir)
+	if err != nil {
+		s.renderFiles(c, user, sess, http.StatusBadRequest, ".", fileErrorMessage(err))
+		return
+	}
+	target := name
+	if clean != "." {
+		target = path.Join(clean, name)
+	}
+	if err := s.files.Mkdir(user.Username, target); err != nil {
+		log.Printf("mkdir %s %s: %v", user.Username, target, err)
+		s.renderFiles(c, user, sess, http.StatusBadRequest, clean, fileErrorMessage(err))
+		return
+	}
+	redirectFiles(c, clean)
+}
+
+func (s *Server) handleFilesUpload(c *gin.Context, user store.User, sess store.Session) {
+	c.Request.Body = http.MaxBytesReader(c.Writer, c.Request.Body, files.MaxUploadBytes+(1<<20))
+	if err := c.Request.ParseMultipartForm(8 << 20); err != nil {
+		var maxErr *http.MaxBytesError
+		msg := "Form upload tidak valid."
+		if errors.As(err, &maxErr) {
+			msg = "File terlalu besar."
+		}
+		s.renderFiles(c, user, sess, http.StatusBadRequest, ".", msg)
+		return
+	}
+	if c.Request.MultipartForm != nil {
+		defer c.Request.MultipartForm.RemoveAll()
+	}
+	if !s.checkSessionCSRF(c, sess) {
+		return
+	}
+	dir := c.Request.FormValue("path")
+	file, header, err := c.Request.FormFile("file")
+	if err != nil {
+		s.renderFiles(c, user, sess, http.StatusBadRequest, dir, "File wajib dipilih.")
+		return
+	}
+	defer file.Close()
+	filename := path.Base(strings.ReplaceAll(header.Filename, "\\", "/"))
+	if err := files.ValidateName(filename); err != nil {
+		s.renderFiles(c, user, sess, http.StatusBadRequest, dir, fileErrorMessage(err))
+		return
+	}
+	clean, err := files.CleanPath(dir)
+	if err != nil {
+		s.renderFiles(c, user, sess, http.StatusBadRequest, ".", fileErrorMessage(err))
+		return
+	}
+	if _, err := s.files.Upload(user.Username, clean, filename, file, user.DiskMB); err != nil {
+		log.Printf("upload %s %s/%s: %v", user.Username, clean, filename, err)
+		s.renderFiles(c, user, sess, http.StatusBadRequest, clean, fileErrorMessage(err))
+		return
+	}
+	redirectFiles(c, clean)
+}
+
+func (s *Server) handleFilesDownload(c *gin.Context, user store.User, _ store.Session) {
+	f, err := s.files.OpenRead(user.Username, c.Query("path"))
+	if err != nil {
+		status := http.StatusInternalServerError
+		if os.IsNotExist(err) {
+			status = http.StatusNotFound
+		} else if errors.Is(err, files.ErrInvalidPath) || errors.Is(err, files.ErrIsDir) {
+			status = http.StatusBadRequest
+		}
+		c.String(status, fileErrorMessage(err))
+		return
+	}
+	defer f.Close()
+	info, err := f.Stat()
+	if err != nil {
+		c.String(http.StatusInternalServerError, "Operasi file gagal.")
+		return
+	}
+	c.Header("Content-Type", "application/octet-stream")
+	if cd := mime.FormatMediaType("attachment", map[string]string{"filename": info.Name()}); cd != "" {
+		c.Header("Content-Disposition", cd)
+	} else {
+		c.Header("Content-Disposition", "attachment")
+	}
+	c.Header("Cache-Control", "no-store")
+	http.ServeContent(c.Writer, c.Request, info.Name(), info.ModTime(), f)
+}
+
+func (s *Server) handleFileEditGet(c *gin.Context, user store.User, sess store.Session) {
+	p := c.Query("path")
+	content, err := s.files.ReadText(user.Username, p)
+	if err != nil {
+		s.renderFiles(c, user, sess, http.StatusBadRequest, parentPath(p), fileErrorMessage(err))
+		return
+	}
+	s.renderFileEdit(c, user, sess, http.StatusOK, p, content, "")
+}
+
+func (s *Server) handleFileEditPost(c *gin.Context, user store.User, sess store.Session) {
+	if !s.parsePostFormLimit(c, files.MaxTextBytes*4+(1<<20)) || !s.checkSessionCSRF(c, sess) {
+		return
+	}
+	p := c.Request.PostFormValue("path")
+	content := c.Request.PostFormValue("content")
+	if err := s.files.WriteText(user.Username, p, content, user.DiskMB); err != nil {
+		log.Printf("edit %s %s: %v", user.Username, p, err)
+		s.renderFileEdit(c, user, sess, http.StatusBadRequest, p, content, fileErrorMessage(err))
+		return
+	}
+	redirectFiles(c, parentPath(p))
+}
+
+func (s *Server) handleFilesRename(c *gin.Context, user store.User, sess store.Session) {
+	if !s.parsePostForm(c) || !s.checkSessionCSRF(c, sess) {
+		return
+	}
+	p := c.Request.PostFormValue("path")
+	newName := strings.TrimSpace(c.Request.PostFormValue("new_name"))
+	clean, err := files.CleanPath(p)
+	if err != nil || clean == "." {
+		msg := "Path tidak valid."
+		if err != nil {
+			msg = fileErrorMessage(err)
+		}
+		s.renderFiles(c, user, sess, http.StatusBadRequest, ".", msg)
+		return
+	}
+	dir := parentPath(clean)
+	if err := files.ValidateName(newName); err != nil {
+		s.renderFiles(c, user, sess, http.StatusBadRequest, dir, fileErrorMessage(err))
+		return
+	}
+	target := newName
+	if dir != "." {
+		target = path.Join(dir, newName)
+	}
+	if err := s.files.Rename(user.Username, clean, target); err != nil {
+		log.Printf("rename %s %s -> %s: %v", user.Username, clean, target, err)
+		s.renderFiles(c, user, sess, http.StatusBadRequest, dir, fileErrorMessage(err))
+		return
+	}
+	redirectFiles(c, dir)
+}
+
+func (s *Server) handleFilesDelete(c *gin.Context, user store.User, sess store.Session) {
+	if !s.parsePostForm(c) || !s.checkSessionCSRF(c, sess) {
+		return
+	}
+	p := c.Request.PostFormValue("path")
+	clean, err := files.CleanPath(p)
+	if err != nil || clean == "." {
+		msg := "Path tidak valid."
+		if err != nil {
+			msg = fileErrorMessage(err)
+		}
+		s.renderFiles(c, user, sess, http.StatusBadRequest, ".", msg)
+		return
+	}
+	dir := parentPath(clean)
+	if err := s.files.Remove(user.Username, clean, true); err != nil {
+		log.Printf("delete %s %s: %v", user.Username, clean, err)
+		s.renderFiles(c, user, sess, http.StatusBadRequest, dir, fileErrorMessage(err))
+		return
+	}
+	redirectFiles(c, dir)
+}
+
+func (s *Server) handleFilesExtract(c *gin.Context, user store.User, sess store.Session) {
+	if !s.parsePostForm(c) || !s.checkSessionCSRF(c, sess) {
+		return
+	}
+	p := c.Request.PostFormValue("path")
+	clean, err := files.CleanPath(p)
+	if err != nil || clean == "." {
+		msg := "Path tidak valid."
+		if err != nil {
+			msg = fileErrorMessage(err)
+		}
+		s.renderFiles(c, user, sess, http.StatusBadRequest, ".", msg)
+		return
+	}
+	dir := parentPath(clean)
+	if err := s.files.ExtractZip(user.Username, clean, user.DiskMB); err != nil {
+		log.Printf("extract %s %s: %v", user.Username, clean, err)
+		s.renderFiles(c, user, sess, http.StatusBadRequest, dir, fileErrorMessage(err))
+		return
+	}
+	redirectFiles(c, dir)
+}

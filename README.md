@@ -8,7 +8,7 @@ Rencana lengkap ada di [PLAN.md](PLAN.md), status pengerjaan ada di [PROGRESS.md
 
 ## Status Saat Ini
 
-**Fase 1 — Skeleton dan CLI selesai. Fase 2 — User dan limit selesai.**
+**Fase 1 — Skeleton dan CLI selesai. Fase 2 — User dan limit selesai. Fase 3 — File manager dan SFTP selesai.**
 
 Yang sudah jalan:
 
@@ -22,15 +22,18 @@ Yang sudah jalan:
 - Halaman admin untuk membuat user, mengubah limit RAM/CPU, reset password, serta disable/enable user.
 - Provisioning OS user `web_<username>` dan home `/home/hosting/<username>` mode `0750`.
 - Systemd slice per user `hosting-<username>.slice` dengan `MemoryMax`, `CPUQuota`, dan `TasksMax`.
+- File manager web di `/files`: list, buat folder, upload, download, rename, hapus, edit teks maksimal 1 MB, extract zip dengan validasi zip-slip, cek kuota, dan lock per user.
+- Layer file aman memakai `os.Root` dengan validasi path, penolakan symlink keluar home, dan `chown` ke OS user `web_<username>`.
+- SFTP server embedded di `SFTP_ADDR` (default `0.0.0.0:2222`): password auth dari database panel, user disabled ditolak, hanya subsystem SFTP, jail ke home user, dan rate limit login per IP/username.
+- Host key ed25519 dibuat sekali di `$DATA_DIR/ssh_host_ed25519_key` mode `0600`.
 - Validasi username, subdomain reserved, dan limit resource.
 - CLI `serve`, `admin create`, `admin reset-password`, dan `version`.
 - Endpoint `GET /healthz`.
 
-Catatan: membuat user dan menerapkan limit membutuhkan akses root di Linux karena memanggil `useradd`, `install`, dan `systemctl daemon-reload`. Di local run tanpa root, halaman admin tetap bisa dibuka tetapi aksi tersebut akan gagal dengan pesan error.
+Catatan: membuat user dan menerapkan limit membutuhkan akses root di Linux karena memanggil `useradd`, `install`, dan `systemctl daemon-reload`. Di local run tanpa root, halaman admin tetap bisa dibuka tetapi aksi tersebut akan gagal dengan pesan error. `admin create` dijalankan sebagai root juga memprovision OS user admin; di local non-root, file manager memakai UID/GID user yang menjalankan panel. Admin yang dibuat sebelum Fase 3 perlu OS user `web_<username>` agar file manager dan SFTP bisa menulis file.
 
 Yang belum tersedia:
 
-- File manager dan SFTP server.
 - Hosting PHP, app Node/Python, dan reverse proxy.
 - Cloudflare Tunnel otomatis dan installer `install.sh`.
 
@@ -148,7 +151,16 @@ curl http://127.0.0.1:8080/healthz
 # {"status":"ok"}
 ```
 
-Setelah login, panel ada di `/dashboard`. Admin bisa membuka menu **Kelola User** untuk membuat user, mengubah limit RAM/CPU, reset password, dan disable/enable user. Menu **Akun** menampilkan limit user dan info SFTP.
+Setelah login, panel ada di `/dashboard`. Admin bisa membuka menu **Kelola User** untuk membuat user, mengubah limit RAM/CPU, reset password, dan disable/enable user. Menu **File** membuka file manager di `/files`, dan menu **Akun** menampilkan limit user dan info SFTP.
+
+SFTP memakai kredensial panel dan home user yang sama dengan file manager:
+
+```bash
+sftp -P 2222 admin@127.0.0.1
+# atau di server: sftp -P 2222 <username>@sftp.chunk.my.id
+```
+
+Di local non-root, `SFTP_ADDR` default `0.0.0.0:2222` bisa diubah ke port >1024 lewat environment variable `SFTP_ADDR`.
 
 Nomor WhatsApp landing page memakai placeholder `6281234567890`. Ganti lewat environment variable `WHATSAPP_NUMBER` atau file config sebelum dipublikasikan.
 
@@ -168,6 +180,7 @@ printf '%s\n' 'passwordbaru123' | go run ./cmd/panel admin reset-password --user
 File data yang dibuat saat `serve`:
 
 - `$DATA_DIR/panel.db` (SQLite, migrasi otomatis)
+- `$DATA_DIR/ssh_host_ed25519_key` (host key SFTP, mode `0600`)
 - `$HOSTING_ROOT` (direktori root hosting user)
 
 ## Konfigurasi
@@ -185,7 +198,7 @@ Jika `--config` diberikan tapi file tidak ada, perintah gagal. Jika file default
 | `DOMAIN` | `chunk.my.id` | Domain utama untuk subdomain user. |
 | `PANEL_HOST` | `panel.chunk.my.id` | Hostname panel. |
 | `HTTP_ADDR` | `127.0.0.1:8080` | Alamat listen HTTP panel. |
-| `SFTP_ADDR` | `0.0.0.0:2222` | Alamat listen SFTP (dipakai Fase 3). |
+| `SFTP_ADDR` | `0.0.0.0:2222` | Alamat listen SFTP embedded. |
 | `DATA_DIR` | `/var/lib/hosting-panel` | Direktori database dan data panel. |
 | `HOSTING_ROOT` | `/home/hosting` | Direktori home semua user hosting. |
 | `WHATSAPP_NUMBER` | `6281234567890` | Nomor WhatsApp CTA landing/login. Placeholder, ganti sebelum publik. Format `628...`; `+`, spasi, dan strip dinormalisasi. |
@@ -264,7 +277,7 @@ go test ./...
 go vet ./...
 ```
 
-Test saat ini mencakup config loader, password hashing dan token, validasi username/subdomain/limit, healthz, login, CSRF, session, dashboard, logout, halaman akun, landing page beserta asset JS, lifecycle user admin (buat, limit, reset password, disable/enable, self-disable ditolak), rollback saat provisioning gagal, serta provisioning OS user dan slice systemd dengan fake runner.
+Test saat ini mencakup config loader, password hashing dan token, validasi username/subdomain/limit, healthz, login, CSRF, session, dashboard, logout, halaman akun, landing page beserta asset JS, lifecycle user admin (buat, limit, reset password, disable/enable, self-disable ditolak), rollback saat provisioning gagal, provisioning OS user dan slice systemd dengan fake runner, file manager web (upload, edit, rename, hapus, extract zip, kuota, CSRF, traversal, isolasi user), layer file aman (`os.Root`, symlink escape, quota, lock), serta SFTP (host key, auth DB, disabled user, operasi file, jail, kuota, hanya subsystem SFTP, rate limit).
 
 ## Task Runner (`just`)
 
@@ -298,13 +311,15 @@ chunk-panel/
   internal/config/               loader config file dan env
   internal/db/                   koneksi SQLite, pragma, migrasi
   internal/db/migrations/        file SQL migrasi
+  internal/files/                layer file aman (os.Root, path, chown, kuota, lock, zip)
   internal/store/                query user dan session
   internal/system/               provisioning OS user dan systemd slice
+  internal/sftpserver/           SSH/SFTP server embedded, host key, rate limit, handler
   internal/validate/             validasi username, subdomain, limit
   internal/web/                  handler Gin, middleware, template, static asset
   internal/web/src/app.css       source Tailwind CSS
   internal/web/src/app.js        source animasi Motion landing page
-  internal/web/templates/        layout, landing, login, dashboard, akun, admin
+  internal/web/templates/        layout, landing, login, dashboard, akun, files, admin
   internal/web/static/style.css  hasil build Tailwind (di-embed)
   internal/web/static/app.js     hasil bundle Motion + esbuild (di-embed)
   package.json                   script build Tailwind dan JavaScript
@@ -336,8 +351,11 @@ chunk-panel/
 - Umur session 7 hari. Session expired atau user disabled langsung ditolak.
 - Form login dan logout dilindungi CSRF token.
 - Response memakai header keamanan dasar: CSP, `X-Content-Type-Options`, `X-Frame-Options`, `Referrer-Policy`.
+- File user diakses lewat `os.Root` di home masing-masing: path `..`, absolute path, dan symlink keluar home ditolak. File baru di-`chown` ke `web_<username>`.
+- Upload web dibatasi 100 MB per file dan kuota disk user; edit teks dibatasi 1 MB dan menolak file biner.
+- SFTP hanya menerima password auth dan subsystem `sftp`; shell/exec/port forwarding ditolak. Rate limit login 5 percobaan per 5 menit per IP dan username.
 
-Catatan production: panel direncanakan berjalan sebagai root untuk mengelola OS user dan systemd. Jangan buka port panel langsung ke internet. Akses lewat Cloudflare Tunnel dan HTTPS.
+Catatan production: panel direncanakan berjalan sebagai root untuk mengelola OS user dan systemd. Jangan buka port panel langsung ke internet. Akses lewat Cloudflare Tunnel dan HTTPS. Port SFTP 2222 dibuka langsung dan perlu port forward/router firewall di server.
 
 ## Roadmap
 
@@ -345,7 +363,7 @@ Catatan production: panel direncanakan berjalan sebagai root untuk mengelola OS 
 | --- | --- |
 | 1. Skeleton dan CLI | Selesai |
 | 2. User dan limit | Selesai |
-| 3. File manager dan SFTP | Belum mulai |
+| 3. File manager dan SFTP | Selesai |
 | 4. PHP hosting | Belum mulai |
 | 5. App hosting | Belum mulai |
 | 6. Router Host dan tunnel manual | Belum mulai |

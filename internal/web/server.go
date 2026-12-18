@@ -20,6 +20,7 @@ import (
 
 	"github.com/arief05652/chunk-panel/internal/auth"
 	"github.com/arief05652/chunk-panel/internal/config"
+	"github.com/arief05652/chunk-panel/internal/files"
 	"github.com/arief05652/chunk-panel/internal/store"
 	"github.com/arief05652/chunk-panel/internal/validate"
 )
@@ -45,6 +46,7 @@ type Server struct {
 	cfg        config.Config
 	store      *store.Store
 	hosting    HostingManager
+	files      *files.Manager
 	templates  map[string]*template.Template
 	engine     *gin.Engine
 	devVersion string
@@ -68,11 +70,29 @@ type pageData struct {
 	Target      *store.User
 	FormRAM     int
 	FormCPU     int
+	FilesPath   string
+	HasParent   bool
+	ParentQuery string
+	Breadcrumbs []breadcrumb
+	Entries     []fileEntryView
+	Usage       string
+	Quota       string
+	EditPath    string
+	EditQuery   string
+	EditContent string
+	BackQuery   string
 }
 
 func New(cfg config.Config, st *store.Store, hosting HostingManager) (*Server, error) {
+	return NewWithFiles(cfg, st, hosting, files.NewManager(cfg.HostingRoot, nil))
+}
+
+func NewWithFiles(cfg config.Config, st *store.Store, hosting HostingManager, fm *files.Manager) (*Server, error) {
 	if hosting == nil {
 		return nil, errors.New("hosting manager wajib diisi")
+	}
+	if fm == nil {
+		return nil, errors.New("file manager wajib diisi")
 	}
 	templates, err := parseTemplates()
 	if err != nil {
@@ -83,7 +103,7 @@ func New(cfg config.Config, st *store.Store, hosting HostingManager) (*Server, e
 		return nil, fmt.Errorf("static fs: %w", err)
 	}
 
-	s := &Server{cfg: cfg, store: st, hosting: hosting, templates: templates}
+	s := &Server{cfg: cfg, store: st, hosting: hosting, files: fm, templates: templates}
 	if cfg.DevMode {
 		s.devVersion = strconv.FormatInt(time.Now().UnixNano(), 10)
 	}
@@ -103,6 +123,15 @@ func New(cfg config.Config, st *store.Store, hosting HostingManager) (*Server, e
 	engine.POST("/logout", s.withAuth(s.handleLogout))
 	engine.GET("/dashboard", s.withAuth(s.handleDashboard))
 	engine.GET("/account", s.withAuth(s.handleAccount))
+	engine.GET("/files", s.withAuth(s.handleFiles))
+	engine.POST("/files/mkdir", s.withAuth(s.handleFilesMkdir))
+	engine.POST("/files/upload", s.withAuth(s.handleFilesUpload))
+	engine.GET("/files/download", s.withAuth(s.handleFilesDownload))
+	engine.GET("/files/edit", s.withAuth(s.handleFileEditGet))
+	engine.POST("/files/edit", s.withAuth(s.handleFileEditPost))
+	engine.POST("/files/rename", s.withAuth(s.handleFilesRename))
+	engine.POST("/files/delete", s.withAuth(s.handleFilesDelete))
+	engine.POST("/files/extract", s.withAuth(s.handleFilesExtract))
 
 	engine.GET("/admin/users", s.withAdmin(s.handleAdminUsers))
 	engine.POST("/admin/users", s.withAdmin(s.handleAdminUserCreate))
@@ -125,6 +154,8 @@ func parseTemplates() (map[string]*template.Template, error) {
 		"login":       {"templates/layout.html", "templates/login.html"},
 		"dashboard":   {"templates/layout.html", "templates/dashboard.html"},
 		"account":     {"templates/layout.html", "templates/account.html"},
+		"files":       {"templates/layout.html", "templates/files.html"},
+		"file_edit":   {"templates/layout.html", "templates/file_edit.html"},
 		"admin_users": {"templates/layout.html", "templates/admin_users.html"},
 		"admin_user":  {"templates/layout.html", "templates/admin_user.html"},
 	}
@@ -376,7 +407,11 @@ func (s *Server) lookupSession(r *http.Request) (store.User, store.Session, bool
 }
 
 func (s *Server) parsePostForm(c *gin.Context) bool {
-	c.Request.Body = http.MaxBytesReader(c.Writer, c.Request.Body, 1<<20)
+	return s.parsePostFormLimit(c, 1<<20)
+}
+
+func (s *Server) parsePostFormLimit(c *gin.Context, limit int64) bool {
+	c.Request.Body = http.MaxBytesReader(c.Writer, c.Request.Body, limit)
 	if err := c.Request.ParseForm(); err != nil {
 		c.String(http.StatusBadRequest, "Form tidak valid")
 		return false

@@ -6,15 +6,15 @@ Terakhir diperbarui: 2026-12-18
 
 ## Ringkasan
 
-- Fase aktif: **Fase 3 — File manager dan SFTP**
-- Progress keseluruhan: **22/72 tugas (31%)**
-- Status: Fase 1 dan 2 selesai. Manajemen user, provisioning OS user, systemd slice, halaman akun, test, dan README sudah siap. Stack web memakai Gin + Tailwind CSS + `html/template` + Motion, task runner `justfile`, landing page publik di `/` dengan animasi Motion, dashboard di `/dashboard`, dan CTA WhatsApp. Development lokal memakai `just dev` dengan Air + live reload browser. Validasi systemd/OS user asli menunggu server.
+- Fase aktif: **Fase 4 — PHP hosting**
+- Progress keseluruhan: **33/72 tugas (46%)**
+- Status: Fase 1, 2, dan 3 selesai. Manajemen user, provisioning OS user, systemd slice, halaman akun, file manager web, SFTP embedded, test, dan README sudah siap. Stack web memakai Gin + Tailwind CSS + `html/template` + Motion, task runner `justfile`, landing page publik di `/` dengan animasi Motion, dashboard di `/dashboard`, dan CTA WhatsApp. Development lokal memakai `just dev` dengan Air + live reload browser. Validasi systemd/OS user asli dan SFTP di server menunggu server.
 
 | Fase | Status | Progress |
 | --- | --- | --- |
 | 1. Skeleton dan CLI | Selesai | 12/12 |
 | 2. User dan limit | Selesai | 10/10 |
-| 3. File manager dan SFTP | Belum mulai | 0/11 |
+| 3. File manager dan SFTP | Selesai | 11/11 |
 | 4. PHP hosting | Belum mulai | 0/10 |
 | 5. App hosting | Belum mulai | 0/6 |
 | 6. Router Host dan tunnel manual | Belum mulai | 0/4 |
@@ -59,17 +59,17 @@ Target: admin bisa membuat dan mengelola user, OS user dan home dibuat, limit RA
 
 Target: user bisa upload dan mengelola file lewat web dan SFTP, terisolasi di home masing-masing.
 
-- [ ] Layer file aman dengan `os.Root`, validasi path, dan `chown` ke user
-- [ ] Operasi dasar: list, stat, mkdir, rename, delete, edit teks
-- [ ] Upload/download web dan batas ukuran
-- [ ] Cek kuota dan lock per user
-- [ ] UI file manager
-- [ ] Host key ed25519 dibuat di data dir
-- [ ] SSH server: password auth dari DB, tolak user disabled, hanya subsystem SFTP
-- [ ] Handler SFTP jailed ke home user
-- [ ] Rate limit login SFTP per IP dan username
-- [ ] Extract zip opsional dengan validasi zip-slip
-- [ ] Test: traversal, symlink escape, akses lintas user, klien `sftp`/FileZilla
+- [x] Layer file aman dengan `os.Root`, validasi path, dan `chown` ke user
+- [x] Operasi dasar: list, stat, mkdir, rename, delete, edit teks
+- [x] Upload/download web dan batas ukuran
+- [x] Cek kuota dan lock per user
+- [x] UI file manager
+- [x] Host key ed25519 dibuat di data dir
+- [x] SSH server: password auth dari DB, tolak user disabled, hanya subsystem SFTP
+- [x] Handler SFTP jailed ke home user
+- [x] Rate limit login SFTP per IP dan username
+- [x] Extract zip opsional dengan validasi zip-slip
+- [x] Test: traversal, symlink escape, akses lintas user, klien `sftp`/FileZilla
 
 ## Fase 4 — PHP hosting
 
@@ -156,9 +156,15 @@ Target: batas resource dan keamanan siap, dokumentasi deploy dan backup lengkap.
 - [ ] Ubah limit dari panel, cek slice berubah setelah `daemon-reload`.
 - [ ] Disable user: login ditolak dan session lama tidak berlaku. Enable kembali: login berhasil.
 - [ ] Reset password: password lama gagal, password baru berhasil.
+- [ ] Buka `/files` sebagai user: buat folder, upload file, download, edit teks, rename, hapus, dan extract zip.
+- [ ] Cek file yang dibuat lewat web milik `web_<username>` (`ls -l /home/hosting/<username>`).
+- [ ] Login SFTP dengan `sftp -P 2222 <username>@sftp.chunk.my.id` atau FileZilla; cek upload/download dan file muncul di `/files`.
+- [ ] Cek user disabled ditolak login SFTP dan user tidak bisa keluar dari home (`cd /` tetap di home user).
+- [ ] Cek `$DATA_DIR/ssh_host_ed25519_key` ada dengan mode `0600`.
+- [ ] Cek port 2222 terbuka dari luar (firewall/security group/router port forward).
 
 ## Langkah Berikutnya
 
-1. Buat layer file aman dengan `os.Root`, validasi path, dan `chown` ke user.
-2. Buat operasi file dasar dan UI file manager.
-3. Implementasi SFTP server embedded, host key, auth DB, jail home, dan rate limit.
+1. Model site static/PHP dan manajemen subdomain.
+2. Unit template `hosting-php@<user>.service` dan generator config PHP-FPM per user.
+3. Host router `panel.chunk.my.id` dan `<label>.chunk.my.id`, static file server, FastCGI client, fallback `index.php`.

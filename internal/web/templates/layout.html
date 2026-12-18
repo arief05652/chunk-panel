@@ -38,6 +38,7 @@
         {{if .User}}
         <nav class="flex items-center gap-4 text-sm text-slate-600">
           <a class="hover:text-blue-700" href="/dashboard">Dashboard</a>
+          <a class="hover:text-blue-700" href="/files">File</a>
           <a class="hover:text-blue-700" href="/account">Akun</a>
           {{if eq .User.Role "admin"}}<a class="hover:text-blue-700" href="/admin/users">Kelola User</a>{{end}}
         </nav>

@@ -6,6 +6,7 @@ import (
 	"net/http"
 	"net/http/httptest"
 	"net/url"
+	"os"
 	"path/filepath"
 	"regexp"
 	"strings"
@@ -16,6 +17,7 @@ import (
 	"github.com/arief05652/chunk-panel/internal/auth"
 	"github.com/arief05652/chunk-panel/internal/config"
 	"github.com/arief05652/chunk-panel/internal/db"
+	"github.com/arief05652/chunk-panel/internal/files"
 	"github.com/arief05652/chunk-panel/internal/store"
 )
 
@@ -49,6 +51,7 @@ type testEnv struct {
 	handler http.Handler
 	store   *store.Store
 	hosting *fakeHosting
+	files   *files.Manager
 }
 
 func newTestEnv(t *testing.T) testEnv {
@@ -84,11 +87,14 @@ func newTestEnvWithConfig(t *testing.T, mutate func(*config.Config)) testEnv {
 		t.Fatal(err)
 	}
 	hosting := &fakeHosting{slices: map[string][2]int{}}
-	srv, err := New(cfg, st, hosting)
+	fm := files.NewManager(cfg.HostingRoot, func(string) (int, int, error) {
+		return os.Getuid(), os.Getgid(), nil
+	})
+	srv, err := NewWithFiles(cfg, st, hosting, fm)
 	if err != nil {
 		t.Fatal(err)
 	}
-	return testEnv{handler: srv.Handler(), store: st, hosting: hosting}
+	return testEnv{handler: srv.Handler(), store: st, hosting: hosting, files: fm}
 }
 
 func doRequest(h http.Handler, method, target string, form url.Values, cookies []*http.Cookie) *httptest.ResponseRecorder {

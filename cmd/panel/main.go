@@ -8,6 +8,7 @@ import (
 	"fmt"
 	"io"
 	"log"
+	"net"
 	"net/http"
 	"os"
 	"os/signal"
@@ -21,6 +22,8 @@ import (
 	"github.com/arief05652/chunk-panel/internal/auth"
 	"github.com/arief05652/chunk-panel/internal/config"
 	"github.com/arief05652/chunk-panel/internal/db"
+	"github.com/arief05652/chunk-panel/internal/files"
+	"github.com/arief05652/chunk-panel/internal/sftpserver"
 	"github.com/arief05652/chunk-panel/internal/store"
 	"github.com/arief05652/chunk-panel/internal/system"
 	"github.com/arief05652/chunk-panel/internal/validate"
@@ -95,9 +98,23 @@ func runServe(args []string) error {
 	}
 	defer database.Close()
 
-	srv, err := web.New(cfg, store.New(database), system.NewManager(cfg.HostingRoot, nil))
+	st := store.New(database)
+	owner := files.OwnerFunc(files.SystemOwner)
+	if os.Geteuid() != 0 {
+		owner = func(string) (int, int, error) { return os.Getuid(), os.Getgid(), nil }
+	}
+	fm := files.NewManager(cfg.HostingRoot, owner)
+	srv, err := web.NewWithFiles(cfg, st, system.NewManager(cfg.HostingRoot, nil), fm)
 	if err != nil {
 		return err
+	}
+	sftpSrv, err := sftpserver.New(cfg.DataDir, st, fm)
+	if err != nil {
+		return err
+	}
+	sftpLn, err := net.Listen("tcp", cfg.SFTPAddr)
+	if err != nil {
+		return fmt.Errorf("listen SFTP %s: %w", cfg.SFTPAddr, err)
 	}
 
 	httpServer := &http.Server{
@@ -109,10 +126,16 @@ func runServe(args []string) error {
 		IdleTimeout:       120 * time.Second,
 	}
 
-	errCh := make(chan error, 1)
+	sftpCtx, sftpCancel := context.WithCancel(context.Background())
+	defer sftpCancel()
+	errCh := make(chan error, 2)
 	go func() {
 		log.Printf("Chunk Panel listen di http://%s", cfg.HTTPAddr)
 		errCh <- httpServer.ListenAndServe()
+	}()
+	go func() {
+		log.Printf("SFTP listen di %s", cfg.SFTPAddr)
+		errCh <- sftpSrv.Serve(sftpCtx, sftpLn)
 	}()
 
 	sigCh := make(chan os.Signal, 1)
@@ -121,12 +144,19 @@ func runServe(args []string) error {
 
 	select {
 	case err := <-errCh:
-		if errors.Is(err, http.ErrServerClosed) {
+		sftpCancel()
+		_ = sftpLn.Close()
+		shutdownCtx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
+		defer cancel()
+		_ = httpServer.Shutdown(shutdownCtx)
+		if errors.Is(err, http.ErrServerClosed) || err == nil {
 			return nil
 		}
 		return err
 	case sig := <-sigCh:
 		log.Printf("menerima %s, shutdown", sig)
+		sftpCancel()
+		_ = sftpLn.Close()
 		ctx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
 		defer cancel()
 		return httpServer.Shutdown(ctx)
@@ -186,11 +216,18 @@ func runAdminCreate(args []string) error {
 	}
 	ctx, cancel := context.WithTimeout(context.Background(), 30*time.Second)
 	defer cancel()
-	if _, err := store.New(database).CreateUser(ctx, *username, hash, "admin"); err != nil {
+	st := store.New(database)
+	if _, err := st.CreateUser(ctx, *username, hash, "admin"); err != nil {
 		if errors.Is(err, store.ErrConflict) {
 			return fmt.Errorf("user %q sudah ada", *username)
 		}
 		return err
+	}
+	if os.Geteuid() == 0 {
+		if err := system.NewManager(cfg.HostingRoot, nil).ProvisionUser(ctx, *username); err != nil {
+			_ = st.DeleteUser(ctx, *username)
+			return fmt.Errorf("provision OS user admin: %w", err)
+		}
 	}
 	fmt.Printf("admin %q dibuat\n", *username)
 	return nil
