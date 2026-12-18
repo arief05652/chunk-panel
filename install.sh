@@ -3,10 +3,12 @@
 set -Eeuo pipefail
 
 REPO="${CHUNK_PANEL_REPO:-arief05652/chunk-panel}"
-VERSION="${CHUNK_PANEL_VERSION:-v0.1.0}"
+VERSION="${CHUNK_PANEL_VERSION:-v0.1.1}"
 CONFIG_DIR="/etc/hosting-panel"
 CONFIG_FILE="${CONFIG_DIR}/config.env"
 BIN="/usr/local/bin/chunk-panel"
+UPDATE_BIN="/usr/local/bin/chunk-panel-update"
+UNINSTALL_BIN="/usr/local/bin/chunk-panel-uninstall"
 SERVICE="hosting-panel.service"
 UNIT_FILE="/etc/systemd/system/${SERVICE}"
 DEFAULT_DOMAIN="chunk.my.id"
@@ -49,7 +51,7 @@ Opsi:
   -h, --help          Tampilkan bantuan ini
 
 Environment:
-  CHUNK_PANEL_VERSION  Tag release yang diunduh (default: v0.1.0)
+  CHUNK_PANEL_VERSION  Tag release yang diunduh (default: v0.1.1)
   ADMIN_USERNAME       Username admin saat bootstrap (default: admin)
   WHATSAPP_NUMBER      Nomor WhatsApp landing page (default: 6281234567890)
 
@@ -256,6 +258,19 @@ EOF
   fi
 }
 
+download_helper() {
+  local name="$1" dest="$2" base_url="$3"
+  curl -fsSL --retry 3 -o "${TMP_DIR}/${name}" "${base_url}/${name}" || die "gagal mengunduh ${name}"
+  if ! grep -Eq "[[:space:]]\*?${name}$" "${TMP_DIR}/checksums.txt"; then
+    die "checksum untuk ${name} tidak ditemukan"
+  fi
+  grep -E "[[:space:]]\*?${name}$" "${TMP_DIR}/checksums.txt" >"${TMP_DIR}/${name}.sha256"
+  (cd "${TMP_DIR}" && sha256sum -c "${name}.sha256") || die "verifikasi checksum ${name} gagal"
+  install -m 0755 -o root -g root "${TMP_DIR}/${name}" "${dest}.new"
+  mv -f "${dest}.new" "$dest"
+  check_ok "helper terpasang: ${dest}"
+}
+
 install_unit() {
   local tmp_unit="${TMP_DIR}/${SERVICE}"
   cat >"$tmp_unit" <<EOF
@@ -392,6 +407,8 @@ main() {
   install -m 0755 -o root -g root "${TMP_DIR}/${asset}" "${BIN}.new"
   mv -f "${BIN}.new" "$BIN"
   check_ok "binary terpasang: ${BIN}"
+  download_helper update.sh "$UPDATE_BIN" "$base_url"
+  download_helper uninstall.sh "$UNINSTALL_BIN" "$base_url"
   install_unit
 
   bootstrap_admin
@@ -436,6 +453,8 @@ main() {
   Config      : ${CONFIG_FILE}
   Service     : systemctl status ${SERVICE}
   Log         : journalctl -u ${SERVICE} -f
+  Update      : sudo chunk-panel-update
+  Uninstall   : sudo chunk-panel-uninstall
 
   Akses dari laptop lewat SSH tunnel:
     ssh -L ${HTTP_PORT_VALUE}:127.0.0.1:${HTTP_PORT_VALUE} user@IP_SERVER

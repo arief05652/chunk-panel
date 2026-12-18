@@ -66,6 +66,7 @@ type testEnv struct {
 	store   *store.Store
 	hosting *fakeHosting
 	files   *files.Manager
+	server  *Server
 }
 
 func newTestEnv(t *testing.T) testEnv {
@@ -108,7 +109,7 @@ func newTestEnvWithConfig(t *testing.T, mutate func(*config.Config)) testEnv {
 	if err != nil {
 		t.Fatal(err)
 	}
-	return testEnv{handler: srv.Handler(), store: st, hosting: hosting, files: fm}
+	return testEnv{handler: srv.Handler(), store: st, hosting: hosting, files: fm, server: srv}
 }
 
 func doRequest(h http.Handler, method, target string, form url.Values, cookies []*http.Cookie) *httptest.ResponseRecorder {

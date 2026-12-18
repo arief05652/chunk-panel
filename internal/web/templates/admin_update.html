@@ -1,0 +1,85 @@
+{{define "content"}}
+<div class="space-y-6">
+  {{if .Update.Started}}
+  <div class="panel-alert-info" data-update-wait data-current-version="{{.Update.CurrentVersion}}">
+    <p class="font-medium">Update sedang berjalan.</p>
+    <p class="mt-1">Service akan restart otomatis. Halaman ini reload setelah panel kembali dengan versi baru.</p>
+    <p class="mt-1 text-xs" data-update-wait-message>Menunggu service kembali...</p>
+  </div>
+  {{end}}
+
+  <section class="panel-card p-6">
+    <div class="flex flex-wrap items-start justify-between gap-4">
+      <div>
+        <h2 class="text-xl font-bold text-slate-900">Update Panel</h2>
+        <p class="mt-1 text-sm text-slate-500">Cek release terbaru di GitHub lalu update binary, helper, dan systemd unit dari panel.</p>
+      </div>
+      <a class="panel-btn-secondary" href="/admin/update">Cek Update</a>
+    </div>
+
+    {{if .Update.Error}}<p class="panel-alert-error mt-4">{{.Update.Error}}</p>{{end}}
+
+    <div class="mt-5 grid grid-cols-1 gap-4 sm:grid-cols-3">
+      <div class="rounded-lg border border-slate-200 p-4">
+        <p class="text-sm text-slate-500">Versi terpasang</p>
+        <p class="mt-1 text-2xl font-semibold text-slate-900" data-current-version="{{.Update.CurrentVersion}}">{{.Update.CurrentVersion}}</p>
+      </div>
+      <div class="rounded-lg border border-slate-200 p-4">
+        <p class="text-sm text-slate-500">Versi terbaru</p>
+        <p class="mt-1 text-2xl font-semibold text-slate-900">{{if .Update.LatestVersion}}{{.Update.LatestVersion}}{{else}}—{{end}}</p>
+        {{if .Update.ReleaseURL}}<a class="mt-1 inline-block text-xs font-medium text-blue-700 hover:underline" href="{{.Update.ReleaseURL}}" target="_blank" rel="noopener">Lihat release</a>{{end}}
+      </div>
+      <div class="rounded-lg border border-slate-200 p-4">
+        <p class="text-sm text-slate-500">Status</p>
+        <div class="mt-2">
+          {{if .Update.Available}}
+          <span class="panel-badge-blue">Update tersedia</span>
+          {{else if .Update.LatestVersion}}
+          <span class="panel-badge-green">Sudah terbaru</span>
+          {{else}}
+          <span class="panel-badge-slate">Tidak diketahui</span>
+          {{end}}
+        </div>
+      </div>
+    </div>
+
+    <div class="mt-5 rounded-lg border border-slate-200 bg-slate-50 p-4">
+      {{if .Update.Available}}
+        {{if .Update.ScriptReady}}
+        <form method="post" action="/admin/update" class="flex flex-wrap items-center gap-3" data-confirm-update>
+          <input type="hidden" name="csrf_token" value="{{.CSRF}}">
+          <button class="panel-btn-primary" type="submit">Update ke {{.Update.LatestVersion}}</button>
+          <span class="text-sm text-slate-600">Data, config, home hosting, dan OS user tetap disimpan. Service restart beberapa detik.</span>
+        </form>
+        {{else}}
+        <p class="text-sm font-medium text-slate-900">Script update belum terpasang di <span class="font-mono">/usr/local/bin/chunk-panel-update</span>.</p>
+        <p class="mt-1 text-sm text-slate-600">Update sekali lewat SSH, setelah itu tombol update di panel aktif:</p>
+        <pre class="mt-3 overflow-x-auto rounded-lg bg-slate-900 p-3 text-xs text-slate-100">curl -fsSL -o /tmp/chunk-panel-update.sh https://raw.githubusercontent.com/arief05652/chunk-panel/main/update.sh
+sudo bash /tmp/chunk-panel-update.sh --yes</pre>
+        {{end}}
+      {{else if .Update.LatestVersion}}
+      <p class="text-sm text-slate-600">Panel sudah memakai versi terbaru. Tidak ada update yang perlu dijalankan.</p>
+      {{else}}
+      <p class="text-sm text-slate-600">Versi terbaru belum bisa dicek. Periksa koneksi server ke GitHub lalu klik <strong>Cek Update</strong>.</p>
+      {{end}}
+    </div>
+  </section>
+
+  <section class="panel-card p-6">
+    <h2 class="text-lg font-semibold text-slate-900">Update Manual (SSH)</h2>
+    <p class="mt-1 text-sm text-slate-600">Bisa juga dijalankan langsung di server tanpa membuka panel:</p>
+    <pre class="mt-3 overflow-x-auto rounded-lg bg-slate-900 p-3 text-xs text-slate-100">sudo chunk-panel-update --check
+sudo chunk-panel-update --yes
+sudo chunk-panel-update --version v0.1.1 --yes</pre>
+    <p class="mt-3 text-xs text-slate-500">Config, database, data panel, home hosting, OS user <span class="font-mono">web_*</span>, dan slice user tidak diubah oleh updater.</p>
+  </section>
+
+  {{if .Update.Log}}
+  <section class="panel-card p-6">
+    <h2 class="text-lg font-semibold text-slate-900">Log Update Terakhir</h2>
+    <p class="mt-1 text-sm text-slate-500">Output terakhir dari updater yang dijalankan lewat panel.</p>
+    <pre class="mt-3 max-h-80 overflow-auto rounded-lg bg-slate-900 p-4 text-xs leading-relaxed text-slate-100">{{.Update.Log}}</pre>
+  </section>
+  {{end}}
+</div>
+{{end}}

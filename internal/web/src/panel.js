@@ -3,6 +3,8 @@ const USAGE_REFRESH_MS = 5000;
 export function initPanel() {
   initSidebar();
   initUsagePolling();
+  initUpdateWait();
+  initUpdateConfirm();
 }
 
 function initSidebar() {
@@ -89,4 +91,46 @@ function initUsagePolling() {
   document.addEventListener("visibilitychange", () => {
     if (!document.hidden) poll();
   });
+}
+
+function initUpdateConfirm() {
+  const form = document.querySelector("[data-confirm-update]");
+  if (!form) return;
+  form.addEventListener("submit", (event) => {
+    if (!window.confirm("Update panel sekarang? Service akan restart beberapa detik.")) {
+      event.preventDefault();
+    }
+  });
+}
+
+function initUpdateWait() {
+  const el = document.querySelector("[data-update-wait]");
+  if (!el) return;
+  const initial = el.dataset.currentVersion || "";
+  const message = el.querySelector("[data-update-wait-message]");
+  const deadline = Date.now() + 180000;
+  const poll = async () => {
+    if (Date.now() > deadline) {
+      if (message) message.textContent = "Update belum selesai. Muat ulang halaman atau cek log update.";
+      return;
+    }
+    try {
+      const res = await fetch("/admin/update/status", {
+        cache: "no-store",
+        credentials: "same-origin",
+        headers: { Accept: "application/json" },
+      });
+      if (res.ok) {
+        const data = await res.json();
+        if (data.current_version && data.current_version !== initial) {
+          window.location.href = "/admin/update";
+          return;
+        }
+      }
+    } catch {
+      // Service sedang restart; coba lagi.
+    }
+    window.setTimeout(poll, 2000);
+  };
+  window.setTimeout(poll, 2500);
 }

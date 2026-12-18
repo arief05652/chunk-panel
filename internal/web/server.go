@@ -47,13 +47,17 @@ type HostingManager interface {
 }
 
 type Server struct {
-	cfg        config.Config
-	store      *store.Store
-	hosting    HostingManager
-	files      *files.Manager
-	templates  map[string]*template.Template
-	engine     *gin.Engine
-	devVersion string
+	cfg          config.Config
+	store        *store.Store
+	hosting      HostingManager
+	files        *files.Manager
+	templates    map[string]*template.Template
+	engine       *gin.Engine
+	devVersion   string
+	version      string
+	updateScript string
+	checkLatest  func(context.Context) (releaseInfo, error)
+	startUpdate  func(script, logPath string) error
 }
 
 type pageData struct {
@@ -71,6 +75,8 @@ type pageData struct {
 	IsLanding   bool
 	DevMode     bool
 	Active      string
+	Version     string
+	Update      updateView
 	Users       []adminUserView
 	Summary     adminSummary
 	Target      *store.User
@@ -142,7 +148,17 @@ func NewWithFiles(cfg config.Config, st *store.Store, hosting HostingManager, fm
 		return nil, fmt.Errorf("static fs: %w", err)
 	}
 
-	s := &Server{cfg: cfg, store: st, hosting: hosting, files: fm, templates: templates}
+	s := &Server{
+		cfg:          cfg,
+		store:        st,
+		hosting:      hosting,
+		files:        fm,
+		templates:    templates,
+		version:      "dev",
+		updateScript: defaultUpdateScript,
+		checkLatest:  fetchLatestRelease,
+		startUpdate:  startUpdateScript,
+	}
 	if cfg.DevMode {
 		s.devVersion = strconv.FormatInt(time.Now().UnixNano(), 10)
 	}
@@ -179,6 +195,9 @@ func NewWithFiles(cfg config.Config, st *store.Store, hosting HostingManager, fm
 	engine.POST("/admin/users/:username/limits", s.withAdmin(s.handleAdminUserLimits))
 	engine.POST("/admin/users/:username/password", s.withAdmin(s.handleAdminUserPassword))
 	engine.POST("/admin/users/:username/status", s.withAdmin(s.handleAdminUserStatus))
+	engine.GET("/admin/update", s.withAdmin(s.handleAdminUpdateGet))
+	engine.GET("/admin/update/status", s.withAdmin(s.handleAdminUpdateStatus))
+	engine.POST("/admin/update", s.withAdmin(s.handleAdminUpdatePost))
 
 	s.engine = engine
 	return s, nil
@@ -190,14 +209,15 @@ func (s *Server) Handler() http.Handler {
 
 func parseTemplates() (map[string]*template.Template, error) {
 	pages := map[string][]string{
-		"landing":     {"templates/layout.html", "templates/landing.html"},
-		"login":       {"templates/layout.html", "templates/login.html"},
-		"dashboard":   {"templates/layout.html", "templates/dashboard.html"},
-		"account":     {"templates/layout.html", "templates/account.html"},
-		"files":       {"templates/layout.html", "templates/files.html"},
-		"file_edit":   {"templates/layout.html", "templates/file_edit.html"},
-		"admin_users": {"templates/layout.html", "templates/admin_users.html"},
-		"admin_user":  {"templates/layout.html", "templates/admin_user.html"},
+		"landing":      {"templates/layout.html", "templates/landing.html"},
+		"login":        {"templates/layout.html", "templates/login.html"},
+		"dashboard":    {"templates/layout.html", "templates/dashboard.html"},
+		"account":      {"templates/layout.html", "templates/account.html"},
+		"files":        {"templates/layout.html", "templates/files.html"},
+		"file_edit":    {"templates/layout.html", "templates/file_edit.html"},
+		"admin_users":  {"templates/layout.html", "templates/admin_users.html"},
+		"admin_user":   {"templates/layout.html", "templates/admin_user.html"},
+		"admin_update": {"templates/layout.html", "templates/admin_update.html"},
 	}
 	out := make(map[string]*template.Template, len(pages))
 	for name, files := range pages {
@@ -218,8 +238,15 @@ func securityHeaders(c *gin.Context) {
 	c.Next()
 }
 
+func (s *Server) SetVersion(v string) {
+	if v != "" {
+		s.version = v
+	}
+}
+
 func (s *Server) render(c *gin.Context, status int, page string, data pageData) {
 	data.DevMode = s.cfg.DevMode
+	data.Version = s.version
 	t, ok := s.templates[page]
 	if !ok {
 		c.String(http.StatusInternalServerError, "template tidak ditemukan")

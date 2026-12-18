@@ -108,6 +108,7 @@ func runServe(args []string) error {
 	if err != nil {
 		return err
 	}
+	srv.SetVersion(version)
 	sftpSrv, err := sftpserver.New(cfg.DataDir, st, fm)
 	if err != nil {
 		return err

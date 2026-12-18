@@ -7,8 +7,8 @@ Terakhir diperbarui: 2026-12-18
 ## Ringkasan
 
 - Fase aktif: **Fase 4 — PHP hosting**
-- Progress keseluruhan: **39/72 tugas (54%)**
-- Status: Fase 1, 2, dan 3 selesai. Panel UI sudah dirapikan dengan sidebar + topbar responsif, monitoring resource admin dan user (auto-refresh 5 detik), kuota disk dapat diatur admin, file manager web + SFTP embedded sudah tervalidasi di server. Installer minimal untuk testing (`install.sh`) dan GitHub Actions release (`v0.1.0`, `linux-amd64`/`linux-arm64`, `checksums.txt`) sudah tersedia. Setup Cloudflare Tunnel otomatis, hosting PHP/app, dan uji installer di VM fresh belum.
+- Progress keseluruhan: **41/74 tugas (55%)**
+- Status: Fase 1, 2, dan 3 selesai. Panel UI sudah dirapikan dengan sidebar + topbar responsif, monitoring resource admin dan user (auto-refresh 5 detik), kuota disk dapat diatur admin, file manager web + SFTP embedded sudah tervalidasi di server. Installer minimal untuk testing (`install.sh`), updater (`update.sh` + halaman admin `/admin/update`), uninstaller (`uninstall.sh`), dan GitHub Actions release (`v0.1.1`, `linux-amd64`/`linux-arm64`, script + `checksums.txt`) sudah tersedia. Setup Cloudflare Tunnel otomatis, hosting PHP/app, dan uji installer di VM fresh belum.
 
 | Fase | Status | Progress |
 | --- | --- | --- |
@@ -18,7 +18,7 @@ Terakhir diperbarui: 2026-12-18
 | 4. PHP hosting | Belum mulai | 0/10 |
 | 5. App hosting | Belum mulai | 0/6 |
 | 6. Router Host dan tunnel manual | Belum mulai | 0/4 |
-| 7. Installer dan release | Sebagian | 6/12 |
+| 7. Installer dan release | Sebagian | 8/14 |
 | 8. Kuota, hardening, dokumentasi | Belum mulai | 0/7 |
 
 Legenda: `[x]` selesai, `[ ]` belum selesai.
@@ -128,6 +128,8 @@ Target: `curl` installer di server Ubuntu/Debian yang didukung memasang semuanya
 - [x] GitHub Actions: test, build `amd64`/`arm64`, `checksums.txt`, upload release saat tag
 - [ ] Test installer di VM fresh: Ubuntu 22.04, 24.04, 26.04, Debian 12, 13
 - [ ] Test kegagalan: token salah, port terpakai, CGNAT, tanpa quota, rerun idempotent
+- [x] Update panel: `update.sh` (`chunk-panel-update`) + halaman admin `/admin/update` + helper terpasang oleh installer
+- [x] Uninstaller: `uninstall.sh` (`chunk-panel-uninstall`) default aman, `--purge`, `--yes`, `--dry-run`
 
 ## Fase 8 — Kuota, hardening, dokumentasi
 
@@ -174,6 +176,9 @@ Target: batas resource dan keamanan siap, dokumentasi deploy dan backup lengkap.
 - [ ] Cek `ls -l` SFTP di server menampilkan UID/GID `web_<user>` setelah binary terbaru dipasang.
 - [ ] Jalankan `install.sh` di server testing: `--check`, install fresh, login panel, cek service + port 8080/2222, `--upgrade`.
 - [ ] Cek halaman panel di browser: sidebar mobile, monitoring user update tiap 5 detik, form disk admin.
+- [ ] Cek menu **Update Panel** di UI admin: cek versi, tombol update, service restart, halaman reload ke versi baru.
+- [ ] Cek `sudo chunk-panel-update --check` dan `sudo chunk-panel-update --yes`; pastikan config, DB, home, dan OS user tetap.
+- [ ] Cek `sudo chunk-panel-uninstall --dry-run`, uninstall default, lalu install ulang; uji `--purge` di VM/server khusus testing.
 
 ## Langkah Berikutnya
 

@@ -8,7 +8,7 @@ Rencana lengkap ada di [PLAN.md](PLAN.md), status pengerjaan ada di [PROGRESS.md
 
 ## Status Saat Ini
 
-**Fase 1 — Skeleton dan CLI selesai. Fase 2 — User dan limit selesai. Fase 3 — File manager dan SFTP selesai. Installer minimal testing dan release workflow sudah tersedia.**
+**Fase 1 — Skeleton dan CLI selesai. Fase 2 — User dan limit selesai. Fase 3 — File manager dan SFTP selesai. Installer minimal testing, update panel (script + UI admin), uninstall, dan release workflow sudah tersedia.**
 
 Yang sudah jalan:
 
@@ -33,8 +33,11 @@ Yang sudah jalan:
 - Validasi username, subdomain reserved, dan limit resource.
 - CLI `serve`, `admin create`, `admin reset-password`, dan `version`.
 - Endpoint `GET /healthz`.
-- `install.sh` minimal untuk testing: preflight check, download binary release + verifikasi checksum, config `0600`, systemd unit, bootstrap admin, `--check`, `--upgrade`, `--yes`, `--domain`, `--sftp-port`, cek `/healthz` dan listener HTTP/SFTP.
-- GitHub Actions release: test + vet, build `linux-amd64` dan `linux-arm64`, `checksums.txt`, publish GitHub Release saat tag `v*`.
+- `install.sh` minimal untuk testing: preflight check, download binary release + verifikasi checksum, config `0600`, systemd unit, bootstrap admin, helper `chunk-panel-update`/`chunk-panel-uninstall`, `--check`, `--upgrade`, `--yes`, `--domain`, `--sftp-port`, cek `/healthz` dan listener HTTP/SFTP.
+- `update.sh` (`chunk-panel-update`): update binary/helper/unit ke release terbaru, verifikasi checksum, restart service, cek health/listener; config, data, home, OS user, dan slice tidak diubah. Mode `--check`, `--yes`, `--version`, `--force`, `--dry-run`.
+- Halaman admin `/admin/update`: cek versi terbaru GitHub, tombol update dari panel, status versi, dan log update terakhir. Hanya admin + CSRF.
+- `uninstall.sh` (`chunk-panel-uninstall`): default hapus service/unit/slice/binary/helper/config, data & OS user tetap; `--purge` hapus data, home, dan OS user `web_*`; ada `--yes` dan `--dry-run`.
+- GitHub Actions release: test + vet, build `linux-amd64` dan `linux-arm64`, asset `install.sh`/`update.sh`/`uninstall.sh`, `checksums.txt`, publish GitHub Release saat tag `v*`.
 
 Catatan: membuat user dan menerapkan limit membutuhkan akses root di Linux karena memanggil `useradd`, `install`, dan `systemctl daemon-reload`. Di local run tanpa root, halaman admin tetap bisa dibuka tetapi aksi tersebut akan gagal dengan pesan error. `admin create` dijalankan sebagai root juga memprovision OS user admin; di local non-root, file manager memakai UID/GID user yang menjalankan panel. Admin yang dibuat sebelum Fase 3 perlu OS user `web_<username>` agar file manager dan SFTP bisa menulis file. Perubahan kuota disk berlaku untuk file manager dan sesi SFTP baru; sesi SFTP lama perlu reconnect.
 
@@ -278,7 +281,7 @@ Installer ini untuk testing server Ubuntu/Debian dengan systemd dan cgroup v2. B
 Jalankan di server sebagai root:
 
 ```bash
-curl -fsSL -o install.sh https://raw.githubusercontent.com/arief05652/chunk-panel/v0.1.0/install.sh
+curl -fsSL -o install.sh https://raw.githubusercontent.com/arief05652/chunk-panel/v0.1.1/install.sh
 sudo bash install.sh --check
 sudo bash install.sh
 ```
@@ -298,12 +301,12 @@ printf 'password-admin-anda\n' | sudo bash install.sh --yes
 Yang dilakukan installer:
 
 1. Preflight check: root, distro Ubuntu/Debian, arsitektur `amd64`/`arm64`, systemd PID 1, cgroup v2, command dasar, dan port HTTP `8080` / SFTP.
-2. Download `chunk-panel-linux-<arch>` dan `checksums.txt` dari GitHub Release tag `v0.1.0`, lalu verifikasi SHA-256.
-3. Install binary atomik ke `/usr/local/bin/chunk-panel`.
+2. Download `chunk-panel-linux-<arch>`, `update.sh`, `uninstall.sh`, dan `checksums.txt` dari GitHub Release tag `v0.1.1`, lalu verifikasi SHA-256.
+3. Install binary atomik ke `/usr/local/bin/chunk-panel`, helper ke `/usr/local/bin/chunk-panel-update` dan `/usr/local/bin/chunk-panel-uninstall`.
 4. Tulis `/etc/hosting-panel/config.env` mode `0600` dan systemd unit `/etc/systemd/system/hosting-panel.service`.
 5. Bootstrap admin pertama lewat `chunk-panel admin create` (OS user `web_<username>` ikut dibuat).
 6. Start service, cek `GET /healthz`, lalu pastikan listener HTTP `8080` dan SFTP `2222` aktif.
-7. Cetak ringkasan akses panel, SSH tunnel, dan perintah log.
+7. Cetak ringkasan akses panel, SSH tunnel, perintah update/uninstall, dan log.
 
 Opsi:
 
@@ -316,7 +319,7 @@ Opsi:
 | `--sftp-port <port>` | Port SFTP (default `2222`). |
 | `-h`, `--help` | Tampilkan bantuan. |
 
-Environment yang didukung: `CHUNK_PANEL_VERSION` (default `v0.1.0`), `ADMIN_USERNAME` (default `admin`), `WHATSAPP_NUMBER` (default placeholder `6281234567890`), `CHUNK_PANEL_REPO`.
+Environment yang didukung: `CHUNK_PANEL_VERSION` (default `v0.1.1`), `ADMIN_USERNAME` (default `admin`), `WHATSAPP_NUMBER` (default placeholder `6281234567890`), `CHUNK_PANEL_REPO`.
 
 Setelah terpasang, akses panel dari laptop lewat SSH tunnel:
 
@@ -330,8 +333,47 @@ Perintah operasional:
 ```bash
 sudo systemctl status hosting-panel
 sudo journalctl -u hosting-panel -f
-sudo bash install.sh --upgrade --yes
 ```
+
+### Update Panel
+
+Dari UI: login sebagai admin, buka menu **Update Panel** (`/admin/update`), klik **Cek Update**, lalu **Update ke vX.Y.Z**. Panel menjalankan `chunk-panel-update --yes` di background, service restart, dan halaman reload otomatis setelah versi baru aktif. Config, database, data, home hosting, OS user, dan slice tidak diubah.
+
+Dari SSH:
+
+```bash
+sudo chunk-panel-update --check
+sudo chunk-panel-update --yes
+sudo chunk-panel-update --version v0.1.1 --yes
+sudo chunk-panel-update --dry-run
+```
+
+Jika server masih memakai v0.1.0 (helper update belum terpasang), update sekali secara manual:
+
+```bash
+curl -fsSL -o /tmp/chunk-panel-update.sh https://raw.githubusercontent.com/arief05652/chunk-panel/main/update.sh
+sudo bash /tmp/chunk-panel-update.sh --yes
+```
+
+Setelah itu `/usr/local/bin/chunk-panel-update` tersedia dan menu **Update Panel** di UI aktif.
+
+### Uninstall Panel
+
+```bash
+curl -fsSL -o uninstall.sh https://raw.githubusercontent.com/arief05652/chunk-panel/main/uninstall.sh
+sudo bash uninstall.sh --dry-run
+sudo bash uninstall.sh
+```
+
+Default uninstall menghapus service, unit, slice `hosting-*.slice`, binary, helper update/uninstall, dan config. Database, home hosting, dan OS user `web_*` tetap disimpan.
+
+Hapus semua data juga (permanen):
+
+```bash
+sudo bash uninstall.sh --purge
+```
+
+`--purge` menghapus data panel, home hosting, dan OS user `web_*` yang home-nya berada di bawah `HOSTING_ROOT`. Ada konfirmasi ketik `PURGE`; untuk non-interaktif tambahkan `--yes` (`sudo bash uninstall.sh --purge --yes`). Mode `--dry-run` bisa dijalankan tanpa root untuk melihat rencana.
 
 Catatan: installer belum mengatur Cloudflare Tunnel, DNS `panel`/`sftp`, atau firewall. Port `8080` hanya listen di `127.0.0.1`; port SFTP `2222` listen di `0.0.0.0` dan perlu dibuka di firewall/security group. Jangan aktifkan `DEV_MODE=1` di production.
 
@@ -346,7 +388,7 @@ go test ./...
 go vet ./...
 ```
 
-Test saat ini mencakup config loader, password hashing dan token, validasi username/subdomain/limit RAM/CPU/disk, healthz, login, CSRF, session, dashboard, logout, halaman akun, landing page beserta asset JS, lifecycle user admin (buat, limit RAM/CPU/disk, reset password, disable/enable, self-disable ditolak), rollback saat provisioning gagal, provisioning OS user dan slice systemd dengan fake runner, parser usage systemd + perhitungan delta CPU, endpoint `/api/usage` (auth, data user sendiri, error aman), monitoring admin, file manager web (upload, edit, rename, hapus, extract zip, kuota, CSRF, traversal, isolasi user), layer file aman (`os.Root`, symlink escape, quota, lock), serta SFTP (host key, auth DB, disabled user, operasi file, jail, kuota, UID/GID listing, hanya subsystem SFTP, rate limit).
+Test saat ini mencakup config loader, password hashing dan token, validasi username/subdomain/limit RAM/CPU/disk, healthz, login, CSRF, session, dashboard, logout, halaman akun, landing page beserta asset JS, lifecycle user admin (buat, limit RAM/CPU/disk, reset password, disable/enable, self-disable ditolak), rollback saat provisioning gagal, provisioning OS user dan slice systemd dengan fake runner, parser usage systemd + perhitungan delta CPU, endpoint `/api/usage` (auth, data user sendiri, error aman), monitoring admin, halaman/aksi update admin (versi, CSRF, role admin, script belum terpasang, starter sukses/gagal, status endpoint), file manager web (upload, edit, rename, hapus, extract zip, kuota, CSRF, traversal, isolasi user), layer file aman (`os.Root`, symlink escape, quota, lock), serta SFTP (host key, auth DB, disabled user, operasi file, jail, kuota, UID/GID listing, hanya subsystem SFTP, rate limit).
 
 ## Task Runner (`just`)
 
@@ -388,15 +430,18 @@ chunk-panel/
   internal/web/                  handler Gin, middleware, template, static asset
   internal/web/src/app.css       source Tailwind CSS + komponen panel
   internal/web/src/app.js        source animasi Motion landing page
-  internal/web/src/panel.js      sidebar mobile + polling monitoring 5 detik
+  internal/web/src/panel.js      sidebar mobile, polling monitoring 5 detik, tunggu update
   internal/web/templates/        layout, landing, login, dashboard, akun, files, admin
+  internal/web/update_handlers.go cek release GitHub + trigger updater dari UI admin
   internal/web/static/style.css  hasil build Tailwind (di-embed)
   internal/web/static/app.js     hasil bundle Motion + esbuild (di-embed)
   package.json                   script build Tailwind dan JavaScript
   package-lock.json              lockfile npm
   .air.toml                      konfigurasi live reload development (Air)
-  .github/workflows/release.yml  test, build amd64/arm64, checksums, GitHub Release
+  .github/workflows/release.yml  test, build amd64/arm64, scripts, checksums, release
   install.sh                     installer minimal untuk testing server
+  update.sh                      updater panel (binary, helper, unit; data tetap)
+  uninstall.sh                   uninstaller panel (default aman; --purge hapus data/user)
   justfile                       task runner
   PLAN.md                        rencana lengkap
   PROGRESS.md                    tracker progress per fase
