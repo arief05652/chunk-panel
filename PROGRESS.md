@@ -7,8 +7,8 @@ Terakhir diperbarui: 2026-12-18
 ## Ringkasan
 
 - Fase aktif: **Fase 4 — PHP hosting**
-- Progress keseluruhan: **33/72 tugas (46%)**
-- Status: Fase 1, 2, dan 3 selesai. Manajemen user, provisioning OS user, systemd slice, halaman akun, file manager web, SFTP embedded, test, dan README sudah siap. Stack web memakai Gin + Tailwind CSS + `html/template` + Motion, task runner `justfile`, landing page publik di `/` dengan animasi Motion, dashboard di `/dashboard`, dan CTA WhatsApp. Development lokal memakai `just dev` dengan Air + live reload browser. Validasi systemd/OS user asli dan SFTP di server menunggu server.
+- Progress keseluruhan: **39/72 tugas (54%)**
+- Status: Fase 1, 2, dan 3 selesai. Panel UI sudah dirapikan dengan sidebar + topbar responsif, monitoring resource admin dan user (auto-refresh 5 detik), kuota disk dapat diatur admin, file manager web + SFTP embedded sudah tervalidasi di server. Installer minimal untuk testing (`install.sh`) dan GitHub Actions release (`v0.1.0`, `linux-amd64`/`linux-arm64`, `checksums.txt`) sudah tersedia. Setup Cloudflare Tunnel otomatis, hosting PHP/app, dan uji installer di VM fresh belum.
 
 | Fase | Status | Progress |
 | --- | --- | --- |
@@ -18,7 +18,7 @@ Terakhir diperbarui: 2026-12-18
 | 4. PHP hosting | Belum mulai | 0/10 |
 | 5. App hosting | Belum mulai | 0/6 |
 | 6. Router Host dan tunnel manual | Belum mulai | 0/4 |
-| 7. Installer dan release | Belum mulai | 0/12 |
+| 7. Installer dan release | Sebagian | 6/12 |
 | 8. Kuota, hardening, dokumentasi | Belum mulai | 0/7 |
 
 Legenda: `[x]` selesai, `[ ]` belum selesai.
@@ -70,6 +70,12 @@ Target: user bisa upload dan mengelola file lewat web dan SFTP, terisolasi di ho
 - [x] Rate limit login SFTP per IP dan username
 - [x] Extract zip opsional dengan validasi zip-slip
 - [x] Test: traversal, symlink escape, akses lintas user, klien `sftp`/FileZilla
+- [x] Validasi server: home `750 web_<user>:web_<user>`, host key `600 root:root`, SFTP login/put/get/mkdir/rename/rm, extract zip, jail home
+- [x] Tampilan `ls -l` SFTP menampilkan UID/GID OS user + test web tombol Extract `.zip`
+- [x] Panel UI sidebar + topbar responsif, kartu/tabel/form/badge/progress konsisten
+- [x] Monitoring admin: ringkasan user/alokasi + pemakaian RAM/CPU/disk/tasks per user
+- [x] Monitoring user: kartu resource di dashboard + `GET /api/usage` + auto-refresh 5 detik
+- [x] Kuota disk: field `disk_mb` saat buat user dan detail user, validasi `64–102400 MB`, default `1024 MB`
 
 ## Fase 4 — PHP hosting
 
@@ -110,16 +116,16 @@ Target: routing Host berjalan dan bisa diuji dulu dengan config cloudflared manu
 
 Target: `curl` installer di server Ubuntu/Debian yang didukung memasang semuanya otomatis, termasuk tunnel Cloudflare via API token.
 
-- [ ] `install.sh` dengan strict mode, logging, trap, prompt `/dev/tty`
-- [ ] Deteksi distro/versi, systemd, cgroup v2, dan arsitektur
-- [ ] Preflight port, IP publik vs CGNAT, quota filesystem, dan izin token Cloudflare
+- [x] `install.sh` minimal testing dengan strict mode, logging, trap, prompt interaktif/stdin
+- [x] Deteksi distro, systemd, cgroup v2, dan arsitektur
+- [ ] Preflight IP publik vs CGNAT, quota filesystem, dan izin token Cloudflare (preflight port sudah ada di installer minimal)
 - [ ] Install package PHP/Node/Python/cloudflared secara idempotent
-- [ ] Download binary release, verifikasi checksum, install atomik
-- [ ] Config env mode 0600, systemd unit panel, bootstrap admin via stdin
+- [x] Download binary release, verifikasi checksum, install atomik
+- [x] Config env mode 0600, systemd unit panel, bootstrap admin via stdin
 - [ ] Setup Cloudflare API: zone/account, tunnel, token, ingress, DNS wildcard, reserved DNS, A record SFTP opsional
-- [ ] Mode `--check`, `--upgrade`, `--yes`, `--reconfigure-tunnel`, `--force-dns`
-- [ ] Self-check service, `/healthz`, listener 8080/2222, dan ringkasan output
-- [ ] GitHub Actions: test, build `amd64`/`arm64`, `checksums.txt`, upload release saat tag
+- [ ] Mode `--check`, `--upgrade`, `--yes`, `--reconfigure-tunnel`, `--force-dns` (minimal `--check`, `--upgrade`, `--yes` sudah ada)
+- [x] Self-check service, `/healthz`, listener 8080/2222, dan ringkasan output
+- [x] GitHub Actions: test, build `amd64`/`arm64`, `checksums.txt`, upload release saat tag
 - [ ] Test installer di VM fresh: Ubuntu 22.04, 24.04, 26.04, Debian 12, 13
 - [ ] Test kegagalan: token salah, port terpakai, CGNAT, tanpa quota, rerun idempotent
 
@@ -162,9 +168,16 @@ Target: batas resource dan keamanan siap, dokumentasi deploy dan backup lengkap.
 - [ ] Cek user disabled ditolak login SFTP dan user tidak bisa keluar dari home (`cd /` tetap di home user).
 - [ ] Cek `$DATA_DIR/ssh_host_ed25519_key` ada dengan mode `0600`.
 - [ ] Cek port 2222 terbuka dari luar (firewall/security group/router port forward).
+- [x] Panel UI sidebar/topbar, halaman admin/user rapi, responsive di mobile.
+- [x] Monitoring admin (ringkasan + pemakaian per user) dan user (auto-refresh 5 detik).
+- [x] Admin bisa atur kuota disk saat buat user dan di detail user; file manager memakai kuota baru.
+- [ ] Cek `ls -l` SFTP di server menampilkan UID/GID `web_<user>` setelah binary terbaru dipasang.
+- [ ] Jalankan `install.sh` di server testing: `--check`, install fresh, login panel, cek service + port 8080/2222, `--upgrade`.
+- [ ] Cek halaman panel di browser: sidebar mobile, monitoring user update tiap 5 detik, form disk admin.
 
 ## Langkah Berikutnya
 
-1. Model site static/PHP dan manajemen subdomain.
-2. Unit template `hosting-php@<user>.service` dan generator config PHP-FPM per user.
-3. Host router `panel.chunk.my.id` dan `<label>.chunk.my.id`, static file server, FastCGI client, fallback `index.php`.
+1. Validasi installer minimal dan UI/monitoring di server testing.
+2. Model site static/PHP dan manajemen subdomain.
+3. Unit template `hosting-php@<user>.service` dan generator config PHP-FPM per user.
+4. Host router `panel.chunk.my.id` dan `<label>.chunk.my.id`, static file server, FastCGI client, fallback `index.php`.

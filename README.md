@@ -8,7 +8,7 @@ Rencana lengkap ada di [PLAN.md](PLAN.md), status pengerjaan ada di [PROGRESS.md
 
 ## Status Saat Ini
 
-**Fase 1 — Skeleton dan CLI selesai. Fase 2 — User dan limit selesai. Fase 3 — File manager dan SFTP selesai.**
+**Fase 1 — Skeleton dan CLI selesai. Fase 2 — User dan limit selesai. Fase 3 — File manager dan SFTP selesai. Installer minimal testing dan release workflow sudah tersedia.**
 
 Yang sudah jalan:
 
@@ -17,27 +17,32 @@ Yang sudah jalan:
 - Password hashing bcrypt, session cookie, dan CSRF protection.
 - Landing page publik di `/` dengan penjelasan service, fitur, cara mulai, FAQ, CTA WhatsApp, dan animasi Motion (scroll reveal, parallax, tilt, marquee, FAQ halus).
 - Mode development `just dev` dengan live reload: perubahan Go, template, CSS, atau JS membangun ulang asset + binary, restart server, dan reload browser otomatis.
+- Panel UI dengan sidebar + topbar responsif, kartu ringkasan, tabel, form, badge, dan progress bar konsisten untuk dashboard, file manager, akun, dan halaman admin.
 - Halaman login di `/login`, dashboard panel di `/dashboard`, dan halaman akun di `/account`.
 - Pembelian/akun dibuat manual oleh admin setelah user menghubungi WhatsApp. Tidak ada halaman register.
-- Halaman admin untuk membuat user, mengubah limit RAM/CPU, reset password, serta disable/enable user.
+- Halaman admin untuk membuat user, mengubah limit RAM/CPU/disk, reset password, serta disable/enable user.
+- Monitoring resource: admin melihat ringkasan total user/alokasi dan pemakaian RAM, CPU, disk, tasks per user di `/admin/users` serta detail user. User melihat monitoring sendiri di `/dashboard` dengan auto-refresh 5 detik lewat `GET /api/usage` (hanya data user login sendiri).
+- CPU usage dihitung dari selisih sampel `CPUUsageNSec` systemd slice; sampel pertama tampil `—`. RAM/tasks dari `systemctl show`, disk dari `files.Manager.Usage`.
+- Kuota disk per user dapat diatur admin saat membuat user dan di detail user, validasi `64–102400 MB`, default `1024 MB`.
 - Provisioning OS user `web_<username>` dan home `/home/hosting/<username>` mode `0750`.
 - Systemd slice per user `hosting-<username>.slice` dengan `MemoryMax`, `CPUQuota`, dan `TasksMax`.
 - File manager web di `/files`: list, buat folder, upload, download, rename, hapus, edit teks maksimal 1 MB, extract zip dengan validasi zip-slip, cek kuota, dan lock per user.
 - Layer file aman memakai `os.Root` dengan validasi path, penolakan symlink keluar home, dan `chown` ke OS user `web_<username>`.
-- SFTP server embedded di `SFTP_ADDR` (default `0.0.0.0:2222`): password auth dari database panel, user disabled ditolak, hanya subsystem SFTP, jail ke home user, dan rate limit login per IP/username.
+- SFTP server embedded di `SFTP_ADDR` (default `0.0.0.0:2222`): password auth dari database panel, user disabled ditolak, hanya subsystem SFTP, jail ke home user, dan rate limit login per IP/username. `ls -l` menampilkan UID/GID OS user yang benar.
 - Host key ed25519 dibuat sekali di `$DATA_DIR/ssh_host_ed25519_key` mode `0600`.
 - Validasi username, subdomain reserved, dan limit resource.
 - CLI `serve`, `admin create`, `admin reset-password`, dan `version`.
 - Endpoint `GET /healthz`.
+- `install.sh` minimal untuk testing: preflight check, download binary release + verifikasi checksum, config `0600`, systemd unit, bootstrap admin, `--check`, `--upgrade`, `--yes`, `--domain`, `--sftp-port`, cek `/healthz` dan listener HTTP/SFTP.
+- GitHub Actions release: test + vet, build `linux-amd64` dan `linux-arm64`, `checksums.txt`, publish GitHub Release saat tag `v*`.
 
-Catatan: membuat user dan menerapkan limit membutuhkan akses root di Linux karena memanggil `useradd`, `install`, dan `systemctl daemon-reload`. Di local run tanpa root, halaman admin tetap bisa dibuka tetapi aksi tersebut akan gagal dengan pesan error. `admin create` dijalankan sebagai root juga memprovision OS user admin; di local non-root, file manager memakai UID/GID user yang menjalankan panel. Admin yang dibuat sebelum Fase 3 perlu OS user `web_<username>` agar file manager dan SFTP bisa menulis file.
+Catatan: membuat user dan menerapkan limit membutuhkan akses root di Linux karena memanggil `useradd`, `install`, dan `systemctl daemon-reload`. Di local run tanpa root, halaman admin tetap bisa dibuka tetapi aksi tersebut akan gagal dengan pesan error. `admin create` dijalankan sebagai root juga memprovision OS user admin; di local non-root, file manager memakai UID/GID user yang menjalankan panel. Admin yang dibuat sebelum Fase 3 perlu OS user `web_<username>` agar file manager dan SFTP bisa menulis file. Perubahan kuota disk berlaku untuk file manager dan sesi SFTP baru; sesi SFTP lama perlu reconnect.
 
 Yang belum tersedia:
 
 - Hosting PHP, app Node/Python, dan reverse proxy.
-- Cloudflare Tunnel otomatis dan installer `install.sh`.
-
-Jangan pakai URL installer di rencana sebelum Fase 7 selesai. Installer belum ada.
+- Setup Cloudflare Tunnel/DNS otomatis di installer, instalasi package PHP/Node/Python, dan pengujian installer di VM fresh.
+- Kuota disk level kernel (saat ini kuota level panel/SFTP).
 
 ## Fitur yang Direncanakan
 
@@ -151,7 +156,7 @@ curl http://127.0.0.1:8080/healthz
 # {"status":"ok"}
 ```
 
-Setelah login, panel ada di `/dashboard`. Admin bisa membuka menu **Kelola User** untuk membuat user, mengubah limit RAM/CPU, reset password, dan disable/enable user. Menu **File** membuka file manager di `/files`, dan menu **Akun** menampilkan limit user dan info SFTP.
+Setelah login, panel ada di `/dashboard`. User melihat monitoring RAM, CPU, disk, dan tasks sendiri yang diperbarui tiap 5 detik. Admin bisa membuka menu **Kelola User** untuk membuat user, mengubah limit RAM/CPU/disk, melihat pemakaian resource semua user, reset password, dan disable/enable user. Menu **File** membuka file manager di `/files`, dan menu **Akun** menampilkan limit user dan info SFTP.
 
 SFTP memakai kredensial panel dan home user yang sama dengan file manager:
 
@@ -266,6 +271,70 @@ go build -ldflags "-X main.version=0.1.0" -o chunk-panel ./cmd/panel
 
 Hasil CSS Tailwind ada di `internal/web/static/style.css` dan hasil bundle Motion ada di `internal/web/static/app.js`. Keduanya di-embed ke binary. Build ulang CSS setelah mengubah template atau class Tailwind, dan build ulang JS setelah mengubah `internal/web/src/app.js`.
 
+## Installer Minimal (Testing)
+
+Installer ini untuk testing server Ubuntu/Debian dengan systemd dan cgroup v2. Belum ada setup Cloudflare Tunnel/DNS, package PHP/Node/Python, atau Cloudflare API.
+
+Jalankan di server sebagai root:
+
+```bash
+curl -fsSL -o install.sh https://raw.githubusercontent.com/arief05652/chunk-panel/v0.1.0/install.sh
+sudo bash install.sh --check
+sudo bash install.sh
+```
+
+Atau langsung dengan opsi:
+
+```bash
+sudo bash install.sh --yes --domain chunk.my.id --sftp-port 2222
+```
+
+Non-interaktif dengan password admin dari stdin (hanya saat database belum ada):
+
+```bash
+printf 'password-admin-anda\n' | sudo bash install.sh --yes
+```
+
+Yang dilakukan installer:
+
+1. Preflight check: root, distro Ubuntu/Debian, arsitektur `amd64`/`arm64`, systemd PID 1, cgroup v2, command dasar, dan port HTTP `8080` / SFTP.
+2. Download `chunk-panel-linux-<arch>` dan `checksums.txt` dari GitHub Release tag `v0.1.0`, lalu verifikasi SHA-256.
+3. Install binary atomik ke `/usr/local/bin/chunk-panel`.
+4. Tulis `/etc/hosting-panel/config.env` mode `0600` dan systemd unit `/etc/systemd/system/hosting-panel.service`.
+5. Bootstrap admin pertama lewat `chunk-panel admin create` (OS user `web_<username>` ikut dibuat).
+6. Start service, cek `GET /healthz`, lalu pastikan listener HTTP `8080` dan SFTP `2222` aktif.
+7. Cetak ringkasan akses panel, SSH tunnel, dan perintah log.
+
+Opsi:
+
+| Opsi | Fungsi |
+| --- | --- |
+| `--check` | Preflight check saja, tanpa mengubah sistem. |
+| `--upgrade` | Ganti binary/unit/config yang ada; data, database, dan home user tetap. |
+| `--yes`, `-y` | Lewati konfirmasi interaktif. |
+| `--domain <domain>` | Domain utama; `PANEL_HOST` menjadi `panel.<domain>`. |
+| `--sftp-port <port>` | Port SFTP (default `2222`). |
+| `-h`, `--help` | Tampilkan bantuan. |
+
+Environment yang didukung: `CHUNK_PANEL_VERSION` (default `v0.1.0`), `ADMIN_USERNAME` (default `admin`), `WHATSAPP_NUMBER` (default placeholder `6281234567890`), `CHUNK_PANEL_REPO`.
+
+Setelah terpasang, akses panel dari laptop lewat SSH tunnel:
+
+```bash
+ssh -L 8080:127.0.0.1:8080 user@IP_SERVER
+# lalu buka http://127.0.0.1:8080/login
+```
+
+Perintah operasional:
+
+```bash
+sudo systemctl status hosting-panel
+sudo journalctl -u hosting-panel -f
+sudo bash install.sh --upgrade --yes
+```
+
+Catatan: installer belum mengatur Cloudflare Tunnel, DNS `panel`/`sftp`, atau firewall. Port `8080` hanya listen di `127.0.0.1`; port SFTP `2222` listen di `0.0.0.0` dan perlu dibuka di firewall/security group. Jangan aktifkan `DEV_MODE=1` di production.
+
 ## Test
 
 ```bash
@@ -277,7 +346,7 @@ go test ./...
 go vet ./...
 ```
 
-Test saat ini mencakup config loader, password hashing dan token, validasi username/subdomain/limit, healthz, login, CSRF, session, dashboard, logout, halaman akun, landing page beserta asset JS, lifecycle user admin (buat, limit, reset password, disable/enable, self-disable ditolak), rollback saat provisioning gagal, provisioning OS user dan slice systemd dengan fake runner, file manager web (upload, edit, rename, hapus, extract zip, kuota, CSRF, traversal, isolasi user), layer file aman (`os.Root`, symlink escape, quota, lock), serta SFTP (host key, auth DB, disabled user, operasi file, jail, kuota, hanya subsystem SFTP, rate limit).
+Test saat ini mencakup config loader, password hashing dan token, validasi username/subdomain/limit RAM/CPU/disk, healthz, login, CSRF, session, dashboard, logout, halaman akun, landing page beserta asset JS, lifecycle user admin (buat, limit RAM/CPU/disk, reset password, disable/enable, self-disable ditolak), rollback saat provisioning gagal, provisioning OS user dan slice systemd dengan fake runner, parser usage systemd + perhitungan delta CPU, endpoint `/api/usage` (auth, data user sendiri, error aman), monitoring admin, file manager web (upload, edit, rename, hapus, extract zip, kuota, CSRF, traversal, isolasi user), layer file aman (`os.Root`, symlink escape, quota, lock), serta SFTP (host key, auth DB, disabled user, operasi file, jail, kuota, UID/GID listing, hanya subsystem SFTP, rate limit).
 
 ## Task Runner (`just`)
 
@@ -317,14 +386,17 @@ chunk-panel/
   internal/sftpserver/           SSH/SFTP server embedded, host key, rate limit, handler
   internal/validate/             validasi username, subdomain, limit
   internal/web/                  handler Gin, middleware, template, static asset
-  internal/web/src/app.css       source Tailwind CSS
+  internal/web/src/app.css       source Tailwind CSS + komponen panel
   internal/web/src/app.js        source animasi Motion landing page
+  internal/web/src/panel.js      sidebar mobile + polling monitoring 5 detik
   internal/web/templates/        layout, landing, login, dashboard, akun, files, admin
   internal/web/static/style.css  hasil build Tailwind (di-embed)
   internal/web/static/app.js     hasil bundle Motion + esbuild (di-embed)
   package.json                   script build Tailwind dan JavaScript
   package-lock.json              lockfile npm
   .air.toml                      konfigurasi live reload development (Air)
+  .github/workflows/release.yml  test, build amd64/arm64, checksums, GitHub Release
+  install.sh                     installer minimal untuk testing server
   justfile                       task runner
   PLAN.md                        rencana lengkap
   PROGRESS.md                    tracker progress per fase
@@ -367,7 +439,7 @@ Catatan production: panel direncanakan berjalan sebagai root untuk mengelola OS 
 | 4. PHP hosting | Belum mulai |
 | 5. App hosting | Belum mulai |
 | 6. Router Host dan tunnel manual | Belum mulai |
-| 7. Installer dan release | Belum mulai |
+| 7. Installer dan release | Sebagian (installer minimal + release; Cloudflare Tunnel dan uji VM belum) |
 | 8. Kuota, hardening, dokumentasi | Belum mulai |
 
 Detail tugas ada di [PROGRESS.md](PROGRESS.md).
