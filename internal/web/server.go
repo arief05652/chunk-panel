@@ -46,6 +46,13 @@ type HostingManager interface {
 	Usage(ctx context.Context, username string) (system.Usage, error)
 	ApplyPHP(ctx context.Context, username string, ramMB int) error
 	DisablePHP(ctx context.Context, username string) error
+	ApplyApp(ctx context.Context, username, label, workdir, command string, port int) error
+	StartApp(ctx context.Context, username, label string) error
+	StopApp(ctx context.Context, username, label string) error
+	RestartApp(ctx context.Context, username, label string) error
+	DisableApp(ctx context.Context, username, label string) error
+	AppStatus(ctx context.Context, username, label string) (string, error)
+	AppLogs(ctx context.Context, username, label string, lines int) (string, error)
 }
 
 type Server struct {
@@ -103,6 +110,11 @@ type pageData struct {
 	Sites       []siteView
 	FormLabel   string
 	FormType    string
+	Apps        []appView
+	FormWorkdir string
+	FormCommand string
+	LogApp      *appView
+	Logs        string
 }
 
 type usageView struct {
@@ -192,6 +204,13 @@ func NewWithFiles(cfg config.Config, st *store.Store, hosting HostingManager, fm
 	engine.GET("/sites", s.withAuth(s.handleSites))
 	engine.POST("/sites", s.withAuth(s.handleSiteCreate))
 	engine.POST("/sites/delete", s.withAuth(s.handleSiteDelete))
+	engine.GET("/apps", s.withAuth(s.handleApps))
+	engine.POST("/apps", s.withAuth(s.handleAppCreate))
+	engine.POST("/apps/start", s.withAuth(s.handleAppStart))
+	engine.POST("/apps/stop", s.withAuth(s.handleAppStop))
+	engine.POST("/apps/restart", s.withAuth(s.handleAppRestart))
+	engine.POST("/apps/delete", s.withAuth(s.handleAppDelete))
+	engine.GET("/apps/logs", s.withAuth(s.handleAppLogs))
 	engine.GET("/files", s.withAuth(s.handleFiles))
 	engine.POST("/files/mkdir", s.withAuth(s.handleFilesMkdir))
 	engine.POST("/files/upload", s.withAuth(s.handleFilesUpload))
@@ -227,6 +246,8 @@ func parseTemplates() (map[string]*template.Template, error) {
 		"dashboard":    {"templates/layout.html", "templates/dashboard.html"},
 		"account":      {"templates/layout.html", "templates/account.html"},
 		"sites":        {"templates/layout.html", "templates/sites.html"},
+		"apps":         {"templates/layout.html", "templates/apps.html"},
+		"app_logs":     {"templates/layout.html", "templates/app_logs.html"},
 		"files":        {"templates/layout.html", "templates/files.html"},
 		"file_edit":    {"templates/layout.html", "templates/file_edit.html"},
 		"admin_users":  {"templates/layout.html", "templates/admin_users.html"},

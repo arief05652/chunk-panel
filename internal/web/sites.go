@@ -57,6 +57,9 @@ func (s *Server) renderSites(c *gin.Context, user store.User, sess store.Session
 	}
 	views := make([]siteView, 0, len(sites))
 	for _, site := range sites {
+		if site.Type == "app" {
+			continue
+		}
 		hostname := site.Label + "." + s.cfg.Domain
 		typeLabel := "Static"
 		if site.Type == "php" {
@@ -173,6 +176,10 @@ func (s *Server) handleSiteDelete(c *gin.Context, user store.User, sess store.Se
 		c.String(http.StatusInternalServerError, "internal error")
 		return
 	}
+	if site.Type == "app" {
+		c.String(http.StatusBadRequest, "Gunakan menu Aplikasi untuk menghapus app.")
+		return
+	}
 	if err := s.store.DeleteSite(ctx, site.ID, user.ID); err != nil {
 		log.Printf("hapus site %d: %v", id, err)
 		c.String(http.StatusInternalServerError, "internal error")
@@ -205,7 +212,11 @@ func normalizeHost(raw string) string {
 
 func (s *Server) routeHost(w http.ResponseWriter, r *http.Request) {
 	host := normalizeHost(r.Host)
-	if host == "" || host == strings.ToLower(s.cfg.PanelHost) || host == "localhost" || host == "127.0.0.1" || host == "::1" {
+	if host == "" {
+		http.NotFound(w, r)
+		return
+	}
+	if host == strings.ToLower(s.cfg.PanelHost) || host == "localhost" || host == "127.0.0.1" || host == "::1" {
 		s.engine.ServeHTTP(w, r)
 		return
 	}
@@ -253,7 +264,15 @@ func (s *Server) serveSite(w http.ResponseWriter, r *http.Request, label string)
 		http.Error(w, "internal error", http.StatusInternalServerError)
 		return
 	}
-	if site.OwnerDisabled || (site.Type != "static" && site.Type != "php") {
+	if site.OwnerDisabled {
+		http.NotFound(w, r)
+		return
+	}
+	if site.Type == "app" {
+		s.serveAppSite(w, r, site)
+		return
+	}
+	if site.Type != "static" && site.Type != "php" {
 		http.NotFound(w, r)
 		return
 	}

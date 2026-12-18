@@ -23,6 +23,14 @@ import (
 	"github.com/arief05652/chunk-panel/internal/system"
 )
 
+type fakeAppCall struct {
+	username string
+	label    string
+	workdir  string
+	command  string
+	port     int
+}
+
 type fakeHosting struct {
 	provisioned   []string
 	slices        map[string][2]int
@@ -33,6 +41,86 @@ type fakeHosting struct {
 	phpApplied    map[string]int
 	phpDisabled   []string
 	failPHP       error
+	appsApplied   map[string]fakeAppCall
+	appActions    []string
+	appStatus     map[string]string
+	appLogs       map[string]string
+	failApp       error
+	failAppAction error
+}
+
+func appKey(username, label string) string {
+	return username + "/" + label
+}
+
+func (f *fakeHosting) ApplyApp(_ context.Context, username, label, workdir, command string, port int) error {
+	if f.failApp != nil {
+		return f.failApp
+	}
+	if f.appsApplied == nil {
+		f.appsApplied = map[string]fakeAppCall{}
+	}
+	if f.appStatus == nil {
+		f.appStatus = map[string]string{}
+	}
+	f.appsApplied[appKey(username, label)] = fakeAppCall{username: username, label: label, workdir: workdir, command: command, port: port}
+	f.appStatus[appKey(username, label)] = "active"
+	return nil
+}
+
+func (f *fakeHosting) StartApp(_ context.Context, username, label string) error {
+	if f.failAppAction != nil {
+		return f.failAppAction
+	}
+	f.appActions = append(f.appActions, "start:"+appKey(username, label))
+	if f.appStatus == nil {
+		f.appStatus = map[string]string{}
+	}
+	f.appStatus[appKey(username, label)] = "active"
+	return nil
+}
+
+func (f *fakeHosting) StopApp(_ context.Context, username, label string) error {
+	if f.failAppAction != nil {
+		return f.failAppAction
+	}
+	f.appActions = append(f.appActions, "stop:"+appKey(username, label))
+	if f.appStatus == nil {
+		f.appStatus = map[string]string{}
+	}
+	f.appStatus[appKey(username, label)] = "inactive"
+	return nil
+}
+
+func (f *fakeHosting) RestartApp(_ context.Context, username, label string) error {
+	if f.failAppAction != nil {
+		return f.failAppAction
+	}
+	f.appActions = append(f.appActions, "restart:"+appKey(username, label))
+	if f.appStatus == nil {
+		f.appStatus = map[string]string{}
+	}
+	f.appStatus[appKey(username, label)] = "active"
+	return nil
+}
+
+func (f *fakeHosting) DisableApp(_ context.Context, username, label string) error {
+	if f.failAppAction != nil {
+		return f.failAppAction
+	}
+	f.appActions = append(f.appActions, "disable:"+appKey(username, label))
+	return nil
+}
+
+func (f *fakeHosting) AppStatus(_ context.Context, username, label string) (string, error) {
+	if status, ok := f.appStatus[appKey(username, label)]; ok {
+		return status, nil
+	}
+	return "inactive", nil
+}
+
+func (f *fakeHosting) AppLogs(_ context.Context, username, label string, _ int) (string, error) {
+	return f.appLogs[appKey(username, label)], nil
 }
 
 func (f *fakeHosting) ApplyPHP(_ context.Context, username string, ramMB int) error {

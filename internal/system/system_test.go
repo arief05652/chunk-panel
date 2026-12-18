@@ -11,10 +11,11 @@ import (
 )
 
 type fakeRunner struct {
-	calls      []string
-	userExists bool
-	failPrefix string
-	showOutput string
+	calls         []string
+	userExists    bool
+	failPrefix    string
+	showOutput    string
+	journalOutput string
 }
 
 func (f *fakeRunner) Run(_ context.Context, name string, args ...string) (string, error) {
@@ -31,6 +32,9 @@ func (f *fakeRunner) Run(_ context.Context, name string, args ...string) (string
 	}
 	if name == "systemctl" && len(args) > 0 && args[0] == "show" {
 		return f.showOutput, nil
+	}
+	if name == "journalctl" {
+		return f.journalOutput, nil
 	}
 	return "", nil
 }

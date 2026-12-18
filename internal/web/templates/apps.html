@@ -1,0 +1,105 @@
+{{define "content"}}
+<div class="space-y-6">
+  <section class="panel-card p-6">
+    <div class="flex flex-wrap items-start justify-between gap-4">
+      <div>
+        <h2 class="text-xl font-bold text-slate-900">Aplikasi</h2>
+        <p class="mt-1 text-sm text-slate-600">Jalankan aplikasi Node/Python dengan subdomain <span class="font-mono">&lt;label&gt;.{{.Domain}}</span>. Panel mengisi env <span class="font-mono">PORT</span> dan <span class="font-mono">HOST=127.0.0.1</span>.</p>
+      </div>
+      <span class="panel-badge-blue">App Hosting</span>
+    </div>
+    {{if .Notice}}<p class="panel-alert-info mt-4">{{.Notice}}</p>{{end}}
+    {{if .Error}}<p class="panel-alert-error mt-4">{{.Error}}</p>{{end}}
+    <form method="post" action="/apps" class="mt-5 grid grid-cols-1 gap-4 lg:grid-cols-4">
+      <input type="hidden" name="csrf_token" value="{{.CSRF}}">
+      <label class="panel-label">
+        Label subdomain
+        <input class="panel-input" type="text" name="label" value="{{.FormLabel}}" placeholder="contoh: toko" autocomplete="off" maxlength="30" required>
+        <span class="mt-1 block text-xs font-normal text-slate-500">3–30 karakter, huruf kecil, angka, atau strip.</span>
+      </label>
+      <label class="panel-label">
+        Working directory
+        <input class="panel-input" type="text" name="workdir" value="{{.FormWorkdir}}" placeholder="apps/&lt;label&gt;" autocomplete="off">
+        <span class="mt-1 block text-xs font-normal text-slate-500">Relatif terhadap home. Kosongkan untuk membuat <span class="font-mono">apps/&lt;label&gt;</span>.</span>
+      </label>
+      <label class="panel-label lg:col-span-2">
+        Start command
+        <input class="panel-input font-mono" type="text" name="command" value="{{.FormCommand}}" placeholder="node server.js atau python3 app.py" autocomplete="off" required>
+        <span class="mt-1 block text-xs font-normal text-slate-500">Dependency dan file aplikasi diupload lewat File Manager/SFTP.</span>
+      </label>
+      <div class="lg:col-span-4">
+        <button class="panel-btn-primary" type="submit">Buat &amp; Jalankan</button>
+      </div>
+    </form>
+  </section>
+
+  <section class="panel-card overflow-hidden">
+    <div class="border-b border-slate-200 px-6 py-4">
+      <h2 class="text-lg font-semibold text-slate-900">Daftar Aplikasi</h2>
+      <p class="text-sm text-slate-500">Setiap app berjalan sebagai OS user Anda di slice resource yang sama. Hapus app tidak menghapus file working directory.</p>
+    </div>
+    <div class="overflow-x-auto">
+      <table class="w-full min-w-[980px] text-left text-sm">
+        <thead class="bg-slate-50 text-xs uppercase tracking-wide text-slate-500">
+          <tr>
+            <th class="px-6 py-3 font-medium">Subdomain</th>
+            <th class="px-4 py-3 font-medium">Working Directory</th>
+            <th class="px-4 py-3 font-medium">Command</th>
+            <th class="px-4 py-3 font-medium">Port</th>
+            <th class="px-4 py-3 font-medium">Status</th>
+            <th class="px-6 py-3 text-right font-medium">Aksi</th>
+          </tr>
+        </thead>
+        <tbody class="divide-y divide-slate-100">
+          {{range .Apps}}
+          <tr class="align-top hover:bg-slate-50/70">
+            <td class="px-6 py-4">
+              <a class="font-medium text-blue-700 hover:underline" href="{{.URL}}" target="_blank" rel="noopener">{{.Hostname}}</a>
+              <div class="mt-1 text-xs text-slate-500">{{.Label}}</div>
+            </td>
+            <td class="px-4 py-4 font-mono text-xs text-slate-600">{{.Workdir}}</td>
+            <td class="px-4 py-4"><code class="block max-w-xs whitespace-pre-wrap break-words text-xs text-slate-700">{{.Command}}</code></td>
+            <td class="px-4 py-4 font-mono text-xs text-slate-600">{{.Port}}</td>
+            <td class="px-4 py-4">
+              <span class="panel-badge {{if .Running}}panel-badge-green{{else}}panel-badge-slate{{end}}">{{.StatusLabel}}</span>
+            </td>
+            <td class="px-6 py-4">
+              <div class="flex flex-wrap justify-end gap-2">
+                {{if .Running}}
+                <form method="post" action="/apps/stop">
+                  <input type="hidden" name="csrf_token" value="{{$.CSRF}}">
+                  <input type="hidden" name="id" value="{{.ID}}">
+                  <button class="panel-btn-secondary px-3 py-1.5" type="submit">Stop</button>
+                </form>
+                <form method="post" action="/apps/restart">
+                  <input type="hidden" name="csrf_token" value="{{$.CSRF}}">
+                  <input type="hidden" name="id" value="{{.ID}}">
+                  <button class="panel-btn-secondary px-3 py-1.5" type="submit">Restart</button>
+                </form>
+                {{else}}
+                <form method="post" action="/apps/start">
+                  <input type="hidden" name="csrf_token" value="{{$.CSRF}}">
+                  <input type="hidden" name="id" value="{{.ID}}">
+                  <button class="panel-btn-primary px-3 py-1.5" type="submit">Start</button>
+                </form>
+                {{end}}
+                <a class="panel-btn-secondary px-3 py-1.5" href="/apps/logs?id={{.ID}}">Log</a>
+                <form method="post" action="/apps/delete">
+                  <input type="hidden" name="csrf_token" value="{{$.CSRF}}">
+                  <input type="hidden" name="id" value="{{.ID}}">
+                  <button class="panel-btn-danger px-3 py-1.5" type="submit">Hapus</button>
+                </form>
+              </div>
+            </td>
+          </tr>
+          {{else}}
+          <tr>
+            <td class="px-6 py-6 text-center text-slate-500" colspan="6">Belum ada aplikasi. Buat aplikasi pertama Anda di atas.</td>
+          </tr>
+          {{end}}
+        </tbody>
+      </table>
+    </div>
+  </section>
+</div>
+{{end}}

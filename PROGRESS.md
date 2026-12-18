@@ -6,9 +6,9 @@ Terakhir diperbarui: 2026-12-18
 
 ## Ringkasan
 
-- Fase aktif: **Fase 5 — App hosting**
-- Progress keseluruhan: **51/74 tugas (69%)**
-- Status: Fase 1, 2, 3, dan 4 selesai. Panel UI sudah dirapikan dengan sidebar + topbar responsif, monitoring resource admin dan user (auto-refresh 5 detik), kuota disk dapat diatur admin, file manager web + SFTP embedded sudah tervalidasi di server. Hosting PHP sudah tersedia: manajemen situs static/PHP di `/sites`, host router `panel.chunk.my.id` dan `<label>.chunk.my.id`, static server Go, FastCGI client, fallback `index.php`, serta PHP-FPM per user lewat unit `hosting-php@.service` di slice user. Installer minimal untuk testing (`install.sh`), updater (`update.sh` + halaman admin `/admin/update`), uninstaller (`uninstall.sh`), dan GitHub Actions release (`v0.2.0`, `linux-amd64`/`linux-arm64`, script + `checksums.txt`) sudah tersedia. Setup Cloudflare Tunnel otomatis, hosting app, dan uji installer di VM fresh belum.
+- Fase aktif: **Fase 7 — Installer dan release**
+- Progress keseluruhan: **61/74 tugas (82%)**
+- Status: Fase 1, 2, 3, 4, 5, dan 6 selesai. Panel UI sudah dirapikan dengan sidebar + topbar responsif, monitoring resource admin dan user (auto-refresh 5 detik), kuota disk dapat diatur admin, file manager web + SFTP embedded sudah tervalidasi di server. Hosting PHP sudah tersedia: manajemen situs static/PHP di `/sites`, host router `panel.chunk.my.id` dan `<label>.chunk.my.id`, static server Go, FastCGI client, fallback `index.php`, serta PHP-FPM per user lewat unit `hosting-php@.service` di slice user. Hosting app Node/Python sudah tersedia di `/apps`: alokasi port `30000–39999`, unit systemd per app di slice user, kontrol start/stop/restart/status/log journald, dan reverse proxy per Host termasuk WebSocket. Fase 6 menyediakan normalisasi Host, test `X-Forwarded-Proto` HTTPS, contoh config cloudflared manual di `deploy/cloudflared/config.yml.example`, dan panduan DNS/verifikasi di `docs/cloudflare-tunnel.md`. Installer minimal untuk testing (`install.sh`), updater (`update.sh` + halaman admin `/admin/update`), uninstaller (`uninstall.sh`), dan GitHub Actions release (`v0.2.0`, `linux-amd64`/`linux-arm64`, script + `checksums.txt`) sudah tersedia. Setup Cloudflare Tunnel otomatis via API token, install package PHP/Node/Python, dan uji installer di VM fresh belum.
 
 | Fase | Status | Progress |
 | --- | --- | --- |
@@ -16,8 +16,8 @@ Terakhir diperbarui: 2026-12-18
 | 2. User dan limit | Selesai | 10/10 |
 | 3. File manager dan SFTP | Selesai | 11/11 |
 | 4. PHP hosting | Selesai | 10/10 |
-| 5. App hosting | Belum mulai | 0/6 |
-| 6. Router Host dan tunnel manual | Belum mulai | 0/4 |
+| 5. App hosting | Selesai | 6/6 |
+| 6. Router Host dan tunnel manual | Selesai | 4/4 |
 | 7. Installer dan release | Sebagian | 8/14 |
 | 8. Kuota, hardening, dokumentasi | Belum mulai | 0/7 |
 
@@ -96,21 +96,21 @@ Target: user bisa membuat site static/PHP dengan subdomain sendiri dan PHP berja
 
 Target: user bisa menjalankan app Node/Python lewat systemd dan diakses lewat subdomain.
 
-- [ ] Model app dan alokasi port `30000–39999`
-- [ ] Generator systemd unit app (`User`, `Slice`, hardening, env/run script)
-- [ ] Kontrol start, stop, restart, status, dan log journald
-- [ ] Reverse proxy per Host ke `127.0.0.1:<port>`, termasuk WebSocket
-- [ ] UI manajemen app
-- [ ] Test: app Node, app Python, WebSocket, app mati mengembalikan 502
+- [x] Model app dan alokasi port `30000–39999`
+- [x] Generator systemd unit app (`User`, `Slice`, hardening, env/run script)
+- [x] Kontrol start, stop, restart, status, dan log journald
+- [x] Reverse proxy per Host ke `127.0.0.1:<port>`, termasuk WebSocket
+- [x] UI manajemen app
+- [x] Test: app Node, app Python, WebSocket, app mati mengembalikan 502
 
 ## Fase 6 — Router Host dan tunnel manual
 
 Target: routing Host berjalan dan bisa diuji dulu dengan config cloudflared manual sebelum installer otomatis.
 
-- [ ] Middleware normalisasi Host dan registry site
-- [ ] Config cloudflared manual: `panel.chunk.my.id`, `*.chunk.my.id`, fallback 404
-- [ ] Panduan DNS wildcard dan record `portofolio`/`wirelab`
-- [ ] Verifikasi HTTPS panel, subdomain user, dan 404 label tak terdaftar
+- [x] Middleware normalisasi Host dan registry site
+- [x] Config cloudflared manual: `panel.chunk.my.id`, `*.chunk.my.id`, fallback 404
+- [x] Panduan DNS wildcard dan record `portofolio`/`wirelab`
+- [x] Verifikasi HTTPS panel, subdomain user, dan 404 label tak terdaftar
 
 ## Fase 7 — Installer dan release
 
@@ -184,9 +184,17 @@ Target: batas resource dan keamanan siap, dokumentasi deploy dan backup lengkap.
 - [ ] Cek isolasi PHP: user lain tidak bisa membaca home user lain lewat site/traversal/symlink; user disabled mendapat 404.
 - [ ] Cek fallback `index.php` untuk route yang tidak ada, static file dilayani Go, dan site PHP tanpa `php-fpm` menampilkan error/502 yang jelas.
 - [ ] Cek `uninstall.sh --dry-run` ikut menampilkan stop service PHP-FPM, hapus unit `hosting-php@.service`, dan config `/etc/hosting-panel/php`.
+- [ ] Pasang `node`/`python3` di server testing, buat app lewat `/apps`, cek `systemctl status hosting-app-<user>-<label>.service`, unit di `/etc/systemd/system/`, script di `/etc/hosting-panel/apps/<user>/<label>.sh`, dan `Slice=hosting-<user>.slice`.
+- [ ] Cek app Node dan Python tampil lewat `curl -H 'Host: <label>.chunk.my.id' http://127.0.0.1:8080/`, env `PORT`/`HOST` terisi, log journald tampil, start/stop/restart bekerja, dan app mati menghasilkan 502.
+- [ ] Cek WebSocket melewati reverse proxy app (misalnya endpoint WS Node/Python) dan isolasi user: app user lain tidak bisa diakses/dikontrol, user disabled mendapat 404.
+- [ ] Cek `uninstall.sh --dry-run` ikut menampilkan stop service app `hosting-app-*.service`, hapus unit app, dan config `/etc/hosting-panel/apps`.
+- [ ] Pasang config cloudflared manual di server: tunnel `panel.chunk.my.id` + `*.chunk.my.id` ke `http://127.0.0.1:8080`, fallback `http_status:404`; validasi dengan `cloudflared ingress validate` dan cek service cloudflared aktif.
+- [ ] Buat DNS CNAME `panel` dan `*` ke `<TUNNEL_ID>.cfargotunnel.com` proxied; pastikan record eksplisit `portofolio` dan `wirelab` tidak berubah dan tetap melayani layanan lamanya.
+- [ ] Verifikasi dari luar: `https://panel.chunk.my.id/healthz` 200, subdomain user 200, `https://tidakada.chunk.my.id/` 404, sertifikat wildcard valid, dan panel tidak bisa diakses langsung lewat IP:8080.
+- [ ] Cek `ss -ltnp | grep ':8080'` menunjukkan `127.0.0.1:8080` dan pastikan firewall/security group tidak membuka 8080 ke publik.
 
 ## Langkah Berikutnya
 
-1. Validasi hosting PHP dan installer minimal di server testing (termasuk paket php-fpm).
-2. Fase 5 — App hosting: model app + alokasi port, unit systemd app, kontrol start/stop/restart/status/log, reverse proxy per Host + WebSocket, UI manajemen app, test app Node/Python/WebSocket/502.
-3. Fase 6 — Router Host dan tunnel manual: middleware normalisasi Host, config cloudflared manual, panduan DNS wildcard + record `portofolio`/`wirelab`, verifikasi HTTPS.
+1. Validasi hosting PHP, app hosting, dan installer minimal di server testing (termasuk paket php-fpm/Node/Python).
+2. Fase 7 — Installer dan release: preflight IP publik/CGNAT/quota/token, package PHP/Node/Python/cloudflared, setup Cloudflare Tunnel via API token, DNS wildcard + reserved record, uji installer di VM fresh.
+3. Fase 8 — Kuota, hardening, dokumentasi: user quota kernel, audit keamanan, backup/restore, hardening unit, dan test suite lengkap.

@@ -8,7 +8,7 @@ Rencana lengkap ada di [PLAN.md](PLAN.md), status pengerjaan ada di [PROGRESS.md
 
 ## Status Saat Ini
 
-**Fase 1 — Skeleton dan CLI selesai. Fase 2 — User dan limit selesai. Fase 3 — File manager dan SFTP selesai. Fase 4 — PHP hosting selesai. Installer minimal testing, update panel (script + UI admin), uninstall, dan release workflow sudah tersedia.**
+**Fase 1 — Skeleton dan CLI selesai. Fase 2 — User dan limit selesai. Fase 3 — File manager dan SFTP selesai. Fase 4 — PHP hosting selesai. Fase 5 — App hosting selesai. Fase 6 — Router Host dan tunnel manual selesai. Installer minimal testing, update panel (script + UI admin), uninstall, dan release workflow sudah tersedia.**
 
 Yang sudah jalan:
 
@@ -31,26 +31,29 @@ Yang sudah jalan:
 - SFTP server embedded di `SFTP_ADDR` (default `0.0.0.0:2222`): password auth dari database panel, user disabled ditolak, hanya subsystem SFTP, jail ke home user, dan rate limit login per IP/username. `ls -l` menampilkan UID/GID OS user yang benar.
 - Host key ed25519 dibuat sekali di `$DATA_DIR/ssh_host_ed25519_key` mode `0600`.
 - Situs web di `/sites`: user bisa membuat dan menghapus situs static atau PHP dengan label subdomain `<label>.<DOMAIN>`. Label divalidasi (3–30 karakter, lowercase/angka/strip), menolak subdomain reserved, label yang sudah ada di DNS, dan label duplikat. Document root situs ada di `sites/<label>` dalam home user.
-- Host router di Go: `panel.<DOMAIN>` (default `panel.chunk.my.id`) melayani panel; `<label>.<DOMAIN>` melayani situs terdaftar; label tak terdaftar, reserved, atau user disabled mendapat 404. Site static dilayani langsung oleh Go dengan `os.Root` (tanpa traversal/symlink escape).
+- Host router di Go: normalisasi Host (lowercase, port, trailing dot, IPv6) lalu `panel.<DOMAIN>` (default `panel.chunk.my.id`) melayani panel; `<label>.<DOMAIN>` melayani situs/app terdaftar; label tak terdaftar, reserved, user disabled, label bertingkat, atau host di luar domain mendapat 404. Site static dilayani langsung oleh Go dengan `os.Root` (tanpa traversal/symlink escape). Request HTTPS dari cloudflared dikenali lewat `X-Forwarded-Proto`.
+- Config cloudflared manual di `deploy/cloudflared/config.yml.example`: ingress `panel.chunk.my.id` dan `*.chunk.my.id` ke `http://127.0.0.1:8080`, fallback `http_status:404`. Panduan DNS wildcard, record `portofolio`/`wirelab` yang tidak boleh disentuh, dan verifikasi HTTPS ada di [docs/cloudflare-tunnel.md](docs/cloudflare-tunnel.md).
 - Hosting PHP: satu instance PHP-FPM per user lewat unit template `hosting-php@.service` (service `hosting-php@<user>.service`) yang masuk slice `hosting-<user>.slice`. Panel menulis `php-fpm.conf` + `php.ini` per user di `/etc/hosting-panel/php/<user>/`, socket FastCGI di `/run/hosting-php/<user>.sock`, lalu start/reload via systemd. Binary `php-fpm` distro dideteksi otomatis (`php-fpm`, `php-fpm8.x`, `/usr/sbin/php-fpm*`).
 - FastCGI client Go internal: file `.php` diteruskan ke socket PHP-FPM user; file tidak ditemukan fallback ke `index.php` dengan `PATH_INFO`; error socket menghasilkan 502.
+- Hosting app Node/Python di `/apps`: user mengisi label subdomain, working directory relatif terhadap home, dan start command. Panel memilih port bebas dari `PORT_RANGE` (default `30000–39999`), menyimpan app di tabel `apps`, dan menulis script env/run di `/etc/hosting-panel/apps/<user>/<label>.sh` yang meng-inject `PORT` dan `HOST=127.0.0.1`.
+- Satu unit systemd per app: `hosting-app-<user>-<label>.service` dengan `User=web_<user>`, `Slice=hosting-<user>.slice`, `Restart=on-failure`, `NoNewPrivileges`, `PrivateTmp`, `ProtectSystem=full`, dan hardening lain. Kontrol start/stop/restart, status dari systemd, dan log journald lewat UI/route `/apps`.
+- Reverse proxy Go per Host ke `127.0.0.1:<port>`, termasuk upgrade WebSocket; app mati atau port tidak listen menghasilkan 502. Hapus app menghentikan service dan menghapus unit/config, tetapi file working directory tetap disimpan.
 - Validasi username, subdomain reserved, dan limit resource.
 - CLI `serve`, `admin create`, `admin reset-password`, dan `version`.
 - Endpoint `GET /healthz`.
 - `install.sh` minimal untuk testing: preflight check, download binary release + verifikasi checksum, config `0600`, systemd unit, bootstrap admin, helper `chunk-panel-update`/`chunk-panel-uninstall`, `--check`, `--upgrade`, `--yes`, `--domain`, `--sftp-port`, cek `/healthz` dan listener HTTP/SFTP.
 - `update.sh` (`chunk-panel-update`): update binary/helper/unit ke release terbaru, verifikasi checksum, restart service, cek health/listener; config, data, home, OS user, dan slice tidak diubah. Mode `--check`, `--yes`, `--version`, `--force`, `--dry-run`.
 - Halaman admin `/admin/update`: cek versi terbaru GitHub, tombol update dari panel, status versi, dan log update terakhir. Hanya admin + CSRF.
-- `uninstall.sh` (`chunk-panel-uninstall`): default hapus service/unit/slice/service PHP-FPM/unit PHP/config PHP/binary/helper/config, data & OS user tetap; `--purge` hapus data, home, dan OS user `web_*`; ada `--yes` dan `--dry-run`.
+- `uninstall.sh` (`chunk-panel-uninstall`): default hapus service/unit/slice/service PHP-FPM/unit PHP/config PHP/service app/unit app/config app/binary/helper/config, data & OS user tetap; `--purge` hapus data, home, dan OS user `web_*`; ada `--yes` dan `--dry-run`.
 - GitHub Actions release: test + vet, build `linux-amd64` dan `linux-arm64`, asset `install.sh`/`update.sh`/`uninstall.sh`, `checksums.txt`, publish GitHub Release saat tag `v*`.
 
 Catatan: membuat user dan menerapkan limit membutuhkan akses root di Linux karena memanggil `useradd`, `install`, dan `systemctl daemon-reload`. Di local run tanpa root, halaman admin tetap bisa dibuka tetapi aksi tersebut akan gagal dengan pesan error. `admin create` dijalankan sebagai root juga memprovision OS user admin; di local non-root, file manager memakai UID/GID user yang menjalankan panel. Admin yang dibuat sebelum Fase 3 perlu OS user `web_<username>` agar file manager dan SFTP bisa menulis file. Perubahan kuota disk berlaku untuk file manager dan sesi SFTP baru; sesi SFTP lama perlu reconnect.
 
-Untuk hosting PHP, server membutuhkan paket `php-fpm` distro (misalnya `sudo apt-get install -y php-fpm php-cli php-mbstring php-xml php-curl php-zip php-gd php-mysql php-sqlite3`). Installer minimal saat ini belum memasang paket PHP/Node/Python; itu bagian Fase 7. Site PHP yang dibuat lewat `/sites` akan gagal dengan pesan jelas bila `php-fpm` belum terpasang. Routing subdomain di production membutuhkan wildcard DNS + Cloudflare Tunnel ingress (Fase 6); sebelum itu, uji lokal bisa memakai `curl -H 'Host: blog.chunk.my.id' http://127.0.0.1:8080/` atau entri `/etc/hosts` + port panel.
+Untuk hosting PHP, server membutuhkan paket `php-fpm` distro (misalnya `sudo apt-get install -y php-fpm php-cli php-mbstring php-xml php-curl php-zip php-gd php-mysql php-sqlite3`). Untuk app, server membutuhkan runtime `node` atau `python3` yang dipanggil start command (misalnya `node server.js` atau `python3 app.py`); dependency aplikasi diupload user sendiri lewat File Manager/SFTP. Installer minimal saat ini belum memasang paket PHP/Node/Python; itu bagian Fase 7. Site PHP yang dibuat lewat `/sites` akan gagal dengan pesan jelas bila `php-fpm` belum terpasang. Routing subdomain di production membutuhkan wildcard DNS + Cloudflare Tunnel ingress (Fase 6); sebelum itu, uji lokal bisa memakai `curl -H 'Host: blog.chunk.my.id' http://127.0.0.1:8080/` atau entri `/etc/hosts` + port panel.
 
 Yang belum tersedia:
 
-- Hosting app Node/Python dan reverse proxy.
-- Setup Cloudflare Tunnel/DNS otomatis di installer, instalasi package PHP/Node/Python, dan pengujian installer di VM fresh.
+- Setup Cloudflare Tunnel/DNS otomatis via API token di installer (config manual sudah tersedia), instalasi package PHP/Node/Python, dan pengujian installer di VM fresh.
 - Kuota disk level kernel (saat ini kuota level panel/SFTP).
 
 ## Fitur yang Direncanakan
@@ -158,6 +161,14 @@ just run
 # atau: go run ./cmd/panel serve
 ```
 
+Untuk lokal tanpa root, gunakan script `run-local.sh`. Script memakai `.local/data` dan `.local/hosting`, listen HTTP di `127.0.0.1:8080`, SFTP di `127.0.0.1:2222`, dan meneruskan argumen ke CLI panel:
+
+```bash
+./run-local.sh
+./run-local.sh admin create --username admin
+HTTP_ADDR=127.0.0.1:8081 SFTP_ADDR=127.0.0.1:2223 ./run-local.sh
+```
+
 Buka `http://127.0.0.1:8080/` untuk landing page, lalu klik **Masuk ke akun** atau buka `http://127.0.0.1:8080/login`. Login dengan admin yang dibuat. Cek health:
 
 ```bash
@@ -217,7 +228,7 @@ Jika `--config` diberikan tapi file tidak ada, perintah gagal. Jika file default
 | `HOSTING_ROOT` | `/home/hosting` | Direktori home semua user hosting. |
 | `WHATSAPP_NUMBER` | `6281234567890` | Nomor WhatsApp CTA landing/login. Placeholder, ganti sebelum publik. Format `628...`; `+`, spasi, dan strip dinormalisasi. |
 | `DEV_MODE` | `false` | Aktifkan endpoint live reload development (`/__dev/version`, `/__dev/reload.js`). Jangan aktifkan di production. |
-| `PORT_RANGE` | `30000-39999` | Range port untuk app user (Fase 5). |
+| `PORT_RANGE` | `30000-39999` | Range port untuk app user. |
 
 Contoh file config:
 
@@ -383,6 +394,38 @@ sudo bash uninstall.sh --purge
 
 Catatan: installer belum mengatur Cloudflare Tunnel, DNS `panel`/`sftp`, atau firewall. Port `8080` hanya listen di `127.0.0.1`; port SFTP `2222` listen di `0.0.0.0` dan perlu dibuka di firewall/security group. Jangan aktifkan `DEV_MODE=1` di production.
 
+## Cloudflare Tunnel Manual (Fase 6)
+
+Panduan lengkap ada di [docs/cloudflare-tunnel.md](docs/cloudflare-tunnel.md). Ringkasnya:
+
+1. Buat tunnel manual dan salin credentials:
+
+```bash
+cloudflared tunnel login
+cloudflared tunnel create chunk-panel
+cloudflared tunnel list
+TUNNEL_ID=xxxxxxxx-xxxx-xxxx-xxxx-xxxxxxxxxxxx
+sudo install -d -m 0755 /etc/cloudflared
+sudo install -m 0600 ~/.cloudflared/${TUNNEL_ID}.json /etc/cloudflared/${TUNNEL_ID}.json
+sudo install -m 0644 deploy/cloudflared/config.yml.example /etc/cloudflared/config.yml
+sudo sed -i "s/<TUNNEL_ID>/${TUNNEL_ID}/g" /etc/cloudflared/config.yml
+cloudflared --config /etc/cloudflared/config.yml ingress validate
+```
+
+2. Isi `deploy/cloudflared/config.yml.example`: `panel.chunk.my.id` dan `*.chunk.my.id` ke `http://127.0.0.1:8080`, fallback `http_status:404`.
+3. Buat DNS CNAME `panel` dan `*` ke `<TUNNEL_ID>.cfargotunnel.com` (proxied). **Jangan sentuh record eksplisit `portofolio` dan `wirelab`**; record eksplisit menang atas wildcard.
+4. Jalankan cloudflared sebagai service, lalu verifikasi dari luar:
+
+```bash
+curl -fsS https://panel.chunk.my.id/healthz
+curl -fsS https://<label>.chunk.my.id/
+curl -sS -o /dev/null -w '%{http_code}\n' https://tidakada.chunk.my.id/   # harus 404
+curl -sS -o /dev/null -w '%{http_code}\n' https://portofolio.chunk.my.id/ # layanan lama, bukan panel
+curl -sS -o /dev/null -w '%{http_code}\n' https://wirelab.chunk.my.id/    # layanan lama, bukan panel
+```
+
+Wildcard TLS Cloudflare hanya mencakup satu level `*.chunk.my.id`; label bertingkat seperti `a.b.chunk.my.id` ditolak 404.
+
 ## Test
 
 ```bash
@@ -394,7 +437,7 @@ go test ./...
 go vet ./...
 ```
 
-Test saat ini mencakup config loader, password hashing dan token, validasi username/subdomain/limit RAM/CPU/disk, healthz, login, CSRF, session, dashboard, logout, halaman akun, landing page beserta asset JS, lifecycle user admin (buat, limit RAM/CPU/disk, reset password, disable/enable, self-disable ditolak), rollback saat provisioning gagal, provisioning OS user dan slice systemd dengan fake runner, parser usage systemd + perhitungan delta CPU, endpoint `/api/usage` (auth, data user sendiri, error aman), monitoring admin, halaman/aksi update admin (versi, CSRF, role admin, script belum terpasang, starter sukses/gagal, status endpoint), file manager web (upload, edit, rename, hapus, extract zip, kuota, CSRF, traversal, isolasi user), layer file aman (`os.Root`, symlink escape, quota, lock), SFTP (host key, auth DB, disabled user, operasi file, jail, kuota, UID/GID listing, hanya subsystem SFTP, rate limit), manajemen situs (validasi label/reserved/DNS/duplikat, CSRF, rollback, IDOR), host router static/PHP/fallback/404/isolasi user, FastCGI client + fake server, serta generator config/unit PHP-FPM (`Slice=hosting-%i.slice`, socket, php.ini, systemd start/reload) dengan fake runner.
+Test saat ini mencakup config loader, password hashing dan token, validasi username/subdomain/limit RAM/CPU/disk, healthz, login, CSRF, session, dashboard, logout, halaman akun, landing page beserta asset JS, lifecycle user admin (buat, limit RAM/CPU/disk, reset password, disable/enable, self-disable ditolak), rollback saat provisioning gagal, provisioning OS user dan slice systemd dengan fake runner, parser usage systemd + perhitungan delta CPU, endpoint `/api/usage` (auth, data user sendiri, error aman), monitoring admin, halaman/aksi update admin (versi, CSRF, role admin, script belum terpasang, starter sukses/gagal, status endpoint), file manager web (upload, edit, rename, hapus, extract zip, kuota, CSRF, traversal, isolasi user), layer file aman (`os.Root`, symlink escape, quota, lock), SFTP (host key, auth DB, disabled user, operasi file, jail, kuota, UID/GID listing, hanya subsystem SFTP, rate limit), manajemen situs (validasi label/reserved/DNS/duplikat, CSRF, rollback, IDOR), host router static/PHP/fallback/404/isolasi user, normalisasi Host (case/port/trailing dot/IPv6), `X-Forwarded-Proto` HTTPS + cookie Secure, FastCGI client + fake server, generator config/unit PHP-FPM (`Slice=hosting-%i.slice`, socket, php.ini, systemd start/reload) dengan fake runner, manajemen app (validasi, alokasi port dalam range, CSRF, rollback, IDOR, start/stop/restart/log, hapus tanpa menghapus workdir), proxy per Host termasuk WebSocket, app mati 502, serta uji proxy dengan runtime Node/Python asli jika tersedia.
 
 ## Task Runner (`just`)
 
@@ -430,17 +473,20 @@ chunk-panel/
   internal/db/migrations/        file SQL migrasi
   internal/fastcgi/              FastCGI client Unix socket ke PHP-FPM
   internal/files/                layer file aman (os.Root, path, chown, kuota, lock, zip)
-  internal/store/                query user, session, dan site
-  internal/system/               provisioning OS user, systemd slice, PHP-FPM per user
+  internal/store/                query user, session, site, dan app
+  internal/system/               provisioning OS user, systemd slice, PHP-FPM dan app per user
   internal/sftpserver/           SSH/SFTP server embedded, host key, rate limit, handler
   internal/validate/             validasi username, subdomain, limit
   internal/web/                  handler Gin, host router, template, static asset
   internal/web/sites.go          manajemen situs, host router, static + PHP handler
+  internal/web/apps.go           manajemen app, reverse proxy HTTP/WebSocket, 502
   internal/web/src/app.css       source Tailwind CSS + komponen panel
   internal/web/src/app.js        source animasi Motion landing page
   internal/web/src/panel.js      sidebar mobile, polling monitoring 5 detik, tunggu update
-  internal/web/templates/        layout, landing, login, dashboard, akun, sites, files, admin
+  internal/web/templates/        layout, landing, login, dashboard, akun, sites, apps, files, admin
   internal/web/update_handlers.go cek release GitHub + trigger updater dari UI admin
+  deploy/cloudflared/config.yml.example  contoh config tunnel manual (ingress + fallback 404)
+  docs/cloudflare-tunnel.md      panduan tunnel manual, DNS wildcard, reserved record, verifikasi HTTPS
   internal/web/static/style.css  hasil build Tailwind (di-embed)
   internal/web/static/app.js     hasil bundle Motion + esbuild (di-embed)
   package.json                   script build Tailwind dan JavaScript
@@ -490,8 +536,8 @@ Catatan production: panel direncanakan berjalan sebagai root untuk mengelola OS 
 | 2. User dan limit | Selesai |
 | 3. File manager dan SFTP | Selesai |
 | 4. PHP hosting | Selesai |
-| 5. App hosting | Belum mulai |
-| 6. Router Host dan tunnel manual | Belum mulai |
+| 5. App hosting | Selesai |
+| 6. Router Host dan tunnel manual | Selesai |
 | 7. Installer dan release | Sebagian (installer minimal + release; Cloudflare Tunnel dan uji VM belum) |
 | 8. Kuota, hardening, dokumentasi | Belum mulai |
 

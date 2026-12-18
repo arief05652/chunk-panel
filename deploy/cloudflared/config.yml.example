@@ -1,0 +1,12 @@
+# Contoh config cloudflared untuk tunnel manual Chunk Panel.
+# Ganti <TUNNEL_ID> dengan ID tunnel dari `cloudflared tunnel create chunk-panel`.
+# File credentials JSON ada di /etc/cloudflared/<TUNNEL_ID>.json.
+tunnel: <TUNNEL_ID>
+credentials-file: /etc/cloudflared/<TUNNEL_ID>.json
+
+ingress:
+  - hostname: panel.chunk.my.id
+    service: http://127.0.0.1:8080
+  - hostname: "*.chunk.my.id"
+    service: http://127.0.0.1:8080
+  - service: http_status:404
