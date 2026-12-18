@@ -1,0 +1,63 @@
+package validate
+
+import (
+	"errors"
+	"fmt"
+	"regexp"
+)
+
+const (
+	MinRAMMB      = 64
+	MaxRAMMB      = 65536
+	MinCPUPercent = 1
+	MaxCPUPercent = 6400
+)
+
+var usernameRe = regexp.MustCompile(`^[a-z][a-z0-9]{2,15}$`)
+var subdomainRe = regexp.MustCompile(`^[a-z0-9][a-z0-9-]{1,28}[a-z0-9]$`)
+
+var ReservedSubdomains = map[string]bool{
+	"panel":      true,
+	"www":        true,
+	"sftp":       true,
+	"ftp":        true,
+	"api":        true,
+	"mail":       true,
+	"smtp":       true,
+	"imap":       true,
+	"pop":        true,
+	"ns1":        true,
+	"ns2":        true,
+	"portofolio": true,
+	"wirelab":    true,
+}
+
+// Username memvalidasi username panel: 3-16 karakter, huruf kecil dan angka, diawali huruf.
+func Username(s string) error {
+	if !usernameRe.MatchString(s) {
+		return errors.New("username harus 3-16 karakter, huruf kecil dan angka, diawali huruf")
+	}
+	return nil
+}
+
+// Subdomain memvalidasi label subdomain user.
+func Subdomain(s string) error {
+	if len(s) < 3 || len(s) > 30 || !subdomainRe.MatchString(s) {
+		return errors.New("subdomain harus 3-30 karakter, huruf kecil, angka, atau strip, tanpa strip di awal/akhir")
+	}
+	if ReservedSubdomains[s] {
+		return fmt.Errorf("subdomain %q reserved", s)
+	}
+	return nil
+}
+
+// Limits memvalidasi batas RAM dan CPU per user.
+func Limits(ramMB, cpuPercent int) error {
+	if ramMB < MinRAMMB || ramMB > MaxRAMMB {
+		return fmt.Errorf("RAM harus %d-%d MB", MinRAMMB, MaxRAMMB)
+	}
+	if cpuPercent < MinCPUPercent || cpuPercent > MaxCPUPercent {
+		return fmt.Errorf("CPU harus %d-%d persen", MinCPUPercent, MaxCPUPercent)
+	}
+	return nil
+}

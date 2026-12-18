@@ -1,0 +1,31 @@
+{{define "content"}}
+<div class="space-y-4">
+  <section class="rounded-lg border border-slate-200 bg-white p-6 shadow-sm">
+    <h1 class="mb-4 text-xl font-semibold text-slate-900">Akun</h1>
+    <dl class="grid grid-cols-1 gap-x-6 gap-y-2 text-sm sm:grid-cols-[140px_1fr]">
+      <dt class="text-slate-500">Username</dt>
+      <dd>{{.User.Username}}</dd>
+      <dt class="text-slate-500">Role</dt>
+      <dd>{{.User.Role}}</dd>
+      <dt class="text-slate-500">Status</dt>
+      <dd>{{if .User.Disabled}}Nonaktif{{else}}Aktif{{end}}</dd>
+      <dt class="text-slate-500">Batas RAM</dt>
+      <dd>{{.User.RAMMB}} MB</dd>
+      <dt class="text-slate-500">Batas CPU</dt>
+      <dd>{{.User.CPUPercent}}%</dd>
+    </dl>
+  </section>
+  <section class="rounded-lg border border-slate-200 bg-white p-6 shadow-sm">
+    <h2 class="mb-4 text-lg font-semibold text-slate-900">Info SFTP</h2>
+    <dl class="grid grid-cols-1 gap-x-6 gap-y-2 text-sm sm:grid-cols-[140px_1fr]">
+      <dt class="text-slate-500">Host</dt>
+      <dd>{{.SFTPHost}}</dd>
+      <dt class="text-slate-500">Port</dt>
+      <dd>{{.SFTPPort}}</dd>
+      <dt class="text-slate-500">Username</dt>
+      <dd>{{.User.Username}}</dd>
+    </dl>
+    <p class="mt-4 text-sm text-slate-500">Server SFTP akan aktif pada Fase 3. Gunakan password panel Anda.</p>
+  </section>
+</div>
+{{end}}

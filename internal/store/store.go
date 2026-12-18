@@ -1,0 +1,242 @@
+package store
+
+import (
+	"context"
+	"database/sql"
+	"errors"
+	"strings"
+	"time"
+)
+
+var (
+	ErrNotFound = errors.New("not found")
+	ErrConflict = errors.New("already exists")
+)
+
+type Store struct {
+	db *sql.DB
+}
+
+func New(db *sql.DB) *Store {
+	return &Store{db: db}
+}
+
+func (s *Store) Ping(ctx context.Context) error {
+	return s.db.PingContext(ctx)
+}
+
+type User struct {
+	ID           int64
+	Username     string
+	PasswordHash string
+	Role         string
+	Disabled     bool
+	RAMMB        int
+	CPUPercent   int
+	DiskMB       int
+	CreatedAt    string
+}
+
+const userColumns = `id, username, password_hash, role, disabled, ram_mb, cpu_percent, disk_mb, created_at`
+
+type rowScanner interface {
+	Scan(dest ...any) error
+}
+
+func scanUser(row rowScanner) (User, error) {
+	var u User
+	var disabled int
+	if err := row.Scan(
+		&u.ID, &u.Username, &u.PasswordHash, &u.Role, &disabled,
+		&u.RAMMB, &u.CPUPercent, &u.DiskMB, &u.CreatedAt,
+	); err != nil {
+		return User{}, err
+	}
+	u.Disabled = disabled != 0
+	return u, nil
+}
+
+func (s *Store) CreateUser(ctx context.Context, username, passwordHash, role string) (User, error) {
+	res, err := s.db.ExecContext(ctx,
+		`INSERT INTO users (username, password_hash, role) VALUES (?, ?, ?)`,
+		username, passwordHash, role,
+	)
+	if err != nil {
+		if strings.Contains(err.Error(), "UNIQUE constraint failed") {
+			return User{}, ErrConflict
+		}
+		return User{}, err
+	}
+	id, err := res.LastInsertId()
+	if err != nil {
+		return User{}, err
+	}
+	return s.UserByID(ctx, id)
+}
+
+func (s *Store) UserByID(ctx context.Context, id int64) (User, error) {
+	u, err := scanUser(s.db.QueryRowContext(ctx, `SELECT `+userColumns+` FROM users WHERE id = ?`, id))
+	if errors.Is(err, sql.ErrNoRows) {
+		return User{}, ErrNotFound
+	}
+	return u, err
+}
+
+func (s *Store) UserByUsername(ctx context.Context, username string) (User, error) {
+	u, err := scanUser(s.db.QueryRowContext(ctx, `SELECT `+userColumns+` FROM users WHERE username = ?`, username))
+	if errors.Is(err, sql.ErrNoRows) {
+		return User{}, ErrNotFound
+	}
+	return u, err
+}
+
+func (s *Store) ListUsers(ctx context.Context) ([]User, error) {
+	rows, err := s.db.QueryContext(ctx, `SELECT `+userColumns+` FROM users ORDER BY username`)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+
+	var users []User
+	for rows.Next() {
+		u, err := scanUser(rows)
+		if err != nil {
+			return nil, err
+		}
+		users = append(users, u)
+	}
+	return users, rows.Err()
+}
+
+func (s *Store) DeleteUser(ctx context.Context, username string) error {
+	res, err := s.db.ExecContext(ctx, `DELETE FROM users WHERE username = ?`, username)
+	if err != nil {
+		return err
+	}
+	n, err := res.RowsAffected()
+	if err != nil {
+		return err
+	}
+	if n == 0 {
+		return ErrNotFound
+	}
+	return nil
+}
+
+func (s *Store) UpdatePassword(ctx context.Context, username, passwordHash string) error {
+	res, err := s.db.ExecContext(ctx,
+		`UPDATE users SET password_hash = ?, updated_at = datetime('now') WHERE username = ?`,
+		passwordHash, username,
+	)
+	if err != nil {
+		return err
+	}
+	n, err := res.RowsAffected()
+	if err != nil {
+		return err
+	}
+	if n == 0 {
+		return ErrNotFound
+	}
+	return nil
+}
+
+func (s *Store) UpdateLimits(ctx context.Context, username string, ramMB, cpuPercent int) error {
+	res, err := s.db.ExecContext(ctx,
+		`UPDATE users SET ram_mb = ?, cpu_percent = ?, updated_at = datetime('now') WHERE username = ?`,
+		ramMB, cpuPercent, username,
+	)
+	if err != nil {
+		return err
+	}
+	n, err := res.RowsAffected()
+	if err != nil {
+		return err
+	}
+	if n == 0 {
+		return ErrNotFound
+	}
+	return nil
+}
+
+func (s *Store) SetDisabled(ctx context.Context, username string, disabled bool) error {
+	value := 0
+	if disabled {
+		value = 1
+	}
+	res, err := s.db.ExecContext(ctx,
+		`UPDATE users SET disabled = ?, updated_at = datetime('now') WHERE username = ?`,
+		value, username,
+	)
+	if err != nil {
+		return err
+	}
+	n, err := res.RowsAffected()
+	if err != nil {
+		return err
+	}
+	if n == 0 {
+		return ErrNotFound
+	}
+	return nil
+}
+
+func (s *Store) DeleteSessionsForUser(ctx context.Context, userID int64) error {
+	_, err := s.db.ExecContext(ctx, `DELETE FROM sessions WHERE user_id = ?`, userID)
+	return err
+}
+
+type Session struct {
+	TokenHash string
+	UserID    int64
+	CSRF      string
+	ExpiresAt time.Time
+}
+
+func (s *Store) CreateSession(ctx context.Context, tokenHash string, userID int64, csrf string, expires time.Time) error {
+	if _, err := s.db.ExecContext(ctx, `DELETE FROM sessions WHERE expires_at <= ?`, time.Now().Unix()); err != nil {
+		return err
+	}
+	_, err := s.db.ExecContext(ctx,
+		`INSERT INTO sessions (token_hash, user_id, csrf_token, expires_at) VALUES (?, ?, ?, ?)`,
+		tokenHash, userID, csrf, expires.Unix(),
+	)
+	return err
+}
+
+func (s *Store) SessionUser(ctx context.Context, tokenHash string, now time.Time) (User, Session, error) {
+	var sess Session
+	var expires int64
+	var u User
+	var disabled int
+	err := s.db.QueryRowContext(ctx, `
+		SELECT s.token_hash, s.user_id, s.csrf_token, s.expires_at,
+		       u.id, u.username, u.password_hash, u.role, u.disabled,
+		       u.ram_mb, u.cpu_percent, u.disk_mb, u.created_at
+		FROM sessions s
+		JOIN users u ON u.id = s.user_id
+		WHERE s.token_hash = ?`, tokenHash,
+	).Scan(
+		&sess.TokenHash, &sess.UserID, &sess.CSRF, &expires,
+		&u.ID, &u.Username, &u.PasswordHash, &u.Role, &disabled,
+		&u.RAMMB, &u.CPUPercent, &u.DiskMB, &u.CreatedAt,
+	)
+	if errors.Is(err, sql.ErrNoRows) {
+		return User{}, Session{}, ErrNotFound
+	}
+	if err != nil {
+		return User{}, Session{}, err
+	}
+	u.Disabled = disabled != 0
+	sess.ExpiresAt = time.Unix(expires, 0)
+	if !sess.ExpiresAt.After(now) {
+		_ = s.DeleteSession(ctx, tokenHash)
+		return User{}, Session{}, ErrNotFound
+	}
+	return u, sess, nil
+}
+
+func (s *Store) DeleteSession(ctx context.Context, tokenHash string) error {
+	_, err := s.db.ExecContext(ctx, `DELETE FROM sessions WHERE token_hash = ?`, tokenHash)
+	return err
+}

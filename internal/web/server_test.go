@@ -1,0 +1,516 @@
+package web
+
+import (
+	"context"
+	"errors"
+	"net/http"
+	"net/http/httptest"
+	"net/url"
+	"path/filepath"
+	"regexp"
+	"strings"
+	"testing"
+
+	"github.com/gin-gonic/gin"
+
+	"github.com/arief05652/chunk-panel/internal/auth"
+	"github.com/arief05652/chunk-panel/internal/config"
+	"github.com/arief05652/chunk-panel/internal/db"
+	"github.com/arief05652/chunk-panel/internal/store"
+)
+
+type fakeHosting struct {
+	provisioned   []string
+	slices        map[string][2]int
+	failProvision error
+	failSlice     error
+}
+
+func (f *fakeHosting) ProvisionUser(_ context.Context, username string) error {
+	if f.failProvision != nil {
+		return f.failProvision
+	}
+	f.provisioned = append(f.provisioned, username)
+	return nil
+}
+
+func (f *fakeHosting) ApplySlice(_ context.Context, username string, ramMB, cpuPercent int) error {
+	if f.failSlice != nil {
+		return f.failSlice
+	}
+	if f.slices == nil {
+		f.slices = map[string][2]int{}
+	}
+	f.slices[username] = [2]int{ramMB, cpuPercent}
+	return nil
+}
+
+type testEnv struct {
+	handler http.Handler
+	store   *store.Store
+	hosting *fakeHosting
+}
+
+func newTestEnv(t *testing.T) testEnv {
+	t.Helper()
+	gin.SetMode(gin.TestMode)
+	dir := t.TempDir()
+	cfg := config.Default()
+	cfg.DataDir = filepath.Join(dir, "data")
+	cfg.HostingRoot = filepath.Join(dir, "hosting")
+	if err := cfg.EnsureDirs(); err != nil {
+		t.Fatal(err)
+	}
+	database, err := db.Open(cfg.DBPath())
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { database.Close() })
+
+	st := store.New(database)
+	hash, err := auth.HashPassword("password123")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := st.CreateUser(context.Background(), "admin", hash, "admin"); err != nil {
+		t.Fatal(err)
+	}
+	hosting := &fakeHosting{slices: map[string][2]int{}}
+	srv, err := New(cfg, st, hosting)
+	if err != nil {
+		t.Fatal(err)
+	}
+	return testEnv{handler: srv.Handler(), store: st, hosting: hosting}
+}
+
+func doRequest(h http.Handler, method, target string, form url.Values, cookies []*http.Cookie) *httptest.ResponseRecorder {
+	var body *strings.Reader
+	if form != nil {
+		body = strings.NewReader(form.Encode())
+	} else {
+		body = strings.NewReader("")
+	}
+	req := httptest.NewRequest(method, target, body)
+	if form != nil {
+		req.Header.Set("Content-Type", "application/x-www-form-urlencoded")
+	}
+	for _, c := range cookies {
+		req.AddCookie(c)
+	}
+	rec := httptest.NewRecorder()
+	h.ServeHTTP(rec, req)
+	return rec
+}
+
+func findCookie(cookies []*http.Cookie, name string) *http.Cookie {
+	for _, c := range cookies {
+		if c.Name == name {
+			return c
+		}
+	}
+	return nil
+}
+
+var csrfRe = regexp.MustCompile(`name="csrf_token" value="([^"]+)"`)
+
+func extractCSRF(t *testing.T, body string) string {
+	t.Helper()
+	m := csrfRe.FindStringSubmatch(body)
+	if len(m) != 2 {
+		t.Fatalf("csrf token tidak ditemukan di body: %s", body)
+	}
+	return m[1]
+}
+
+func loginAs(t *testing.T, h http.Handler, username, password string) *http.Cookie {
+	t.Helper()
+	rec := doRequest(h, http.MethodGet, "/login", nil, nil)
+	csrfCookie := findCookie(rec.Result().Cookies(), csrfCookieName)
+	if csrfCookie == nil {
+		t.Fatal("cookie CSRF tidak diset")
+	}
+	csrf := extractCSRF(t, rec.Body.String())
+	rec = doRequest(h, http.MethodPost, "/login", url.Values{
+		"csrf_token": {csrf},
+		"username":   {username},
+		"password":   {password},
+	}, []*http.Cookie{csrfCookie})
+	if rec.Code != http.StatusSeeOther || rec.Header().Get("Location") != "/dashboard" {
+		t.Fatalf("login %s = %d %q", username, rec.Code, rec.Header().Get("Location"))
+	}
+	sessionCookie := findCookie(rec.Result().Cookies(), sessionCookieName)
+	if sessionCookie == nil {
+		t.Fatal("session cookie tidak diset")
+	}
+	return sessionCookie
+}
+
+func pageCSRF(t *testing.T, h http.Handler, path string, sessionCookie *http.Cookie) string {
+	t.Helper()
+	rec := doRequest(h, http.MethodGet, path, nil, []*http.Cookie{sessionCookie})
+	if rec.Code != http.StatusOK {
+		t.Fatalf("GET %s = %d", path, rec.Code)
+	}
+	return extractCSRF(t, rec.Body.String())
+}
+
+func TestHealthz(t *testing.T) {
+	env := newTestEnv(t)
+	rec := doRequest(env.handler, http.MethodGet, "/healthz", nil, nil)
+	if rec.Code != http.StatusOK {
+		t.Fatalf("status = %d, mau 200", rec.Code)
+	}
+	if !strings.Contains(rec.Body.String(), `"status":"ok"`) {
+		t.Fatalf("body healthz salah: %s", rec.Body.String())
+	}
+}
+
+func TestLandingPagePublic(t *testing.T) {
+	env := newTestEnv(t)
+	rec := doRequest(env.handler, http.MethodGet, "/", nil, nil)
+	if rec.Code != http.StatusOK {
+		t.Fatalf("GET / = %d, mau 200", rec.Code)
+	}
+	body := rec.Body.String()
+	for _, want := range []string{"Chunk Panel", "Masuk ke akun", "Fitur Chunk Panel", "wa.me/6281234567890", "Hubungi via WhatsApp"} {
+		if !strings.Contains(body, want) {
+			t.Errorf("landing tidak memuat %q", want)
+		}
+	}
+	if strings.Contains(body, "Kelola User") {
+		t.Error("landing publik tidak boleh menampilkan menu admin")
+	}
+}
+
+func TestLandingPageLoggedInShowsOpenPanel(t *testing.T) {
+	env := newTestEnv(t)
+	adminCookie := loginAs(t, env.handler, "admin", "password123")
+	rec := doRequest(env.handler, http.MethodGet, "/", nil, []*http.Cookie{adminCookie})
+	if rec.Code != http.StatusOK {
+		t.Fatalf("GET / = %d", rec.Code)
+	}
+	body := rec.Body.String()
+	if !strings.Contains(body, "Buka Panel") {
+		t.Error("landing untuk user login harus menampilkan Buka Panel")
+	}
+	if strings.Contains(body, `href="/login"`) {
+		t.Error("landing untuk user login tidak perlu menampilkan link login")
+	}
+}
+
+func TestDashboardRequiresLogin(t *testing.T) {
+	env := newTestEnv(t)
+	rec := doRequest(env.handler, http.MethodGet, "/dashboard", nil, nil)
+	if rec.Code != http.StatusSeeOther || rec.Header().Get("Location") != "/login" {
+		t.Fatalf("harus redirect ke /login, dapat %d %q", rec.Code, rec.Header().Get("Location"))
+	}
+}
+
+func TestLoginFlowAndLogout(t *testing.T) {
+	env := newTestEnv(t)
+	h := env.handler
+
+	rec := doRequest(h, http.MethodGet, "/login", nil, nil)
+	if rec.Code != http.StatusOK {
+		t.Fatalf("GET /login = %d", rec.Code)
+	}
+	csrfCookie := findCookie(rec.Result().Cookies(), csrfCookieName)
+	if csrfCookie == nil {
+		t.Fatal("cookie CSRF tidak diset")
+	}
+	csrf := extractCSRF(t, rec.Body.String())
+	if !strings.Contains(rec.Body.String(), "Hubungi admin via WhatsApp") || !strings.Contains(rec.Body.String(), "wa.me/6281234567890") {
+		t.Fatal("halaman login harus memuat link WhatsApp")
+	}
+
+	rec = doRequest(h, http.MethodPost, "/login", url.Values{
+		"csrf_token": {csrf},
+		"username":   {"admin"},
+		"password":   {"password123"},
+	}, []*http.Cookie{csrfCookie})
+	if rec.Code != http.StatusSeeOther || rec.Header().Get("Location") != "/dashboard" {
+		t.Fatalf("login = %d %q", rec.Code, rec.Header().Get("Location"))
+	}
+	sessionCookie := findCookie(rec.Result().Cookies(), sessionCookieName)
+	if sessionCookie == nil || sessionCookie.Value == "" {
+		t.Fatal("session cookie tidak diset")
+	}
+	if !sessionCookie.HttpOnly {
+		t.Fatal("session cookie harus HttpOnly")
+	}
+
+	rec = doRequest(h, http.MethodGet, "/dashboard", nil, []*http.Cookie{sessionCookie})
+	if rec.Code != http.StatusOK || !strings.Contains(rec.Body.String(), "admin") {
+		t.Fatalf("dashboard = %d, body tidak memuat admin", rec.Code)
+	}
+	logoutCSRF := extractCSRF(t, rec.Body.String())
+
+	// Login page redirect ke dashboard jika sudah login.
+	rec = doRequest(h, http.MethodGet, "/login", nil, []*http.Cookie{sessionCookie})
+	if rec.Code != http.StatusSeeOther || rec.Header().Get("Location") != "/dashboard" {
+		t.Fatalf("GET /login saat sudah login = %d %q", rec.Code, rec.Header().Get("Location"))
+	}
+
+	rec = doRequest(h, http.MethodPost, "/logout", url.Values{}, []*http.Cookie{sessionCookie})
+	if rec.Code != http.StatusForbidden {
+		t.Fatalf("logout tanpa CSRF = %d, mau 403", rec.Code)
+	}
+
+	rec = doRequest(h, http.MethodPost, "/logout", url.Values{"csrf_token": {logoutCSRF}}, []*http.Cookie{sessionCookie})
+	if rec.Code != http.StatusSeeOther || rec.Header().Get("Location") != "/login" {
+		t.Fatalf("logout = %d %q", rec.Code, rec.Header().Get("Location"))
+	}
+
+	rec = doRequest(h, http.MethodGet, "/dashboard", nil, []*http.Cookie{sessionCookie})
+	if rec.Code != http.StatusSeeOther || rec.Header().Get("Location") != "/login" {
+		t.Fatalf("session setelah logout masih berlaku: %d", rec.Code)
+	}
+}
+
+func TestLoginRejectsBadCSRF(t *testing.T) {
+	env := newTestEnv(t)
+	h := env.handler
+	rec := doRequest(h, http.MethodGet, "/login", nil, nil)
+	csrfCookie := findCookie(rec.Result().Cookies(), csrfCookieName)
+	if csrfCookie == nil {
+		t.Fatal("cookie CSRF tidak diset")
+	}
+
+	rec = doRequest(h, http.MethodPost, "/login", url.Values{
+		"username": {"admin"},
+		"password": {"password123"},
+	}, []*http.Cookie{csrfCookie})
+	if rec.Code != http.StatusForbidden {
+		t.Fatalf("login tanpa CSRF = %d, mau 403", rec.Code)
+	}
+
+	rec = doRequest(h, http.MethodPost, "/login", url.Values{
+		"csrf_token": {"salah"},
+		"username":   {"admin"},
+		"password":   {"password123"},
+	}, []*http.Cookie{csrfCookie})
+	if rec.Code != http.StatusForbidden {
+		t.Fatalf("login CSRF salah = %d, mau 403", rec.Code)
+	}
+}
+
+func TestLoginWrongPassword(t *testing.T) {
+	env := newTestEnv(t)
+	h := env.handler
+	rec := doRequest(h, http.MethodGet, "/login", nil, nil)
+	csrfCookie := findCookie(rec.Result().Cookies(), csrfCookieName)
+	csrf := extractCSRF(t, rec.Body.String())
+
+	rec = doRequest(h, http.MethodPost, "/login", url.Values{
+		"csrf_token": {csrf},
+		"username":   {"admin"},
+		"password":   {"salahbanget"},
+	}, []*http.Cookie{csrfCookie})
+	if rec.Code != http.StatusUnauthorized {
+		t.Fatalf("password salah = %d, mau 401", rec.Code)
+	}
+	if strings.Contains(rec.Body.String(), "password123") {
+		t.Fatal("body tidak boleh membocorkan password")
+	}
+}
+
+func TestAccountPageShowsSFTPInfo(t *testing.T) {
+	env := newTestEnv(t)
+	adminCookie := loginAs(t, env.handler, "admin", "password123")
+	rec := doRequest(env.handler, http.MethodGet, "/account", nil, []*http.Cookie{adminCookie})
+	if rec.Code != http.StatusOK {
+		t.Fatalf("GET /account = %d", rec.Code)
+	}
+	body := rec.Body.String()
+	for _, want := range []string{"sftp.chunk.my.id", "2222", "admin", "256 MB", "50%"} {
+		if !strings.Contains(body, want) {
+			t.Errorf("halaman akun tidak memuat %q", want)
+		}
+	}
+}
+
+func TestAdminUserLifecycle(t *testing.T) {
+	env := newTestEnv(t)
+	h := env.handler
+	adminCookie := loginAs(t, h, "admin", "password123")
+	csrf := pageCSRF(t, h, "/admin/users", adminCookie)
+
+	// Buat user.
+	rec := doRequest(h, http.MethodPost, "/admin/users", url.Values{
+		"csrf_token":  {csrf},
+		"username":    {"alice"},
+		"password":    {"password123"},
+		"ram_mb":      {"512"},
+		"cpu_percent": {"150"},
+	}, []*http.Cookie{adminCookie})
+	if rec.Code != http.StatusSeeOther || rec.Header().Get("Location") != "/admin/users" {
+		t.Fatalf("create user = %d %q", rec.Code, rec.Header().Get("Location"))
+	}
+	if len(env.hosting.provisioned) != 1 || env.hosting.provisioned[0] != "alice" {
+		t.Fatalf("provision tidak dipanggil: %v", env.hosting.provisioned)
+	}
+	if env.hosting.slices["alice"] != [2]int{512, 150} {
+		t.Fatalf("slice salah: %v", env.hosting.slices)
+	}
+	alice, err := env.store.UserByUsername(context.Background(), "alice")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if alice.Role != "user" || alice.Disabled || alice.RAMMB != 512 || alice.CPUPercent != 150 {
+		t.Fatalf("data user salah: %+v", alice)
+	}
+
+	// Detail user.
+	rec = doRequest(h, http.MethodGet, "/admin/users/alice", nil, []*http.Cookie{adminCookie})
+	if rec.Code != http.StatusOK || !strings.Contains(rec.Body.String(), "alice") {
+		t.Fatalf("detail user = %d", rec.Code)
+	}
+
+	// Update limit.
+	csrf = pageCSRF(t, h, "/admin/users/alice", adminCookie)
+	rec = doRequest(h, http.MethodPost, "/admin/users/alice/limits", url.Values{
+		"csrf_token":  {csrf},
+		"ram_mb":      {"1024"},
+		"cpu_percent": {"200"},
+	}, []*http.Cookie{adminCookie})
+	if rec.Code != http.StatusSeeOther {
+		t.Fatalf("update limits = %d", rec.Code)
+	}
+	if env.hosting.slices["alice"] != [2]int{1024, 200} {
+		t.Fatalf("slice tidak update: %v", env.hosting.slices)
+	}
+	alice, _ = env.store.UserByUsername(context.Background(), "alice")
+	if alice.RAMMB != 1024 || alice.CPUPercent != 200 {
+		t.Fatalf("limit DB tidak update: %+v", alice)
+	}
+
+	// Reset password: password lama gagal, password baru berhasil.
+	rec = doRequest(h, http.MethodPost, "/admin/users/alice/password", url.Values{
+		"csrf_token": {csrf},
+		"password":   {"newpassword123"},
+	}, []*http.Cookie{adminCookie})
+	if rec.Code != http.StatusSeeOther {
+		t.Fatalf("reset password = %d", rec.Code)
+	}
+	loginPage := doRequest(h, http.MethodGet, "/login", nil, nil)
+	loginCSRF := extractCSRF(t, loginPage.Body.String())
+	loginCookie := findCookie(loginPage.Result().Cookies(), csrfCookieName)
+	rec = doRequest(h, http.MethodPost, "/login", url.Values{
+		"csrf_token": {loginCSRF},
+		"username":   {"alice"},
+		"password":   {"password123"},
+	}, []*http.Cookie{loginCookie})
+	if rec.Code != http.StatusUnauthorized {
+		t.Fatalf("password lama masih bisa: %d", rec.Code)
+	}
+	aliceCookie := loginAs(t, h, "alice", "newpassword123")
+
+	// User biasa tidak boleh akses admin.
+	rec = doRequest(h, http.MethodGet, "/admin/users", nil, []*http.Cookie{aliceCookie})
+	if rec.Code != http.StatusForbidden {
+		t.Fatalf("user biasa akses admin = %d, mau 403", rec.Code)
+	}
+
+	// Disable user: login ditolak dan session lama tidak berlaku.
+	csrf = pageCSRF(t, h, "/admin/users/alice", adminCookie)
+	rec = doRequest(h, http.MethodPost, "/admin/users/alice/status", url.Values{"csrf_token": {csrf}}, []*http.Cookie{adminCookie})
+	if rec.Code != http.StatusSeeOther {
+		t.Fatalf("disable user = %d", rec.Code)
+	}
+	alice, _ = env.store.UserByUsername(context.Background(), "alice")
+	if !alice.Disabled {
+		t.Fatal("user tidak disabled di DB")
+	}
+	rec = doRequest(h, http.MethodGet, "/dashboard", nil, []*http.Cookie{aliceCookie})
+	if rec.Code != http.StatusSeeOther || rec.Header().Get("Location") != "/login" {
+		t.Fatalf("session user disabled masih berlaku: %d", rec.Code)
+	}
+	loginPage = doRequest(h, http.MethodGet, "/login", nil, nil)
+	loginCSRF = extractCSRF(t, loginPage.Body.String())
+	loginCookie = findCookie(loginPage.Result().Cookies(), csrfCookieName)
+	rec = doRequest(h, http.MethodPost, "/login", url.Values{
+		"csrf_token": {loginCSRF},
+		"username":   {"alice"},
+		"password":   {"newpassword123"},
+	}, []*http.Cookie{loginCookie})
+	if rec.Code != http.StatusUnauthorized {
+		t.Fatalf("user disabled masih bisa login: %d", rec.Code)
+	}
+
+	// Enable user kembali.
+	csrf = pageCSRF(t, h, "/admin/users/alice", adminCookie)
+	rec = doRequest(h, http.MethodPost, "/admin/users/alice/status", url.Values{"csrf_token": {csrf}}, []*http.Cookie{adminCookie})
+	if rec.Code != http.StatusSeeOther {
+		t.Fatalf("enable user = %d", rec.Code)
+	}
+	loginAs(t, h, "alice", "newpassword123")
+
+	// Admin tidak bisa menonaktifkan diri sendiri.
+	csrf = pageCSRF(t, h, "/admin/users/admin", adminCookie)
+	rec = doRequest(h, http.MethodPost, "/admin/users/admin/status", url.Values{"csrf_token": {csrf}}, []*http.Cookie{adminCookie})
+	if rec.Code != http.StatusBadRequest {
+		t.Fatalf("self disable = %d, mau 400", rec.Code)
+	}
+	admin, _ := env.store.UserByUsername(context.Background(), "admin")
+	if admin.Disabled {
+		t.Fatal("admin tidak boleh disabled")
+	}
+}
+
+func TestAdminCreateUserRollbackOnProvisionFailure(t *testing.T) {
+	env := newTestEnv(t)
+	env.hosting.failProvision = errors.New("useradd gagal")
+	h := env.handler
+	adminCookie := loginAs(t, h, "admin", "password123")
+	csrf := pageCSRF(t, h, "/admin/users", adminCookie)
+
+	rec := doRequest(h, http.MethodPost, "/admin/users", url.Values{
+		"csrf_token":  {csrf},
+		"username":    {"bob"},
+		"password":    {"password123"},
+		"ram_mb":      {"256"},
+		"cpu_percent": {"50"},
+	}, []*http.Cookie{adminCookie})
+	if rec.Code != http.StatusInternalServerError {
+		t.Fatalf("provision gagal = %d, mau 500", rec.Code)
+	}
+	if _, err := env.store.UserByUsername(context.Background(), "bob"); !errors.Is(err, store.ErrNotFound) {
+		t.Fatalf("user bob harus di-rollback, err=%v", err)
+	}
+	if _, ok := env.hosting.slices["bob"]; ok {
+		t.Fatal("slice tidak boleh diterapkan saat provisioning gagal")
+	}
+}
+
+func TestAdminCreateUserValidation(t *testing.T) {
+	env := newTestEnv(t)
+	h := env.handler
+	adminCookie := loginAs(t, h, "admin", "password123")
+	csrf := pageCSRF(t, h, "/admin/users", adminCookie)
+
+	// Tanpa CSRF.
+	rec := doRequest(h, http.MethodPost, "/admin/users", url.Values{
+		"username":    {"bob"},
+		"password":    {"password123"},
+		"ram_mb":      {"256"},
+		"cpu_percent": {"50"},
+	}, []*http.Cookie{adminCookie})
+	if rec.Code != http.StatusForbidden {
+		t.Fatalf("create tanpa CSRF = %d, mau 403", rec.Code)
+	}
+
+	// Username invalid.
+	rec = doRequest(h, http.MethodPost, "/admin/users", url.Values{
+		"csrf_token":  {csrf},
+		"username":    {"Bad Name"},
+		"password":    {"password123"},
+		"ram_mb":      {"256"},
+		"cpu_percent": {"50"},
+	}, []*http.Cookie{adminCookie})
+	if rec.Code != http.StatusBadRequest {
+		t.Fatalf("username invalid = %d, mau 400", rec.Code)
+	}
+	if len(env.hosting.provisioned) != 0 {
+		t.Fatal("provision tidak boleh dipanggil untuk input invalid")
+	}
+}

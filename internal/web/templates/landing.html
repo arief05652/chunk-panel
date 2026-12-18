@@ -1,0 +1,136 @@
+{{define "content"}}
+<div class="space-y-16">
+  <section class="grid items-center gap-10 lg:grid-cols-2">
+    <div>
+      <span class="inline-flex rounded-full bg-blue-50 px-3 py-1 text-xs font-semibold uppercase tracking-wide text-blue-700">Hosting project tanpa ribet</span>
+      <h1 class="mt-4 text-4xl font-bold leading-tight text-slate-900 sm:text-5xl">Hosting project Anda di Chunk Panel</h1>
+      <p class="mt-4 max-w-xl text-lg text-slate-600">Upload project lewat SFTP atau file manager web, jalankan PHP dan aplikasi Node/Python di subdomain sendiri di bawah <span class="font-medium text-slate-900">chunk.my.id</span>.</p>
+      <div class="mt-8 flex flex-wrap gap-3">
+        <a class="rounded-md bg-emerald-600 px-5 py-2.5 font-medium text-white shadow-sm hover:bg-emerald-700" href="{{.WhatsAppURL}}" target="_blank" rel="noopener">Hubungi via WhatsApp</a>
+        {{if .User}}
+        <a class="rounded-md border border-slate-300 bg-white px-5 py-2.5 font-medium text-slate-700 hover:bg-slate-50" href="/dashboard">Buka Panel</a>
+        {{else}}
+        <a class="rounded-md border border-slate-300 bg-white px-5 py-2.5 font-medium text-slate-700 hover:bg-slate-50" href="/login">Masuk ke akun</a>
+        {{end}}
+      </div>
+      <p class="mt-4 text-sm text-slate-500">Pembuatan akun dilakukan admin setelah Anda menghubungi WhatsApp.</p>
+    </div>
+    <div class="rounded-xl bg-slate-900 p-6 text-slate-100 shadow-lg">
+      <p class="font-mono text-sm text-slate-400">sftp -P 2222 user@sftp.chunk.my.id</p>
+      <p class="mt-5 text-2xl font-semibold">Project Anda online.</p>
+      <p class="mt-2 text-sm text-slate-300">SFTP, file manager web, PHP, Node/Python, dan subdomain dalam satu panel.</p>
+      <div class="mt-6 grid gap-3 text-sm">
+        <div class="flex items-center justify-between rounded-lg bg-slate-800 px-3 py-2">
+          <span class="text-slate-300">File manager</span>
+          <span class="text-emerald-400">Siap upload</span>
+        </div>
+        <div class="flex items-center justify-between rounded-lg bg-slate-800 px-3 py-2">
+          <span class="text-slate-300">Subdomain</span>
+          <span class="font-mono text-slate-100">nama.chunk.my.id</span>
+        </div>
+        <div class="flex items-center justify-between rounded-lg bg-slate-800 px-3 py-2">
+          <span class="text-slate-300">Resource limit</span>
+          <span class="text-slate-100">RAM &amp; CPU</span>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <section id="fitur" class="scroll-mt-24">
+    <div class="mb-6">
+      <h2 class="text-2xl font-bold text-slate-900">Fitur Chunk Panel</h2>
+      <p class="mt-2 text-slate-600">Semua yang dibutuhkan untuk mengelola project di satu tempat.</p>
+    </div>
+    <div class="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
+      <article class="rounded-lg border border-slate-200 bg-white p-5 shadow-sm">
+        <h3 class="font-semibold text-slate-900">SFTP per user</h3>
+        <p class="mt-2 text-sm text-slate-600">Upload project lewat FileZilla atau klien SFTP lain di port 2222. Tiap user punya akses terpisah.</p>
+      </article>
+      <article class="rounded-lg border border-slate-200 bg-white p-5 shadow-sm">
+        <h3 class="font-semibold text-slate-900">File manager web</h3>
+        <p class="mt-2 text-sm text-slate-600">Kelola file langsung dari browser: upload, buat folder, rename, hapus, dan edit teks.</p>
+      </article>
+      <article class="rounded-lg border border-slate-200 bg-white p-5 shadow-sm">
+        <h3 class="font-semibold text-slate-900">Hosting PHP</h3>
+        <p class="mt-2 text-sm text-slate-600">Jalankan site PHP dengan PHP-FPM terisolasi per user dan document root sendiri.</p>
+      </article>
+      <article class="rounded-lg border border-slate-200 bg-white p-5 shadow-sm">
+        <h3 class="font-semibold text-slate-900">App Node/Python</h3>
+        <p class="mt-2 text-sm text-slate-600">Jalankan aplikasi Node atau Python sebagai service dengan reverse proxy per subdomain.</p>
+      </article>
+      <article class="rounded-lg border border-slate-200 bg-white p-5 shadow-sm">
+        <h3 class="font-semibold text-slate-900">Subdomain sendiri</h3>
+        <p class="mt-2 text-sm text-slate-600">Pilih label subdomain dan akses project lewat HTTPS di <span class="font-medium text-slate-900">&lt;label&gt;.chunk.my.id</span>.</p>
+      </article>
+      <article class="rounded-lg border border-slate-200 bg-white p-5 shadow-sm">
+        <h3 class="font-semibold text-slate-900">Limit RAM &amp; CPU</h3>
+        <p class="mt-2 text-sm text-slate-600">Resource tiap user dibatasi lewat systemd slice agar server tetap stabil.</p>
+      </article>
+    </div>
+  </section>
+
+  <section id="cara-mulai" class="scroll-mt-24">
+    <div class="mb-6">
+      <h2 class="text-2xl font-bold text-slate-900">Cara Mulai</h2>
+      <p class="mt-2 text-slate-600">Tiga langkah untuk mulai hosting di Chunk Panel.</p>
+    </div>
+    <div class="grid gap-4 md:grid-cols-3">
+      <div class="rounded-lg border border-slate-200 bg-white p-5 shadow-sm">
+        <span class="text-sm font-semibold text-blue-700">01</span>
+        <h3 class="mt-2 font-semibold text-slate-900">Hubungi WhatsApp</h3>
+        <p class="mt-2 text-sm text-slate-600">Chat admin lewat WhatsApp untuk membahas kebutuhan dan pembuatan akun.</p>
+      </div>
+      <div class="rounded-lg border border-slate-200 bg-white p-5 shadow-sm">
+        <span class="text-sm font-semibold text-blue-700">02</span>
+        <h3 class="mt-2 font-semibold text-slate-900">Akun dibuat admin</h3>
+        <p class="mt-2 text-sm text-slate-600">Admin membuatkan akun panel dan mengirim kredensial login kepada Anda.</p>
+      </div>
+      <div class="rounded-lg border border-slate-200 bg-white p-5 shadow-sm">
+        <span class="text-sm font-semibold text-blue-700">03</span>
+        <h3 class="mt-2 font-semibold text-slate-900">Login dan upload</h3>
+        <p class="mt-2 text-sm text-slate-600">Masuk ke akun, upload project lewat SFTP atau file manager, lalu atur subdomain.</p>
+      </div>
+    </div>
+  </section>
+
+  <section id="faq" class="scroll-mt-24">
+    <div class="mb-6">
+      <h2 class="text-2xl font-bold text-slate-900">Pertanyaan Umum</h2>
+    </div>
+    <div class="space-y-3">
+      <details class="rounded-lg border border-slate-200 bg-white p-4 shadow-sm">
+        <summary class="cursor-pointer font-medium text-slate-900">Bagaimana cara mendapatkan akun?</summary>
+        <p class="mt-2 text-sm text-slate-600">Hubungi admin via WhatsApp. Akun dibuatkan manual oleh admin, tidak ada pendaftaran mandiri di website.</p>
+      </details>
+      <details class="rounded-lg border border-slate-200 bg-white p-4 shadow-sm">
+        <summary class="cursor-pointer font-medium text-slate-900">Bagaimana cara upload project?</summary>
+        <p class="mt-2 text-sm text-slate-600">Setelah login, Anda bisa upload lewat SFTP di port 2222 atau lewat file manager web di panel.</p>
+      </details>
+      <details class="rounded-lg border border-slate-200 bg-white p-4 shadow-sm">
+        <summary class="cursor-pointer font-medium text-slate-900">Apakah bisa memakai subdomain sendiri?</summary>
+        <p class="mt-2 text-sm text-slate-600">Ya. Anda bisa membuat subdomain di bawah chunk.my.id, misalnya <span class="font-mono">&lt;nama&gt;.chunk.my.id</span>.</p>
+      </details>
+    </div>
+  </section>
+
+  <section class="rounded-xl bg-slate-900 px-6 py-10 text-center text-white shadow-lg sm:px-10">
+    <h2 class="text-2xl font-bold">Siap hosting project Anda?</h2>
+    <p class="mx-auto mt-2 max-w-xl text-slate-300">Hubungi admin via WhatsApp untuk membuat akun dan mulai upload project.</p>
+    <a class="mt-6 inline-flex rounded-md bg-emerald-500 px-5 py-2.5 font-medium text-slate-950 hover:bg-emerald-400" href="{{.WhatsAppURL}}" target="_blank" rel="noopener">Hubungi via WhatsApp</a>
+  </section>
+
+  <footer class="flex flex-wrap items-center justify-between gap-4 border-t border-slate-200 pt-6 text-sm text-slate-500">
+    <span>Chunk Panel</span>
+    <div class="flex items-center gap-4">
+      <a class="hover:text-blue-700" href="#fitur">Fitur</a>
+      <a class="hover:text-blue-700" href="#cara-mulai">Cara Mulai</a>
+      <a class="hover:text-blue-700" href="{{.WhatsAppURL}}" target="_blank" rel="noopener">WhatsApp</a>
+      {{if .User}}
+      <a class="hover:text-blue-700" href="/dashboard">Buka Panel</a>
+      {{else}}
+      <a class="hover:text-blue-700" href="/login">Masuk ke akun</a>
+      {{end}}
+    </div>
+  </footer>
+</div>
+{{end}}

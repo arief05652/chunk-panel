@@ -1,0 +1,22 @@
+{{define "content"}}
+<div class="space-y-4">
+  <section class="rounded-lg border border-slate-200 bg-white p-6 shadow-sm">
+    <h1 class="mb-2 text-xl font-semibold text-slate-900">Dashboard</h1>
+    <p class="text-slate-600">Selamat datang, <strong class="text-slate-900">{{.User.Username}}</strong>.</p>
+    <dl class="mt-4 grid grid-cols-1 gap-x-6 gap-y-2 text-sm sm:grid-cols-[140px_1fr]">
+      <dt class="text-slate-500">Role</dt>
+      <dd>{{.User.Role}}</dd>
+      <dt class="text-slate-500">Domain</dt>
+      <dd>{{.Domain}}</dd>
+      <dt class="text-slate-500">Panel</dt>
+      <dd>{{.PanelHost}}</dd>
+      <dt class="text-slate-500">SFTP</dt>
+      <dd>{{.SFTPAddr}}</dd>
+    </dl>
+  </section>
+  <section class="rounded-lg border border-slate-200 bg-white p-6 shadow-sm">
+    <h2 class="mb-2 text-lg font-semibold text-slate-900">Tahap berikutnya</h2>
+    <p class="text-slate-600">Manajemen file, SFTP, hosting PHP, dan app akan tersedia di fase berikutnya.</p>
+  </section>
+</div>
+{{end}}

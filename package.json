@@ -1,0 +1,12 @@
+{
+  "name": "chunk-panel",
+  "private": true,
+  "scripts": {
+    "build:css": "tailwindcss -i ./internal/web/src/app.css -o ./internal/web/static/style.css --minify",
+    "dev:css": "tailwindcss -i ./internal/web/src/app.css -o ./internal/web/static/style.css --watch"
+  },
+  "devDependencies": {
+    "@tailwindcss/cli": "^4.3.5",
+    "tailwindcss": "^4.3.5"
+  }
+}

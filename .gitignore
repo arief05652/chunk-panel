@@ -1,0 +1,20 @@
+# binary
+/chunk-panel
+/panel
+/bin/
+
+# runtime data
+/data/
+*.db
+.env
+
+# node / tailwind
+node_modules/
+
+# test and tooling
+coverage.out
+*.test
+*.log
+.DS_Store
+.idea/
+.vscode/
