@@ -3,10 +3,16 @@
   "private": true,
   "scripts": {
     "build:css": "tailwindcss -i ./internal/web/src/app.css -o ./internal/web/static/style.css --minify",
-    "dev:css": "tailwindcss -i ./internal/web/src/app.css -o ./internal/web/static/style.css --watch"
+    "dev:css": "tailwindcss -i ./internal/web/src/app.css -o ./internal/web/static/style.css --watch",
+    "build:js": "esbuild ./internal/web/src/app.js --bundle --minify --format=iife --target=es2020 --outfile=./internal/web/static/app.js",
+    "dev:js": "esbuild ./internal/web/src/app.js --bundle --format=iife --target=es2020 --outfile=./internal/web/static/app.js --watch"
   },
   "devDependencies": {
     "@tailwindcss/cli": "^4.3.5",
+    "esbuild": "^0.28.2",
     "tailwindcss": "^4.3.5"
+  },
+  "dependencies": {
+    "motion": "^15.0.3"
   }
 }

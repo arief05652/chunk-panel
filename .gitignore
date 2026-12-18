@@ -2,6 +2,7 @@
 /chunk-panel
 /panel
 /bin/
+/tmp/
 
 # runtime data
 /data/

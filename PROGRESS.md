@@ -8,7 +8,7 @@ Terakhir diperbarui: 2026-12-18
 
 - Fase aktif: **Fase 3 — File manager dan SFTP**
 - Progress keseluruhan: **22/72 tugas (31%)**
-- Status: Fase 1 dan 2 selesai. Manajemen user, provisioning OS user, systemd slice, halaman akun, test, dan README sudah siap. Stack web memakai Gin + Tailwind CSS + `html/template`, task runner `justfile`, landing page publik di `/`, dashboard di `/dashboard`, dan CTA WhatsApp. Validasi systemd/OS user asli menunggu server.
+- Status: Fase 1 dan 2 selesai. Manajemen user, provisioning OS user, systemd slice, halaman akun, test, dan README sudah siap. Stack web memakai Gin + Tailwind CSS + `html/template` + Motion, task runner `justfile`, landing page publik di `/` dengan animasi Motion, dashboard di `/dashboard`, dan CTA WhatsApp. Development lokal memakai `just dev` dengan Air + live reload browser. Validasi systemd/OS user asli menunggu server.
 
 | Fase | Status | Progress |
 | --- | --- | --- |
@@ -146,6 +146,8 @@ Target: batas resource dan keamanan siap, dokumentasi deploy dan backup lengkap.
 ## Perlu Validasi di Server
 
 - [ ] Buka `/` tanpa login: landing page tampil, header menampilkan **Masuk ke akun**, dan tombol WhatsApp mengarah ke nomor yang benar.
+- [ ] Cek animasi landing di desktop dan mobile: hero entrance, parallax/tilt, reveal scroll, marquee, FAQ buka/tutup halus, scroll progress bar.
+- [ ] Aktifkan `prefers-reduced-motion` di browser/OS: semua animasi berhenti dan konten tetap tampil.
 - [ ] Login redirect ke `/dashboard`; logout kembali ke `/login`; `/dashboard` tanpa session redirect ke `/login`.
 - [ ] Jalankan panel sebagai root di Ubuntu/Debian yang didukung.
 - [ ] Buat user lewat `/admin/users`, lalu cek `id web_<username>` dan `getent passwd web_<username>`.

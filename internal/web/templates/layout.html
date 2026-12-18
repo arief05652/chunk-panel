@@ -9,7 +9,8 @@
 </head>
 <body class="min-h-screen bg-slate-100 text-slate-800 antialiased">
   {{if .IsLanding}}
-  <header class="sticky top-0 z-10 border-b border-slate-200 bg-white/95 backdrop-blur">
+  <div class="fixed inset-x-0 top-0 z-50 h-0.5 origin-left bg-gradient-to-r from-blue-500 via-emerald-400 to-blue-500" data-scroll-progress></div>
+  <header class="sticky top-0 z-10 border-b border-slate-200 bg-white/95 backdrop-blur transition-shadow duration-300" data-site-header>
     <div class="mx-auto flex max-w-6xl flex-wrap items-center justify-between gap-4 px-4 py-3">
       <div class="flex flex-wrap items-center gap-6">
         <a class="text-lg font-bold text-slate-900" href="/">Chunk Panel</a>
@@ -57,6 +58,8 @@
   <main class="mx-auto max-w-6xl px-4 py-8">
     {{template "content" .}}
   </main>
+  {{if .IsLanding}}<script defer src="/static/app.js"></script>{{end}}
+  {{if .DevMode}}<script defer src="/__dev/reload.js"></script>{{end}}
 </body>
 </html>
 {{end}}

@@ -42,11 +42,12 @@ type HostingManager interface {
 }
 
 type Server struct {
-	cfg       config.Config
-	store     *store.Store
-	hosting   HostingManager
-	templates map[string]*template.Template
-	engine    *gin.Engine
+	cfg        config.Config
+	store      *store.Store
+	hosting    HostingManager
+	templates  map[string]*template.Template
+	engine     *gin.Engine
+	devVersion string
 }
 
 type pageData struct {
@@ -62,6 +63,7 @@ type pageData struct {
 	SFTPPort    string
 	WhatsAppURL string
 	IsLanding   bool
+	DevMode     bool
 	Users       []store.User
 	Target      *store.User
 	FormRAM     int
@@ -82,12 +84,19 @@ func New(cfg config.Config, st *store.Store, hosting HostingManager) (*Server, e
 	}
 
 	s := &Server{cfg: cfg, store: st, hosting: hosting, templates: templates}
+	if cfg.DevMode {
+		s.devVersion = strconv.FormatInt(time.Now().UnixNano(), 10)
+	}
 	engine := gin.New()
 	engine.Use(gin.Recovery())
 	engine.Use(securityHeaders)
 
 	engine.StaticFS("/static", http.FS(staticFS))
 	engine.GET("/healthz", s.handleHealth)
+	if cfg.DevMode {
+		engine.GET("/__dev/version", s.handleDevVersion)
+		engine.GET("/__dev/reload.js", s.handleDevReloadJS)
+	}
 	engine.GET("/", s.handleLanding)
 	engine.GET("/login", s.handleLoginGet)
 	engine.POST("/login", s.handleLoginPost)
@@ -139,6 +148,7 @@ func securityHeaders(c *gin.Context) {
 }
 
 func (s *Server) render(c *gin.Context, status int, page string, data pageData) {
+	data.DevMode = s.cfg.DevMode
 	t, ok := s.templates[page]
 	if !ok {
 		c.String(http.StatusInternalServerError, "template tidak ditemukan")
@@ -154,6 +164,37 @@ func (s *Server) render(c *gin.Context, status int, page string, data pageData) 
 	c.Header("Cache-Control", "no-store")
 	c.Status(status)
 	_, _ = c.Writer.Write(buf.Bytes())
+}
+
+const devReloadJS = `(() => {
+  let current;
+  const check = async () => {
+    try {
+      const res = await fetch("/__dev/version", { cache: "no-store" });
+      if (!res.ok) return;
+      const data = await res.json();
+      if (!current) {
+        current = data.version;
+        return;
+      }
+      if (data.version !== current) location.reload();
+    } catch {
+      // Server sedang restart; coba lagi di interval berikutnya.
+    }
+  };
+  check();
+  setInterval(check, 500);
+})();
+`
+
+func (s *Server) handleDevVersion(c *gin.Context) {
+	c.Header("Cache-Control", "no-store")
+	c.JSON(http.StatusOK, gin.H{"version": s.devVersion})
+}
+
+func (s *Server) handleDevReloadJS(c *gin.Context) {
+	c.Header("Cache-Control", "no-store")
+	c.Data(http.StatusOK, "application/javascript; charset=utf-8", []byte(devReloadJS))
 }
 
 func (s *Server) handleHealth(c *gin.Context) {

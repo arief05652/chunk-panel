@@ -2,7 +2,7 @@
 
 Panel hosting berbasis Go single binary untuk server Linux. Chunk Panel dirancang untuk mengelola user hosting, SFTP per user, file manager web, hosting PHP, hosting aplikasi Node/Python, dan subdomain self-service di bawah domain `chunk.my.id`.
 
-Stack web: **Gin** + `html/template` + **Tailwind CSS**. CSS di-build saat development/CI lalu di-embed ke binary Go, jadi runtime tetap satu binary tanpa Node.
+Stack web: **Gin** + `html/template` + **Tailwind CSS** + **Motion** (animasi landing page). CSS dan JavaScript di-build saat development/CI lalu di-embed ke binary Go, jadi runtime tetap satu binary tanpa Node.
 
 Rencana lengkap ada di [PLAN.md](PLAN.md), status pengerjaan ada di [PROGRESS.md](PROGRESS.md).
 
@@ -15,7 +15,8 @@ Yang sudah jalan:
 - Config loader dari file `.env` dan environment variable.
 - SQLite embedded dengan migrasi otomatis.
 - Password hashing bcrypt, session cookie, dan CSRF protection.
-- Landing page publik di `/` dengan penjelasan service, fitur, cara mulai, FAQ, dan CTA WhatsApp.
+- Landing page publik di `/` dengan penjelasan service, fitur, cara mulai, FAQ, CTA WhatsApp, dan animasi Motion (scroll reveal, parallax, tilt, marquee, FAQ halus).
+- Mode development `just dev` dengan live reload: perubahan Go, template, CSS, atau JS membangun ulang asset + binary, restart server, dan reload browser otomatis.
 - Halaman login di `/login`, dashboard panel di `/dashboard`, dan halaman akun di `/account`.
 - Pembelian/akun dibuat manual oleh admin setelah user menghubungi WhatsApp. Tidak ada halaman register.
 - Halaman admin untuk membuat user, mengubah limit RAM/CPU, reset password, serta disable/enable user.
@@ -71,7 +72,7 @@ Komponen host yang direncanakan:
 Untuk development:
 
 - Go 1.27.3 atau toolchain yang kompatibel (lihat `go.mod`).
-- Node.js LTS dan npm untuk build Tailwind CSS.
+- Node.js LTS dan npm untuk build Tailwind CSS dan bundle JavaScript (Motion + esbuild).
 - `just` untuk task runner (opsional; perintah manual tetap tersedia).
 - Linux atau macOS.
 - Tidak perlu CGO; SQLite memakai `modernc.org/sqlite`.
@@ -92,6 +93,7 @@ Jalankan dari root project:
 cd chunk-panel
 just deps
 just css
+just js
 ```
 
 Atau tanpa `just`:
@@ -101,6 +103,7 @@ cd chunk-panel
 go mod download
 npm ci
 npm run build:css
+npm run build:js
 ```
 
 Default `DATA_DIR` adalah `/var/lib/hosting-panel` dan `HOSTING_ROOT` adalah `/home/hosting`. Untuk local development tanpa root, override ke folder lokal:
@@ -109,6 +112,14 @@ Default `DATA_DIR` adalah `/var/lib/hosting-panel` dan `HOSTING_ROOT` adalah `/h
 export DATA_DIR="$PWD/data"
 export HOSTING_ROOT="$PWD/data/homes"
 ```
+
+Untuk development dengan live reload:
+
+```bash
+just dev
+```
+
+`just dev` menjalankan Air (`go tool air`) dengan `DEV_MODE=1`. Air memantau perubahan `.go`, `.html`, `.css`, dan `.js`, lalu membangun ulang Tailwind CSS, bundle Motion, dan binary Go, kemudian restart server. Browser yang terbuka akan reload otomatis karena halaman dev memuat `/__dev/reload.js` yang mengecek `/__dev/version`. Mode ini hanya untuk lokal; `DEV_MODE` default `false` dan endpoint dev mati di production.
 
 Buat admin pertama. Password minimal 8 karakter dan diminta secara interaktif tanpa echo:
 
@@ -178,6 +189,7 @@ Jika `--config` diberikan tapi file tidak ada, perintah gagal. Jika file default
 | `DATA_DIR` | `/var/lib/hosting-panel` | Direktori database dan data panel. |
 | `HOSTING_ROOT` | `/home/hosting` | Direktori home semua user hosting. |
 | `WHATSAPP_NUMBER` | `6281234567890` | Nomor WhatsApp CTA landing/login. Placeholder, ganti sebelum publik. Format `628...`; `+`, spasi, dan strip dinormalisasi. |
+| `DEV_MODE` | `false` | Aktifkan endpoint live reload development (`/__dev/version`, `/__dev/reload.js`). Jangan aktifkan di production. |
 | `PORT_RANGE` | `30000-39999` | Range port untuk app user (Fase 5). |
 
 Contoh file config:
@@ -234,11 +246,12 @@ Atau tanpa `just`:
 
 ```bash
 npm run build:css
+npm run build:js
 go build -ldflags "-X main.version=0.1.0" -o chunk-panel ./cmd/panel
 ./chunk-panel version
 ```
 
-Hasil CSS Tailwind ada di `internal/web/static/style.css` dan di-embed ke binary. File ini perlu di-build ulang setelah mengubah template atau class Tailwind.
+Hasil CSS Tailwind ada di `internal/web/static/style.css` dan hasil bundle Motion ada di `internal/web/static/app.js`. Keduanya di-embed ke binary. Build ulang CSS setelah mengubah template atau class Tailwind, dan build ulang JS setelah mengubah `internal/web/src/app.js`.
 
 ## Test
 
@@ -246,11 +259,12 @@ Hasil CSS Tailwind ada di `internal/web/static/style.css` dan di-embed ke binary
 just check
 # atau:
 npm run build:css
+npm run build:js
 go test ./...
 go vet ./...
 ```
 
-Test saat ini mencakup config loader, password hashing dan token, validasi username/subdomain/limit, healthz, login, CSRF, session, dashboard, logout, halaman akun, lifecycle user admin (buat, limit, reset password, disable/enable, self-disable ditolak), rollback saat provisioning gagal, serta provisioning OS user dan slice systemd dengan fake runner.
+Test saat ini mencakup config loader, password hashing dan token, validasi username/subdomain/limit, healthz, login, CSRF, session, dashboard, logout, halaman akun, landing page beserta asset JS, lifecycle user admin (buat, limit, reset password, disable/enable, self-disable ditolak), rollback saat provisioning gagal, serta provisioning OS user dan slice systemd dengan fake runner.
 
 ## Task Runner (`just`)
 
@@ -262,12 +276,15 @@ Test saat ini mencakup config loader, password hashing dan token, validasi usern
 | `just deps` | `go mod download` dan `npm ci` |
 | `just css` | build Tailwind CSS sekali |
 | `just css-watch` | build Tailwind CSS sambil watch |
+| `just js` | bundle JavaScript landing page sekali |
+| `just js-watch` | bundle JavaScript sambil watch |
 | `just fmt` | `gofmt -w cmd internal` |
 | `just test` | `go test ./...` |
 | `just vet` | `go vet ./...` |
-| `just check` | build CSS, test, dan vet |
-| `just build [versi]` | build CSS dan binary `chunk-panel` |
-| `just run` | build CSS lalu jalankan panel |
+| `just check` | build CSS dan JS, test, dan vet |
+| `just build [versi]` | build CSS, JS, dan binary `chunk-panel` |
+| `just run` | build CSS dan JS lalu jalankan panel |
+| `just dev` | jalankan Air dengan live reload browser (development) |
 | `just admin-create [user]` | buat admin (password via prompt/stdin) |
 | `just admin-reset-password [user]` | reset password user |
 | `just clean` | hapus binary `chunk-panel` |
@@ -284,12 +301,15 @@ chunk-panel/
   internal/store/                query user dan session
   internal/system/               provisioning OS user dan systemd slice
   internal/validate/             validasi username, subdomain, limit
-  internal/web/                  handler Gin, middleware, template, static CSS
+  internal/web/                  handler Gin, middleware, template, static asset
   internal/web/src/app.css       source Tailwind CSS
-  internal/web/templates/        layout, login, dashboard, akun, admin
+  internal/web/src/app.js        source animasi Motion landing page
+  internal/web/templates/        layout, landing, login, dashboard, akun, admin
   internal/web/static/style.css  hasil build Tailwind (di-embed)
-  package.json                   script build Tailwind
+  internal/web/static/app.js     hasil bundle Motion + esbuild (di-embed)
+  package.json                   script build Tailwind dan JavaScript
   package-lock.json              lockfile npm
+  .air.toml                      konfigurasi live reload development (Air)
   justfile                       task runner
   PLAN.md                        rencana lengkap
   PROGRESS.md                    tracker progress per fase
@@ -305,6 +325,8 @@ chunk-panel/
 - Tidak ada halaman register. Akun dibuat manual oleh admin lewat menu **Kelola User**.
 - Link WhatsApp memakai format `https://wa.me/<WHATSAPP_NUMBER>?text=...`.
 - Nomor default `6281234567890` adalah placeholder. Ganti di env `WHATSAPP_NUMBER` atau file config.
+- Animasi landing memakai Motion: hero entrance, parallax, tilt card, scroll reveal, marquee teknologi, FAQ halus, dan scroll progress bar.
+- Jika `prefers-reduced-motion` aktif, semua animasi dilewati dan konten langsung tampil. Parallax dan tilt hanya aktif di desktop dengan pointer halus.
 
 ## Auth dan Keamanan Saat Ini
 

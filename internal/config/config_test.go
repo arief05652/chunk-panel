@@ -6,7 +6,7 @@ import (
 	"testing"
 )
 
-var envKeys = []string{"DOMAIN", "PANEL_HOST", "HTTP_ADDR", "SFTP_ADDR", "DATA_DIR", "HOSTING_ROOT", "WHATSAPP_NUMBER", "PORT_RANGE"}
+var envKeys = []string{"DOMAIN", "PANEL_HOST", "HTTP_ADDR", "SFTP_ADDR", "DATA_DIR", "HOSTING_ROOT", "WHATSAPP_NUMBER", "DEV_MODE", "PORT_RANGE"}
 
 func clearEnv(t *testing.T) {
 	t.Helper()
@@ -60,6 +60,26 @@ func TestLoadFileAndEnvOverride(t *testing.T) {
 	}
 	if cfg.WhatsAppNumber != "6281234567890" {
 		t.Fatalf("nomor WA tidak dinormalisasi: %q", cfg.WhatsAppNumber)
+	}
+}
+
+func TestDevModeEnv(t *testing.T) {
+	clearEnv(t)
+	cfgPath := filepath.Join(t.TempDir(), "config.env")
+	if err := os.WriteFile(cfgPath, nil, 0o600); err != nil {
+		t.Fatal(err)
+	}
+	t.Setenv("DEV_MODE", "true")
+	cfg, err := Load(cfgPath)
+	if err != nil {
+		t.Fatalf("Load gagal: %v", err)
+	}
+	if !cfg.DevMode {
+		t.Fatal("DEV_MODE=true tidak terbaca")
+	}
+	t.Setenv("DEV_MODE", "ngawur")
+	if _, err := Load(cfgPath); err == nil {
+		t.Fatal("DEV_MODE invalid harus error")
 	}
 }
 

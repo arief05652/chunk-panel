@@ -21,6 +21,7 @@ type Config struct {
 	DataDir        string
 	HostingRoot    string
 	WhatsAppNumber string
+	DevMode        bool
 	PortMin        int
 	PortMax        int
 }
@@ -63,7 +64,7 @@ func Load(path string) (Config, error) {
 		}
 	}
 
-	for _, key := range []string{"DOMAIN", "PANEL_HOST", "HTTP_ADDR", "SFTP_ADDR", "DATA_DIR", "HOSTING_ROOT", "WHATSAPP_NUMBER", "PORT_RANGE"} {
+	for _, key := range []string{"DOMAIN", "PANEL_HOST", "HTTP_ADDR", "SFTP_ADDR", "DATA_DIR", "HOSTING_ROOT", "WHATSAPP_NUMBER", "DEV_MODE", "PORT_RANGE"} {
 		if v, ok := os.LookupEnv(key); ok && v != "" {
 			values[key] = v
 		}
@@ -89,6 +90,16 @@ func Load(path string) (Config, error) {
 	}
 	if v, ok := values["WHATSAPP_NUMBER"]; ok {
 		cfg.WhatsAppNumber = normalizePhone(v)
+	}
+	if v, ok := values["DEV_MODE"]; ok {
+		switch strings.ToLower(strings.TrimSpace(v)) {
+		case "1", "true", "yes", "on":
+			cfg.DevMode = true
+		case "", "0", "false", "no", "off":
+			cfg.DevMode = false
+		default:
+			return cfg, errors.New("DEV_MODE harus true atau false")
+		}
 	}
 	if v, ok := values["PORT_RANGE"]; ok {
 		min, max, err := parsePortRange(v)

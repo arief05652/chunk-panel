@@ -53,11 +53,19 @@ type testEnv struct {
 
 func newTestEnv(t *testing.T) testEnv {
 	t.Helper()
+	return newTestEnvWithConfig(t, nil)
+}
+
+func newTestEnvWithConfig(t *testing.T, mutate func(*config.Config)) testEnv {
+	t.Helper()
 	gin.SetMode(gin.TestMode)
 	dir := t.TempDir()
 	cfg := config.Default()
 	cfg.DataDir = filepath.Join(dir, "data")
 	cfg.HostingRoot = filepath.Join(dir, "hosting")
+	if mutate != nil {
+		mutate(&cfg)
+	}
 	if err := cfg.EnsureDirs(); err != nil {
 		t.Fatal(err)
 	}
@@ -172,13 +180,18 @@ func TestLandingPagePublic(t *testing.T) {
 		t.Fatalf("GET / = %d, mau 200", rec.Code)
 	}
 	body := rec.Body.String()
-	for _, want := range []string{"Chunk Panel", "Masuk ke akun", "Fitur Chunk Panel", "wa.me/6281234567890", "Hubungi via WhatsApp"} {
+	for _, want := range []string{"Chunk Panel", "Masuk ke akun", "Fitur Chunk Panel", "wa.me/6281234567890", "Hubungi via WhatsApp", `src="/static/app.js"`} {
 		if !strings.Contains(body, want) {
 			t.Errorf("landing tidak memuat %q", want)
 		}
 	}
 	if strings.Contains(body, "Kelola User") {
 		t.Error("landing publik tidak boleh menampilkan menu admin")
+	}
+
+	rec = doRequest(env.handler, http.MethodGet, "/static/app.js", nil, nil)
+	if rec.Code != http.StatusOK || rec.Body.Len() < 1000 {
+		t.Fatalf("GET /static/app.js = %d, %d byte", rec.Code, rec.Body.Len())
 	}
 }
 
@@ -195,6 +208,31 @@ func TestLandingPageLoggedInShowsOpenPanel(t *testing.T) {
 	}
 	if strings.Contains(body, `href="/login"`) {
 		t.Error("landing untuk user login tidak perlu menampilkan link login")
+	}
+}
+
+func TestDevModeLiveReload(t *testing.T) {
+	env := newTestEnvWithConfig(t, func(cfg *config.Config) {
+		cfg.DevMode = true
+	})
+	rec := doRequest(env.handler, http.MethodGet, "/", nil, nil)
+	if rec.Code != http.StatusOK || !strings.Contains(rec.Body.String(), `src="/__dev/reload.js"`) {
+		t.Fatalf("landing dev tidak memuat reload script: %d", rec.Code)
+	}
+
+	rec = doRequest(env.handler, http.MethodGet, "/__dev/version", nil, nil)
+	if rec.Code != http.StatusOK || !strings.Contains(rec.Body.String(), `"version"`) {
+		t.Fatalf("GET /__dev/version = %d %s", rec.Code, rec.Body.String())
+	}
+	rec = doRequest(env.handler, http.MethodGet, "/__dev/reload.js", nil, nil)
+	if rec.Code != http.StatusOK || !strings.Contains(rec.Body.String(), "/__dev/version") {
+		t.Fatalf("GET /__dev/reload.js = %d", rec.Code)
+	}
+
+	prod := newTestEnv(t)
+	rec = doRequest(prod.handler, http.MethodGet, "/__dev/version", nil, nil)
+	if rec.Code != http.StatusNotFound {
+		t.Fatalf("endpoint dev harus mati di production, dapat %d", rec.Code)
 	}
 }
 

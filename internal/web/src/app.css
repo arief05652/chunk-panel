@@ -1,2 +1,72 @@
 @import "tailwindcss";
 @source "../templates";
+
+summary::-webkit-details-marker {
+  display: none;
+}
+
+[data-scroll-progress] {
+  transform: scaleX(0);
+}
+
+.hero-aurora-blue {
+  background: radial-gradient(
+    circle closest-side at center,
+    rgb(96 165 250 / 0.38) 0%,
+    rgb(96 165 250 / 0.16) 35%,
+    transparent 65%
+  );
+}
+
+.hero-aurora-green {
+  background: radial-gradient(
+    circle closest-side at center,
+    rgb(52 211 153 / 0.32) 0%,
+    rgb(52 211 153 / 0.14) 35%,
+    transparent 65%
+  );
+}
+
+.hero-card-glow {
+  background: radial-gradient(
+    ellipse closest-side at center,
+    rgb(59 130 246 / 0.35) 0%,
+    rgb(16 185 129 / 0.16) 45%,
+    transparent 72%
+  );
+}
+
+[data-faq-icon] {
+  transition: transform 300ms ease;
+}
+
+[data-faq][open] [data-faq-icon] {
+  transform: rotate(45deg);
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  html {
+    scroll-behavior: smooth;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  [data-marquee] > [aria-hidden="true"] {
+    display: none;
+  }
+}
+
+@media (hover: hover) and (pointer: fine) and (prefers-reduced-motion: no-preference) {
+  [data-card-hover] {
+    transition:
+      translate 300ms cubic-bezier(0.22, 1, 0.36, 1),
+      box-shadow 300ms ease,
+      border-color 300ms ease;
+  }
+
+  [data-card-hover]:hover {
+    translate: 0 -6px;
+    border-color: rgb(191 219 254);
+    box-shadow: 0 18px 40px -24px rgb(15 23 42 / 0.45);
+  }
+}
