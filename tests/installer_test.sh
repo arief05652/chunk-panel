@@ -126,7 +126,10 @@ chmod +x "$TMP/bin-ss/ss"
 ( export PATH="$TMP/bin-ss:$PATH"; ! port_in_use 2222 ) && ok "port 2222 bebas" || fail "port 2222 bebas"
 
 echo "Token Cloudflare"
-assert_true "format token valid" validate_cf_token_format "0123456789abcdef0123456789abcdef01234567"
+assert_true "format token lama 40 karakter valid" validate_cf_token_format "0123456789abcdef0123456789abcdef01234567"
+assert_true "format token cfut_ valid" validate_cf_token_format "cfut_0123456789abcdef0123456789abcdef01234567abcdef12"
+assert_true "format token cfat_ valid" validate_cf_token_format "cfat_0123456789abcdef0123456789abcdef01234567abcdef12"
+assert_false "Global API Key cfk_ invalid" validate_cf_token_format "cfk_0123456789abcdef0123456789abcdef01234567abcdef12"
 assert_false "token kosong invalid" validate_cf_token_format ""
 assert_false "token dengan kutip invalid" validate_cf_token_format 'abc"def'
 assert_false "token dengan spasi invalid" validate_cf_token_format "abc def"
@@ -234,7 +237,7 @@ DOMAIN_SET=0
 PANEL_HOST_SET=0
 HTTP_ADDR_SET=0
 SFTP_PORT_SET=0
-VERSION="v0.4.2"
+VERSION="v0.4.3"
 NODE_MAJOR="22"
 CF_API_TOKEN_VALUE=""
 resolve_settings

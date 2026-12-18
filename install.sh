@@ -3,7 +3,7 @@
 set -Eeuo pipefail
 
 REPO="${CHUNK_PANEL_REPO:-arief05652/chunk-panel}"
-VERSION="${CHUNK_PANEL_VERSION:-v0.4.2}"
+VERSION="${CHUNK_PANEL_VERSION:-v0.4.3}"
 CONFIG_DIR="/etc/hosting-panel"
 CONFIG_FILE="${CONFIG_DIR}/config.env"
 CLOUDFLARE_STATE_FILE="${CONFIG_DIR}/cloudflare.env"
@@ -79,7 +79,7 @@ Opsi:
   --panel-host <host>        Host panel (default: panel.<domain>)
   --http-addr <host:port>    Alamat HTTP panel (default: 127.0.0.1:8080)
   --sftp-port <port>         Port SFTP (default: 2222)
-  --version <tag>            Tag release yang diunduh (default: v0.4.2)
+  --version <tag>            Tag release yang diunduh (default: v0.4.3)
   --cf-api-token <token>     API token Cloudflare (atau env CF_API_TOKEN)
                              Jika kosong saat interaktif, installer meminta paste token
                              tersembunyi; Enter kosong = lewati tunnel
@@ -93,7 +93,7 @@ Opsi:
   -h, --help                 Tampilkan bantuan ini
 
 Environment:
-  CHUNK_PANEL_VERSION        Tag release (default: v0.4.2)
+  CHUNK_PANEL_VERSION        Tag release (default: v0.4.3)
   CHUNK_PANEL_REPO           Repo GitHub (default: arief05652/chunk-panel)
   ADMIN_USERNAME             Username admin (default: admin)
   WHATSAPP_NUMBER            Nomor WhatsApp landing page
@@ -349,8 +349,11 @@ resolve_settings() {
 
   [[ "$VERSION" =~ ^v[0-9][A-Za-z0-9._-]*$ ]] || die "versi release tidak valid: $VERSION"
   [[ "$NODE_MAJOR" =~ ^[0-9]+$ ]] || die "NODE_MAJOR tidak valid: $NODE_MAJOR"
-  if [[ -n "$CF_API_TOKEN_VALUE" ]] && ! validate_cf_token_format "$CF_API_TOKEN_VALUE"; then
-    die "format token Cloudflare tidak valid (tidak boleh kosong, spasi, kutip, atau baris baru)"
+  if [[ -n "$CF_API_TOKEN_VALUE" ]]; then
+    CF_API_TOKEN_VALUE="${CF_API_TOKEN_VALUE//[[:space:]]/}"
+    if ! validate_cf_token_format "$CF_API_TOKEN_VALUE"; then
+      die "format token Cloudflare tidak valid (butuh API Token cfut_/cfat_ atau format lama 40 karakter; bukan Global API Key/tunnel token)"
+    fi
   fi
 }
 
@@ -457,8 +460,15 @@ detect_quota() {
 }
 
 validate_cf_token_format() {
-  [[ -n "$1" ]] || return 1
-  [[ "$1" =~ ^[A-Za-z0-9_-]{40}$ ]]
+  local token="$1"
+  [[ -n "$token" ]] || return 1
+  if [[ "$token" == cfk_* ]]; then
+    return 1
+  fi
+  if [[ "$token" =~ ^cf(ut|at)_[A-Za-z0-9_-]{40,80}$ ]]; then
+    return 0
+  fi
+  [[ "$token" =~ ^[A-Za-z0-9_-]{40}$ ]]
 }
 
 should_prompt_cf_token() {
@@ -474,8 +484,9 @@ prompt_cf_token() {
   should_prompt_cf_token || return 0
   local token=""
   while true; do
-    read -r -s -p "API Token Cloudflare (40 karakter, kosongkan untuk lewati tunnel): " token </dev/tty || true
+    read -r -s -p "API Token Cloudflare (paste token, kosongkan untuk lewati tunnel): " token </dev/tty || true
     printf '\n'
+    token="${token//[[:space:]]/}"
     if [[ -z "$token" ]]; then
       check_warn "token Cloudflare kosong; tunnel tidak disetup otomatis"
       return 0
@@ -485,7 +496,7 @@ prompt_cf_token() {
       check_ok "token Cloudflare diterima"
       return 0
     fi
-    check_warn "format token tidak valid; butuh API Token 40 karakter alfanumerik/_/- (bukan Global API Key atau tunnel token)"
+    check_warn "format token tidak valid; butuh API Token Cloudflare (cfut_/cfat_ atau format lama 40 karakter; bukan Global API Key atau tunnel token)"
   done
 }
 
@@ -942,7 +953,7 @@ check_cloudflare_token() {
     return 0
   fi
   if ! validate_cf_token_format "$CF_API_TOKEN_VALUE"; then
-    check_fail "format token Cloudflare tidak valid (butuh API Token 40 karakter alfanumerik/_/-; jangan pakai Global API Key atau tunnel token)"
+    check_fail "format token Cloudflare tidak valid (butuh API Token cfut_/cfat_ atau format lama 40 karakter; jangan pakai Global API Key atau tunnel token)"
     return 0
   fi
   if command -v python3 >/dev/null 2>&1; then
