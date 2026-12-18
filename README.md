@@ -298,7 +298,7 @@ Installer ini untuk testing server Ubuntu/Debian dengan systemd dan cgroup v2. B
 Jalankan di server sebagai root:
 
 ```bash
-curl -fsSL -o install.sh https://raw.githubusercontent.com/arief05652/chunk-panel/v0.2.0/install.sh
+curl -fsSL -o install.sh https://raw.githubusercontent.com/arief05652/chunk-panel/v0.3.0/install.sh
 sudo bash install.sh --check
 sudo bash install.sh
 ```
@@ -318,7 +318,7 @@ printf 'password-admin-anda\n' | sudo bash install.sh --yes
 Yang dilakukan installer:
 
 1. Preflight check: root, distro Ubuntu/Debian, arsitektur `amd64`/`arm64`, systemd PID 1, cgroup v2, command dasar, dan port HTTP `8080` / SFTP.
-2. Download `chunk-panel-linux-<arch>`, `update.sh`, `uninstall.sh`, dan `checksums.txt` dari GitHub Release tag `v0.2.0`, lalu verifikasi SHA-256.
+2. Download `chunk-panel-linux-<arch>`, `update.sh`, `uninstall.sh`, dan `checksums.txt` dari GitHub Release tag `v0.3.0`, lalu verifikasi SHA-256.
 3. Install binary atomik ke `/usr/local/bin/chunk-panel`, helper ke `/usr/local/bin/chunk-panel-update` dan `/usr/local/bin/chunk-panel-uninstall`.
 4. Tulis `/etc/hosting-panel/config.env` mode `0600` dan systemd unit `/etc/systemd/system/hosting-panel.service`.
 5. Bootstrap admin pertama lewat `chunk-panel admin create` (OS user `web_<username>` ikut dibuat).
@@ -336,7 +336,7 @@ Opsi:
 | `--sftp-port <port>` | Port SFTP (default `2222`). |
 | `-h`, `--help` | Tampilkan bantuan. |
 
-Environment yang didukung: `CHUNK_PANEL_VERSION` (default `v0.2.0`), `ADMIN_USERNAME` (default `admin`), `WHATSAPP_NUMBER` (default placeholder `6281234567890`), `CHUNK_PANEL_REPO`.
+Environment yang didukung: `CHUNK_PANEL_VERSION` (default `v0.3.0`), `ADMIN_USERNAME` (default `admin`), `WHATSAPP_NUMBER` (default placeholder `6281234567890`), `CHUNK_PANEL_REPO`.
 
 Setelah terpasang, akses panel dari laptop lewat SSH tunnel:
 
@@ -361,7 +361,7 @@ Dari SSH:
 ```bash
 sudo chunk-panel-update --check
 sudo chunk-panel-update --yes
-sudo chunk-panel-update --version v0.2.0 --yes
+sudo chunk-panel-update --version v0.3.0 --yes
 sudo chunk-panel-update --dry-run
 ```
 

@@ -3,7 +3,7 @@
 set -Eeuo pipefail
 
 REPO="${CHUNK_PANEL_REPO:-arief05652/chunk-panel}"
-VERSION="${CHUNK_PANEL_VERSION:-v0.2.0}"
+VERSION="${CHUNK_PANEL_VERSION:-v0.3.0}"
 CONFIG_DIR="/etc/hosting-panel"
 CONFIG_FILE="${CONFIG_DIR}/config.env"
 BIN="/usr/local/bin/chunk-panel"
@@ -51,7 +51,7 @@ Opsi:
   -h, --help          Tampilkan bantuan ini
 
 Environment:
-  CHUNK_PANEL_VERSION  Tag release yang diunduh (default: v0.2.0)
+  CHUNK_PANEL_VERSION  Tag release yang diunduh (default: v0.3.0)
   ADMIN_USERNAME       Username admin saat bootstrap (default: admin)
   WHATSAPP_NUMBER      Nomor WhatsApp landing page (default: 6281234567890)
 
@@ -197,7 +197,7 @@ run_checks() {
 
   check_arch
 
-  if [[ -f /run/systemd/system && "$(cat /proc/1/comm 2>/dev/null || true)" == "systemd" ]]; then
+  if [[ -d /run/systemd/system && "$(cat /proc/1/comm 2>/dev/null || true)" == "systemd" ]]; then
     check_ok "systemd sebagai PID 1"
   else
     check_fail "systemd tidak aktif sebagai PID 1"
