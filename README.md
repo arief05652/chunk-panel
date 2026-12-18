@@ -8,7 +8,7 @@ Rencana lengkap: [PLAN.md](PLAN.md). Status: [PROGRESS.md](PROGRESS.md).
 
 ## Status
 
-Fase 1–6 selesai dan Fase 7 hampir lengkap: installer otomatis package runtime + Cloudflare Tunnel/DNS via API token, updater, uninstaller. Release terbaru: `v0.4.1`; tinggal uji installer di VM fresh.
+Fase 1–6 selesai dan Fase 7 hampir lengkap: installer otomatis package runtime + Cloudflare Tunnel/DNS via API token, updater, uninstaller. Release terbaru: `v0.4.2`; tinggal uji installer di VM fresh.
 
 Fitur utama:
 
@@ -142,10 +142,10 @@ Password dibaca dari stdin. Di terminal diminta dua kali tanpa echo; di pipe/scr
 
 ## Install, Update, Uninstall
 
-### Install v0.4.1
+### Install v0.4.2
 
 ```bash
-curl -fsSL -o install.sh https://raw.githubusercontent.com/arief05652/chunk-panel/v0.4.1/install.sh
+curl -fsSL -o install.sh https://raw.githubusercontent.com/arief05652/chunk-panel/v0.4.2/install.sh
 sudo bash install.sh --check
 sudo bash install.sh
 ```
@@ -156,7 +156,13 @@ Non-interaktif:
 printf 'password-admin-anda\n' | sudo bash install.sh --yes
 ```
 
-Install otomatis dengan Cloudflare Tunnel (disarankan token lewat env supaya tidak terlihat di `ps`):
+Install interaktif: cukup jalankan installer, lalu paste API Token Cloudflare saat diminta (input tersembunyi, tidak masuk history/log). Tekan Enter kosong untuk lanjut tanpa tunnel:
+
+```bash
+sudo bash install.sh
+```
+
+Atau non-interaktif lewat env (disarankan supaya token tidak terlihat di `ps`):
 
 ```bash
 sudo CF_API_TOKEN="$CF_API_TOKEN" bash install.sh --yes
@@ -164,6 +170,7 @@ sudo CF_API_TOKEN="$CF_API_TOKEN" bash install.sh --yes
 
 Installer sekarang otomatis:
 
+- Prompt token Cloudflare tersembunyi saat interaktif jika token belum diberikan; Enter kosong = skip tunnel, format salah = diminta paste ulang.
 - Preflight distro/versi, systemd, cgroup v2, arsitektur, port, IP publik vs CGNAT/NAT, dukungan quota filesystem, dan izin token Cloudflare.
 - Install package secara idempotent: PHP-FPM + ekstensi, Node.js LTS (default major 24, bisa dipin), Python 3 + venv + pip, dan `cloudflared`.
 - Download binary + checksum, config `0600`, systemd unit, bootstrap admin, dan self-check health/listener.
@@ -172,7 +179,7 @@ Installer sekarang otomatis:
 
 Opsi utama: `--check`, `--upgrade`, `--yes`, `--domain`, `--panel-host`, `--http-addr`, `--sftp-port`, `--version`, `--cf-api-token`, `--reconfigure-tunnel`, `--force-dns`, `--admin-user`, `--php/--no-php`, `--node/--no-node`, `--python/--no-python`, `--node-version`.
 
-Env: `CHUNK_PANEL_VERSION` (default `v0.4.1`), `CF_API_TOKEN`, `ADMIN_USERNAME`, `WHATSAPP_NUMBER`, `NODE_MAJOR`, `CHUNK_PANEL_REPO`.
+Env: `CHUNK_PANEL_VERSION` (default `v0.4.2`), `CF_API_TOKEN`, `ADMIN_USERNAME`, `WHATSAPP_NUMBER`, `NODE_MAJOR`, `CHUNK_PANEL_REPO`.
 
 Izin API token Cloudflare: **Account: Cloudflare Tunnel: Edit**, **Zone: DNS: Edit**, **Zone: Zone: Read**. Token harus **API Token** Cloudflare (40 karakter alfanumerik/`_`/`-`), bukan Global API Key atau tunnel token. Token hanya dipakai saat install, tidak ditulis ke config/log. State tunnel non-rahasia di `/etc/hosting-panel/cloudflare.env`; token tunnel di `/etc/cloudflared/tunnel.env` mode `0600`. Saat `--upgrade`, token tidak diminta lagi jika tunnel sudah tersimpan.
 
@@ -199,7 +206,7 @@ Dari SSH:
 ```bash
 sudo chunk-panel-update --check
 sudo chunk-panel-update --yes
-sudo chunk-panel-update --version v0.4.1 --yes
+sudo chunk-panel-update --version v0.4.2 --yes
 sudo chunk-panel-update --dry-run
 ```
 
@@ -388,7 +395,10 @@ Local run: set `DATA_DIR` dan `HOSTING_ROOT` ke folder yang bisa ditulis, atau p
 Butuh root + `useradd` + `systemctl`. Jalankan sebagai root di server, atau uji di VM Ubuntu/Debian.
 
 **Preflight installer gagal di cek systemd**
-Pastikan systemd PID 1 (`cat /proc/1/comm` = `systemd`) dan `/run/systemd/system` ada. Installer `v0.4.1` sudah memakai cek direktori yang benar.
+Pastikan systemd PID 1 (`cat /proc/1/comm` = `systemd`) dan `/run/systemd/system` ada. Installer `v0.4.2` sudah memakai cek direktori yang benar.
+
+**Tidak mau ketik token di command line**
+Jalankan `sudo bash install.sh` biasa, lalu paste token saat installer meminta. Input tidak ditampilkan dan tidak disimpan. Jangan taruh token di `.bashrc`.
 
 **Preflight Cloudflare gagal (token salah / izin kurang / DNS bentrok)**
 Pastikan yang dipakai adalah **API Token** Cloudflare 40 karakter (bukan Global API Key atau tunnel token), aktif, dan punya izin Account Cloudflare Tunnel Edit, Zone DNS Edit, Zone Zone Read. Cek tanpa mengubah sistem: `sudo CF_API_TOKEN="$CF_API_TOKEN" bash install.sh --check`. Jika record `panel`/`*` bentrok, backup record lalu jalankan dengan `--force-dns`; untuk mengulang setup: `--upgrade --reconfigure-tunnel`. Log error tidak pernah memuat token.

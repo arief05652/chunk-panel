@@ -3,7 +3,7 @@
 set -Eeuo pipefail
 
 REPO="${CHUNK_PANEL_REPO:-arief05652/chunk-panel}"
-VERSION="${CHUNK_PANEL_VERSION:-v0.4.1}"
+VERSION="${CHUNK_PANEL_VERSION:-v0.4.2}"
 CONFIG_DIR="/etc/hosting-panel"
 CONFIG_FILE="${CONFIG_DIR}/config.env"
 CLOUDFLARE_STATE_FILE="${CONFIG_DIR}/cloudflare.env"
@@ -79,8 +79,10 @@ Opsi:
   --panel-host <host>        Host panel (default: panel.<domain>)
   --http-addr <host:port>    Alamat HTTP panel (default: 127.0.0.1:8080)
   --sftp-port <port>         Port SFTP (default: 2222)
-  --version <tag>            Tag release yang diunduh (default: v0.4.1)
+  --version <tag>            Tag release yang diunduh (default: v0.4.2)
   --cf-api-token <token>     API token Cloudflare (atau env CF_API_TOKEN)
+                             Jika kosong saat interaktif, installer meminta paste token
+                             tersembunyi; Enter kosong = lewati tunnel
   --reconfigure-tunnel       Jalankan ulang setup Cloudflare Tunnel/DNS
   --force-dns                Timpa record DNS panel/* yang bentrok
   --admin-user <user>        Username admin saat bootstrap (default: admin)
@@ -91,7 +93,7 @@ Opsi:
   -h, --help                 Tampilkan bantuan ini
 
 Environment:
-  CHUNK_PANEL_VERSION        Tag release (default: v0.4.1)
+  CHUNK_PANEL_VERSION        Tag release (default: v0.4.2)
   CHUNK_PANEL_REPO           Repo GitHub (default: arief05652/chunk-panel)
   ADMIN_USERNAME             Username admin (default: admin)
   WHATSAPP_NUMBER            Nomor WhatsApp landing page
@@ -457,6 +459,34 @@ detect_quota() {
 validate_cf_token_format() {
   [[ -n "$1" ]] || return 1
   [[ "$1" =~ ^[A-Za-z0-9_-]{40}$ ]]
+}
+
+should_prompt_cf_token() {
+  [[ -z "$CF_API_TOKEN_VALUE" ]] || return 1
+  ((ASSUME_YES == 0)) || return 1
+  if [[ "$MODE" == "upgrade" && "$RECONFIGURE_TUNNEL" -eq 0 && -f "$CLOUDFLARE_STATE_FILE" && -s "$CLOUDFLARED_TOKEN_FILE" ]]; then
+    return 1
+  fi
+  (: </dev/tty) 2>/dev/null
+}
+
+prompt_cf_token() {
+  should_prompt_cf_token || return 0
+  local token=""
+  while true; do
+    read -r -s -p "API Token Cloudflare (40 karakter, kosongkan untuk lewati tunnel): " token </dev/tty || true
+    printf '\n'
+    if [[ -z "$token" ]]; then
+      check_warn "token Cloudflare kosong; tunnel tidak disetup otomatis"
+      return 0
+    fi
+    if validate_cf_token_format "$token"; then
+      CF_API_TOKEN_VALUE="$token"
+      check_ok "token Cloudflare diterima"
+      return 0
+    fi
+    check_warn "format token tidak valid; butuh API Token 40 karakter alfanumerik/_/- (bukan Global API Key atau tunnel token)"
+  done
 }
 
 write_cf_token_file() {
@@ -1403,6 +1433,7 @@ main() {
   trap 'on_error $LINENO' ERR
 
   resolve_settings
+  prompt_cf_token
 
   if [[ "$MODE" == "check" ]]; then
     if run_checks; then

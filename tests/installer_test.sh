@@ -137,6 +137,16 @@ write_cf_token_file
 assert_true "file token mode 0600" test "$(stat -c %a "$CF_TOKEN_FILE")" = "600"
 assert_true "isi token benar" test "$(cat "$CF_TOKEN_FILE")" = "$CF_API_TOKEN_VALUE"
 
+CF_API_TOKEN_VALUE=""
+ASSUME_YES=1
+MODE="install"
+prompt_cf_token
+[[ -z "$CF_API_TOKEN_VALUE" ]] && ok "noninteraktif tidak prompt token" || fail "noninteraktif tidak prompt token"
+CF_API_TOKEN_VALUE="0123456789abcdef0123456789abcdef01234567"
+ASSUME_YES=0
+assert_false "token sudah ada tidak prompt" should_prompt_cf_token
+CF_API_TOKEN_VALUE=""
+
 echo "Reserved subdomain merge"
 printf 'new\nportofolio\npanel\n*\nblog\nfoo.bar\n' >"$TMP/reserved.txt"
 out="$(merge_reserved_labels "Blog, old" "$TMP/reserved.txt")"
@@ -224,7 +234,7 @@ DOMAIN_SET=0
 PANEL_HOST_SET=0
 HTTP_ADDR_SET=0
 SFTP_PORT_SET=0
-VERSION="v0.4.1"
+VERSION="v0.4.2"
 NODE_MAJOR="22"
 CF_API_TOKEN_VALUE=""
 resolve_settings
