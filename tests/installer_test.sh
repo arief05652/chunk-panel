@@ -135,6 +135,34 @@ assert_false "token dengan kutip invalid" validate_cf_token_format 'abc"def'
 assert_false "token dengan spasi invalid" validate_cf_token_format "abc def"
 assert_false "token bukan 40 karakter invalid" validate_cf_token_format "abc_DEF-123"
 assert_false "token dengan = invalid" validate_cf_token_format "0123456789abcdef0123456789abcdef0123456="
+TUNNEL_TOKEN="$(python3 - <<'PY'
+import base64, json
+print(base64.b64encode(json.dumps({"a": "0" * 32, "t": "00000000-0000-0000-0000-000000000000", "s": "x" * 64}).encode()).decode())
+PY
+)"
+assert_true "tunnel token base64 JSON valid" validate_cf_tunnel_token "$TUNNEL_TOKEN"
+assert_false "API token bukan tunnel token" validate_cf_tunnel_token "0123456789abcdef0123456789abcdef01234567"
+assert_false "base64 non-JSON invalid" validate_cf_tunnel_token "aGVsbG8="
+assert_true "klasifikasi API token" test "$(cf_token_kind "0123456789abcdef0123456789abcdef01234567")" = "api"
+assert_true "klasifikasi tunnel token" test "$(cf_token_kind "$TUNNEL_TOKEN")" = "tunnel"
+assert_true "klasifikasi token invalid" test "$(cf_token_kind "aGVsbG8=")" = "invalid"
+meta="$(cf_tunnel_token_meta "$TUNNEL_TOKEN")"
+[[ "$meta" == "00000000000000000000000000000000"$'\n'"00000000-0000-0000-0000-000000000000" ]] && ok "metadata tunnel token terbaca" || fail "metadata tunnel token: $meta"
+(
+  CLOUDFLARED_DIR="$TMP/cfdir"
+  CLOUDFLARED_TOKEN_FILE="$TMP/cfdir/tunnel.env"
+  CLOUDFLARE_STATE_FILE="$TMP/cfdir/cloudflare.env"
+  CONFIG_DIR="$TMP/cfdir"
+  PANEL_HOST_VALUE="panel.example.test"
+  DOMAIN_VALUE="example.test"
+  HTTP_PORT_VALUE="8080"
+  CF_API_TOKEN_VALUE="$TUNNEL_TOKEN"
+  install_cloudflared_unit() { return 0; }
+  setup_cloudflare_tunnel_token >/dev/null 2>&1
+  [[ "$(stat -c %a "$CLOUDFLARED_TOKEN_FILE")" == "600" ]] || exit 1
+  grep -qx "TUNNEL_TOKEN=$TUNNEL_TOKEN" "$CLOUDFLARED_TOKEN_FILE" || exit 1
+  grep -qx "CF_TUNNEL_ID=00000000-0000-0000-0000-000000000000" "$CLOUDFLARE_STATE_FILE" || exit 1
+) && ok "setup tunnel token menulis file 0600" || fail "setup tunnel token menulis file 0600"
 CF_API_TOKEN_VALUE="0123456789abcdef0123456789abcdef01234567"
 write_cf_token_file
 assert_true "file token mode 0600" test "$(stat -c %a "$CF_TOKEN_FILE")" = "600"
@@ -237,7 +265,7 @@ DOMAIN_SET=0
 PANEL_HOST_SET=0
 HTTP_ADDR_SET=0
 SFTP_PORT_SET=0
-VERSION="v0.4.3"
+VERSION="v0.4.4"
 NODE_MAJOR="22"
 CF_API_TOKEN_VALUE=""
 resolve_settings

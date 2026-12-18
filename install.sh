@@ -3,7 +3,7 @@
 set -Eeuo pipefail
 
 REPO="${CHUNK_PANEL_REPO:-arief05652/chunk-panel}"
-VERSION="${CHUNK_PANEL_VERSION:-v0.4.3}"
+VERSION="${CHUNK_PANEL_VERSION:-v0.4.4}"
 CONFIG_DIR="/etc/hosting-panel"
 CONFIG_FILE="${CONFIG_DIR}/config.env"
 CLOUDFLARE_STATE_FILE="${CONFIG_DIR}/cloudflare.env"
@@ -48,6 +48,7 @@ LOG_ENABLED=0
 TMP_DIR=""
 CF_FULL_CHECKED=0
 CF_TOKEN_FILE=""
+CF_TOKEN_KIND=""
 PUBLIC_IP_VALUE=""
 LOCAL_IP_VALUE=""
 PUBLIC_IP_DIRECT=0
@@ -79,8 +80,8 @@ Opsi:
   --panel-host <host>        Host panel (default: panel.<domain>)
   --http-addr <host:port>    Alamat HTTP panel (default: 127.0.0.1:8080)
   --sftp-port <port>         Port SFTP (default: 2222)
-  --version <tag>            Tag release yang diunduh (default: v0.4.3)
-  --cf-api-token <token>     API token Cloudflare (atau env CF_API_TOKEN)
+  --version <tag>            Tag release yang diunduh (default: v0.4.4)
+  --cf-api-token <token>     API token atau tunnel token Cloudflare (atau env CF_API_TOKEN)
                              Jika kosong saat interaktif, installer meminta paste token
                              tersembunyi; Enter kosong = lewati tunnel
   --reconfigure-tunnel       Jalankan ulang setup Cloudflare Tunnel/DNS
@@ -93,11 +94,11 @@ Opsi:
   -h, --help                 Tampilkan bantuan ini
 
 Environment:
-  CHUNK_PANEL_VERSION        Tag release (default: v0.4.3)
+  CHUNK_PANEL_VERSION        Tag release (default: v0.4.4)
   CHUNK_PANEL_REPO           Repo GitHub (default: arief05652/chunk-panel)
   ADMIN_USERNAME             Username admin (default: admin)
   WHATSAPP_NUMBER            Nomor WhatsApp landing page
-  CF_API_TOKEN               API token Cloudflare (lebih aman dari argumen CLI)
+  CF_API_TOKEN               API token atau tunnel token Cloudflare (lebih aman dari argumen CLI)
   NODE_MAJOR                 Major Node.js LTS (default: 24)
 
 Izin API token Cloudflare:
@@ -351,9 +352,12 @@ resolve_settings() {
   [[ "$NODE_MAJOR" =~ ^[0-9]+$ ]] || die "NODE_MAJOR tidak valid: $NODE_MAJOR"
   if [[ -n "$CF_API_TOKEN_VALUE" ]]; then
     CF_API_TOKEN_VALUE="${CF_API_TOKEN_VALUE//[[:space:]]/}"
-    if ! validate_cf_token_format "$CF_API_TOKEN_VALUE"; then
-      die "format token Cloudflare tidak valid (butuh API Token cfut_/cfat_ atau format lama 40 karakter; bukan Global API Key/tunnel token)"
+    CF_TOKEN_KIND="$(cf_token_kind "$CF_API_TOKEN_VALUE")"
+    if [[ "$CF_TOKEN_KIND" == "invalid" ]]; then
+      die "format token Cloudflare tidak valid (butuh API Token cfut_/cfat_/format lama 40 karakter atau token Cloudflare Tunnel)"
     fi
+  else
+    CF_TOKEN_KIND="none"
   fi
 }
 
@@ -471,6 +475,57 @@ validate_cf_token_format() {
   [[ "$token" =~ ^[A-Za-z0-9_-]{40}$ ]]
 }
 
+validate_cf_tunnel_token() {
+  local token="$1"
+  [[ -n "$token" ]] || return 1
+  [[ "$token" =~ ^[A-Za-z0-9+/=_-]+$ ]] || return 1
+  command -v python3 >/dev/null 2>&1 || return 1
+  printf '%s' "$token" | python3 -c '
+import base64, json, sys
+tok = sys.stdin.read().strip()
+if not tok:
+    raise SystemExit(1)
+if len(tok) % 4:
+    tok += "=" * (-len(tok) % 4)
+try:
+    raw = base64.b64decode(tok.replace("-", "+").replace("_", "/"), validate=True)
+    data = json.loads(raw.decode("utf-8"))
+except Exception:
+    raise SystemExit(1)
+if not isinstance(data, dict):
+    raise SystemExit(1)
+for key in ("a", "t", "s"):
+    if not isinstance(data.get(key), str) or not data.get(key):
+        raise SystemExit(1)
+' >/dev/null 2>&1
+}
+
+cf_token_kind() {
+  local token="$1"
+  if [[ -z "$token" ]]; then
+    printf 'none'
+  elif validate_cf_token_format "$token"; then
+    printf 'api'
+  elif validate_cf_tunnel_token "$token"; then
+    printf 'tunnel'
+  else
+    printf 'invalid'
+  fi
+}
+
+cf_tunnel_token_meta() {
+  local token="$1"
+  printf '%s' "$token" | python3 -c '
+import base64, json, sys
+tok = sys.stdin.read().strip()
+if len(tok) % 4:
+    tok += "=" * (-len(tok) % 4)
+data = json.loads(base64.b64decode(tok.replace("-", "+").replace("_", "/"), validate=True).decode("utf-8"))
+print(data["a"])
+print(data["t"])
+'
+}
+
 should_prompt_cf_token() {
   [[ -z "$CF_API_TOKEN_VALUE" ]] || return 1
   ((ASSUME_YES == 0)) || return 1
@@ -484,19 +539,28 @@ prompt_cf_token() {
   should_prompt_cf_token || return 0
   local token=""
   while true; do
-    read -r -s -p "API Token Cloudflare (paste token, kosongkan untuk lewati tunnel): " token </dev/tty || true
+    read -r -s -p "API Token Cloudflare atau Tunnel Token (paste token, kosongkan untuk lewati tunnel): " token </dev/tty || true
     printf '\n'
     token="${token//[[:space:]]/}"
     if [[ -z "$token" ]]; then
+      CF_API_TOKEN_VALUE=""
+      CF_TOKEN_KIND="none"
       check_warn "token Cloudflare kosong; tunnel tidak disetup otomatis"
       return 0
     fi
-    if validate_cf_token_format "$token"; then
+    local kind
+    kind="$(cf_token_kind "$token")"
+    if [[ "$kind" == "api" || "$kind" == "tunnel" ]]; then
       CF_API_TOKEN_VALUE="$token"
-      check_ok "token Cloudflare diterima"
+      CF_TOKEN_KIND="$kind"
+      if [[ "$kind" == "tunnel" ]]; then
+        check_ok "token Cloudflare Tunnel diterima (DNS/ingress diatur manual di dashboard)"
+      else
+        check_ok "API Token Cloudflare diterima"
+      fi
       return 0
     fi
-    check_warn "format token tidak valid; butuh API Token Cloudflare (cfut_/cfat_ atau format lama 40 karakter; bukan Global API Key atau tunnel token)"
+    check_warn "format token tidak valid; butuh API Token Cloudflare (cfut_/cfat_/format lama 40 karakter) atau token Cloudflare Tunnel (base64 JSON a/t/s)"
   done
 }
 
@@ -952,8 +1016,15 @@ check_cloudflare_token() {
     fi
     return 0
   fi
-  if ! validate_cf_token_format "$CF_API_TOKEN_VALUE"; then
-    check_fail "format token Cloudflare tidak valid (butuh API Token cfut_/cfat_ atau format lama 40 karakter; jangan pakai Global API Key atau tunnel token)"
+  local kind
+  kind="$(cf_token_kind "$CF_API_TOKEN_VALUE")"
+  if [[ "$kind" == "tunnel" ]]; then
+    check_ok "token Cloudflare Tunnel valid (format base64 JSON a/t/s)"
+    check_warn "DNS/ingress publik tidak diatur otomatis; atur public hostname di dashboard Cloudflare ke http://127.0.0.1:${HTTP_PORT_VALUE}"
+    return 0
+  fi
+  if [[ "$kind" != "api" ]]; then
+    check_fail "format token Cloudflare tidak valid (butuh API Token cfut_/cfat_/format lama 40 karakter atau token Cloudflare Tunnel)"
     return 0
   fi
   if command -v python3 >/dev/null 2>&1; then
@@ -1282,6 +1353,30 @@ EOF
   return 1
 }
 
+setup_cloudflare_tunnel_token() {
+  local meta account_id tunnel_id
+  if ! validate_cf_tunnel_token "$CF_API_TOKEN_VALUE"; then
+    check_warn "format token Cloudflare Tunnel tidak valid"
+    return 1
+  fi
+  if ! meta="$(cf_tunnel_token_meta "$CF_API_TOKEN_VALUE")"; then
+    check_warn "gagal membaca token Cloudflare Tunnel"
+    return 1
+  fi
+  account_id="${meta%%$'\n'*}"
+  tunnel_id="${meta#*$'\n'}"
+  install -d -m 0755 "$CLOUDFLARED_DIR" "$CONFIG_DIR"
+  (umask 077; printf 'TUNNEL_TOKEN=%s\n' "$CF_API_TOKEN_VALUE" >"${CLOUDFLARED_TOKEN_FILE}.tmp")
+  chmod 0600 "${CLOUDFLARED_TOKEN_FILE}.tmp"
+  mv -f "${CLOUDFLARED_TOKEN_FILE}.tmp" "$CLOUDFLARED_TOKEN_FILE"
+  (umask 077; printf 'CF_ACCOUNT_ID=%s\nCF_TUNNEL_ID=%s\nCF_TUNNEL_NAME=tunnel-token\n' "$account_id" "$tunnel_id" >"${CLOUDFLARE_STATE_FILE}.tmp")
+  chmod 0600 "${CLOUDFLARE_STATE_FILE}.tmp"
+  mv -f "${CLOUDFLARE_STATE_FILE}.tmp" "$CLOUDFLARE_STATE_FILE"
+  check_ok "token Cloudflare Tunnel disimpan: ${CLOUDFLARED_TOKEN_FILE} (mode 0600)"
+  check_warn "DNS/ingress publik tidak diubah; atur public hostname ${PANEL_HOST_VALUE} dan *.${DOMAIN_VALUE} di dashboard Cloudflare ke http://127.0.0.1:${HTTP_PORT_VALUE}"
+  install_cloudflared_unit
+}
+
 setup_cloudflare_tunnel() {
   if [[ -z "$CF_API_TOKEN_VALUE" ]]; then
     if [[ -f "$CLOUDFLARE_STATE_FILE" && -s "$CLOUDFLARED_TOKEN_FILE" ]]; then
@@ -1291,6 +1386,11 @@ setup_cloudflare_tunnel() {
     fi
     check_warn "Cloudflare Tunnel tidak disetup otomatis (token tidak diberikan)."
     return 0
+  fi
+
+  if [[ "$(cf_token_kind "$CF_API_TOKEN_VALUE")" == "tunnel" ]]; then
+    setup_cloudflare_tunnel_token
+    return $?
   fi
 
   if ((CF_FULL_CHECKED == 0)); then
@@ -1405,6 +1505,9 @@ print_summary() {
   local panel_url="http://127.0.0.1:${HTTP_PORT_VALUE}"
   if [[ -f "$CLOUDFLARE_STATE_FILE" && -s "$CLOUDFLARED_TOKEN_FILE" ]]; then
     tunnel_status="aktif (${CLOUDFLARED_SERVICE})"
+    if grep -q '^CF_TUNNEL_NAME=tunnel-token$' "$CLOUDFLARE_STATE_FILE" 2>/dev/null; then
+      tunnel_status="token tunnel terpasang (${CLOUDFLARED_SERVICE}); DNS/public hostname diatur manual di Cloudflare"
+    fi
     panel_url="https://${PANEL_HOST_VALUE}"
   fi
   printf '\n'
@@ -1469,7 +1572,7 @@ main() {
 
   install_packages
 
-  if [[ -n "$CF_API_TOKEN_VALUE" ]] && ((CF_FULL_CHECKED == 0)); then
+  if [[ -n "$CF_API_TOKEN_VALUE" ]] && ((CF_FULL_CHECKED == 0)) && [[ "$(cf_token_kind "$CF_API_TOKEN_VALUE")" == "api" ]]; then
     command -v python3 >/dev/null 2>&1 || die "python3 tidak tersedia untuk preflight Cloudflare"
     if ! cf_preflight; then
       die "preflight Cloudflare gagal (token/izin/DNS); tidak ada tunnel/DNS yang diubah"
