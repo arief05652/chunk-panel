@@ -8,30 +8,34 @@
   <script src="/static/theme.js?v={{.AssetVersion}}"></script>
   <link rel="stylesheet" href="/static/style.css?v={{.AssetVersion}}">
 </head>
-<body class="{{if .IsLanding}}min-h-screen bg-slate-100 text-slate-800 antialiased{{else}}panel-body{{end}}">
+<body class="{{if .IsLanding}}landing-body antialiased{{else}}panel-body{{end}}">
   {{if .IsLanding}}
-  <div class="fixed inset-x-0 top-0 z-50 h-0.5 origin-left bg-gradient-to-r from-blue-500 via-emerald-400 to-blue-500" data-scroll-progress></div>
-  <header class="sticky top-0 z-10 border-b border-slate-200 bg-white/95 backdrop-blur transition-shadow duration-300" data-site-header>
-    <div class="mx-auto flex max-w-6xl flex-wrap items-center justify-between gap-4 px-4 py-3">
-      <div class="flex flex-wrap items-center gap-6">
-        <a class="text-lg font-bold text-slate-900" href="/">Chunk Panel</a>
-        <nav class="flex items-center gap-4 text-sm text-slate-600">
-          <a class="hover:text-blue-700" href="#fitur">Fitur</a>
-          <a class="hover:text-blue-700" href="#cara-mulai">Cara Mulai</a>
-          <a class="hover:text-blue-700" href="#faq">FAQ</a>
-        </nav>
-      </div>
-      <div class="flex items-center gap-3 text-sm">
-        <a class="hidden rounded-md border border-emerald-600 px-3 py-1.5 font-medium text-emerald-700 hover:bg-emerald-50 sm:inline-flex" href="{{.WhatsAppURL}}" target="_blank" rel="noopener">WhatsApp</a>
+  <div class="fixed inset-x-0 top-0 z-[60] h-0.5 origin-left bg-gradient-to-r from-cyan-400 via-blue-400 to-emerald-400" data-scroll-progress></div>
+  <header class="fixed inset-x-0 top-0 z-50 border-b border-white/5 bg-[#05070d]/70 backdrop-blur-xl transition-all duration-300" data-site-header>
+    <div class="mx-auto flex h-16 max-w-7xl items-center justify-between gap-4 px-4 sm:px-6 lg:px-8">
+      <a class="group flex shrink-0 items-center gap-2.5" href="/">
+        <span class="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl bg-gradient-to-br from-cyan-400 to-emerald-500 text-sm font-bold text-slate-950 shadow-[0_0_24px_-6px_rgba(34,211,238,0.7)]">C</span>
+        <span class="flex flex-col leading-none">
+          <span class="whitespace-nowrap text-sm font-semibold tracking-tight text-white">Chunk Panel</span>
+          <span class="mt-1 hidden whitespace-nowrap text-[10px] uppercase tracking-[0.22em] text-slate-500 sm:block">Hosting OS</span>
+        </span>
+      </a>
+      <nav class="hidden items-center gap-7 text-sm text-slate-400 md:flex">
+        <a class="transition hover:text-white" href="#fitur">Fitur</a>
+        <a class="transition hover:text-white" href="#cara-mulai">Cara Mulai</a>
+        <a class="transition hover:text-white" href="#faq">FAQ</a>
+      </nav>
+      <div class="flex shrink-0 items-center gap-2 text-sm sm:gap-3">
+        <a class="hidden rounded-lg border border-white/10 bg-white/5 px-3.5 py-2 font-medium text-slate-200 transition hover:border-emerald-400/30 hover:bg-emerald-400/10 hover:text-emerald-200 sm:inline-flex" href="{{.WhatsAppURL}}" target="_blank" rel="noopener">WhatsApp</a>
         {{if .User}}
-        <a class="rounded-md bg-blue-600 px-3 py-1.5 font-medium text-white hover:bg-blue-700" href="/dashboard">Buka Panel</a>
+        <a class="landing-btn-primary landing-header-cta" href="/dashboard">Buka Panel</a>
         {{else}}
-        <a class="rounded-md bg-blue-600 px-3 py-1.5 font-medium text-white hover:bg-blue-700" href="/login">Masuk ke akun</a>
+        <a class="landing-btn-primary landing-header-cta" href="/login">Masuk ke akun</a>
         {{end}}
       </div>
     </div>
   </header>
-  <main class="mx-auto max-w-6xl px-4 py-8">
+  <main class="relative overflow-hidden">
     {{template "content" .}}
   </main>
   {{else if .User}}

@@ -34,9 +34,9 @@ function initLanding(root) {
 
   const header = document.querySelector("[data-site-header]");
   if (header) {
-    const setShadow = () => header.classList.toggle("shadow-lg", window.scrollY > 8);
-    setShadow();
-    window.addEventListener("scroll", setShadow, { passive: true });
+    const setHeader = () => header.classList.toggle("is-scrolled", window.scrollY > 8);
+    setHeader();
+    window.addEventListener("scroll", setHeader, { passive: true });
   }
 
   const heroItems = Array.from(root.querySelectorAll("[data-hero-item]"));
@@ -54,8 +54,8 @@ function initLanding(root) {
     heroVisual.style.opacity = "0";
     animate(
       heroVisual,
-      { opacity: [0, 1], y: [28, 0], scale: [0.96, 1] },
-      { duration: 0.8, delay: 0.25, ease }
+      { opacity: [0, 1], y: [30, 0], scale: [0.96, 1] },
+      { duration: 0.85, delay: 0.22, ease }
     );
   }
 
@@ -63,7 +63,7 @@ function initLanding(root) {
     const dir = index % 2 === 0 ? 1 : -1;
     animate(
       blob,
-      { x: [0, 28 * dir, 0], y: [0, -18 * dir, 0], scale: [1, 1.12, 1] },
+      { x: [0, 30 * dir, 0], y: [0, -22 * dir, 0], scale: [1, 1.14, 1] },
       { duration: 11 + index * 3, repeat: Infinity, ease: "easeInOut" }
     );
   });
@@ -79,39 +79,71 @@ function initLanding(root) {
 
   const marquee = root.querySelector("[data-marquee]");
   if (marquee) {
-    animate(marquee, { x: ["0%", "-50%"] }, { duration: 26, repeat: Infinity, ease: "linear" });
+    animate(marquee, { x: ["0%", "-50%"] }, { duration: 28, repeat: Infinity, ease: "linear" });
   }
 
   const hero = root.querySelector("[data-hero]");
   const heroCard = root.querySelector("[data-hero-card]");
-  if (desktop && hero && heroCard) {
+  const heroParallax = root.querySelector("[data-hero-parallax]");
+  if (desktop && hero && heroParallax) {
     scroll(
-      animate(heroCard, { y: [0, -34], rotate: [0, 1.2] }, { ease: "linear" }),
+      animate(heroParallax, { y: [0, -42], rotateX: [0, 1.6] }, { ease: "linear" }),
       { target: hero, offset: ["start start", "end start"] }
     );
   }
 
+  if (desktop) {
+    root.querySelectorAll("[data-parallax]").forEach((el) => {
+      const distance = Number(el.dataset.parallax || 0);
+      if (!distance) return;
+      const section = el.closest("[data-parallax-section]") || root;
+      const inHero = Boolean(el.closest("[data-hero]"));
+      scroll(
+        animate(el, { y: [0, distance] }, { ease: "linear" }),
+        { target: section, offset: inHero ? ["start start", "end start"] : ["start end", "end start"] }
+      );
+    });
+  }
+
   if (finePointer && hero && heroCard) {
+    const spotlight = root.querySelector("[data-hero-spotlight]");
     let raf = 0;
     let tilt = { rx: 0, ry: 0 };
+    let spot = { x: 0, y: 0 };
     const applyTilt = () => {
       raf = 0;
       animate(
         heroCard,
-        { rotateX: tilt.rx, rotateY: tilt.ry, transformPerspective: 1000 },
-        { duration: 0.45, ease: "easeOut" }
+        { rotateX: tilt.rx, rotateY: tilt.ry, transformPerspective: 1400 },
+        { duration: 0.5, ease: "easeOut" }
       );
+      if (spotlight) {
+        animate(spotlight, { x: spot.x, y: spot.y }, { duration: 0.6, ease: "easeOut" });
+      }
     };
     hero.addEventListener("pointermove", (event) => {
       const rect = hero.getBoundingClientRect();
       const px = (event.clientX - rect.left) / rect.width - 0.5;
       const py = (event.clientY - rect.top) / rect.height - 0.5;
-      tilt = { rx: -py * 7, ry: px * 9 };
+      tilt = { rx: -py * 6, ry: px * 8 };
+      spot = { x: px * 140, y: py * 110 };
       if (!raf) raf = requestAnimationFrame(applyTilt);
     });
     hero.addEventListener("pointerleave", () => {
       tilt = { rx: 0, ry: 0 };
+      spot = { x: 0, y: 0 };
       if (!raf) raf = requestAnimationFrame(applyTilt);
+    });
+  }
+
+  if (desktop) {
+    root.querySelectorAll("[data-float]").forEach((el, index) => {
+      const delay = Number(el.dataset.floatDelay || 0);
+      animate(
+        el,
+        { y: [0, -12, 0], rotate: [-1.2, 1.2, -1.2] },
+        { duration: 5.5 + index * 0.8, delay, repeat: Infinity, ease: "easeInOut" }
+      );
     });
   }
 

@@ -1,187 +1,434 @@
 {{define "content"}}
-<div class="space-y-16" data-landing>
-  <section class="relative isolate grid items-center gap-10 overflow-hidden py-4 lg:grid-cols-2" data-hero>
-    <div class="hero-aurora-blue pointer-events-none absolute left-0 top-0 -z-10 h-96 w-96" data-aurora></div>
-    <div class="hero-aurora-green pointer-events-none absolute right-0 top-0 -z-10 h-96 w-96" data-aurora></div>
-    <div>
-      <span class="inline-flex rounded-full bg-blue-50 px-3 py-1 text-xs font-semibold uppercase tracking-wide text-blue-700" data-hero-item>Hosting project tanpa ribet</span>
-      <h1 class="mt-4 text-4xl font-bold leading-tight text-slate-900 sm:text-5xl" data-hero-item>Hosting project Anda di <span class="bg-gradient-to-r from-blue-700 via-blue-600 to-emerald-600 bg-clip-text text-transparent">Chunk Panel</span></h1>
-      <p class="mt-4 max-w-xl text-lg text-slate-600" data-hero-item>Upload project lewat SFTP atau file manager web, jalankan PHP dan aplikasi Node/Python di subdomain sendiri di bawah <span class="font-medium text-slate-900">chunk.my.id</span>.</p>
-      <div class="mt-8 flex flex-wrap gap-3" data-hero-item>
-        <a class="rounded-md bg-emerald-600 px-5 py-2.5 font-medium text-white shadow-sm transition duration-300 hover:scale-105 hover:bg-emerald-700" href="{{.WhatsAppURL}}" target="_blank" rel="noopener">Hubungi via WhatsApp</a>
+<div data-landing>
+  <section class="relative isolate overflow-hidden pb-20 pt-28 sm:pb-28 sm:pt-36 lg:pb-32 lg:pt-40" data-hero data-parallax-section>
+    <div class="landing-grid pointer-events-none absolute inset-0 -z-30" data-parallax="-70" aria-hidden="true"></div>
+    <div class="pointer-events-none absolute -left-40 top-10 -z-20 h-[34rem] w-[34rem]" data-parallax="80" aria-hidden="true">
+      <div class="hero-orb-blue h-full w-full" data-aurora></div>
+    </div>
+    <div class="pointer-events-none absolute -right-44 top-24 -z-20 h-[32rem] w-[32rem]" data-parallax="-95" aria-hidden="true">
+      <div class="hero-orb-emerald h-full w-full" data-aurora></div>
+    </div>
+    <div class="pointer-events-none absolute left-1/2 top-1/3 -z-20 h-[28rem] w-[28rem] -translate-x-1/2" data-parallax="45" aria-hidden="true">
+      <div class="hero-orb-violet h-full w-full" data-aurora></div>
+    </div>
+    <div class="hero-spotlight pointer-events-none absolute left-0 top-0 -z-10 h-[34rem] w-[34rem] opacity-70" data-hero-spotlight aria-hidden="true"></div>
+
+    <div class="relative mx-auto grid max-w-7xl items-center gap-16 px-4 sm:px-6 lg:grid-cols-[1.02fr_0.98fr] lg:gap-10 lg:px-8">
+      <div class="relative z-10 max-w-2xl">
+        <span class="inline-flex items-center gap-2 rounded-full border border-cyan-400/20 bg-cyan-400/10 px-3.5 py-1.5 text-xs font-medium tracking-wide text-cyan-200 shadow-[0_0_30px_-12px_rgba(34,211,238,0.8)]" data-hero-item>
+          <span class="h-1.5 w-1.5 rounded-full bg-emerald-400 shadow-[0_0_12px_2px_rgba(52,211,153,0.75)]"></span>
+          Hosting project tanpa ribet
+        </span>
+        <h1 class="mt-6 text-4xl font-semibold leading-[1.04] tracking-[-0.04em] text-white sm:text-6xl lg:text-[4.35rem]" data-hero-item>
+          Hosting project Anda di
+          <span class="landing-gradient-text">Chunk Panel</span>
+        </h1>
+        <p class="mt-6 max-w-xl text-base leading-relaxed text-slate-400 sm:text-lg" data-hero-item>
+          Upload project lewat SFTP atau file manager web, jalankan PHP dan aplikasi Node/Python di subdomain sendiri di bawah <span class="font-medium text-slate-200">chunk.my.id</span>.
+        </p>
+        <div class="mt-8 flex flex-wrap items-center gap-3" data-hero-item>
+          <a class="landing-btn-primary" href="{{.WhatsAppURL}}" target="_blank" rel="noopener">
+            <svg class="h-4 w-4" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M17.472 14.382c-.297-.149-1.758-.867-2.03-.967-.273-.099-.471-.148-.67.15-.197.297-.767.966-.94 1.164-.173.199-.347.223-.644.075-.297-.15-1.255-.463-2.39-1.475-.883-.788-1.48-1.761-1.653-2.059-.173-.297-.018-.458.13-.606.134-.133.298-.347.446-.52.149-.174.198-.298.298-.497.099-.198.05-.371-.025-.52-.075-.149-.669-1.612-.916-2.207-.242-.579-.487-.5-.669-.51-.173-.008-.371-.01-.57-.01-.198 0-.52.074-.792.372-.272.297-1.04 1.016-1.04 2.479 0 1.462 1.065 2.875 1.213 3.074.149.198 2.096 3.2 5.077 4.487.709.306 1.262.489 1.694.625.712.227 1.36.195 1.871.118.571-.085 1.758-.719 2.006-1.413.248-.694.248-1.289.173-1.413-.074-.124-.272-.198-.57-.347m-5.421 7.403h-.004a9.87 9.87 0 0 1-5.031-1.378l-.361-.214-3.741.982.998-3.648-.235-.374a9.86 9.86 0 0 1-1.51-5.26c.001-5.45 4.436-9.884 9.888-9.884 2.64 0 5.122 1.03 6.988 2.898a9.825 9.825 0 0 1 2.893 6.994c-.003 5.45-4.437 9.884-9.885 9.884m8.413-18.297A11.815 11.815 0 0 0 12.05 0C5.495 0 .16 5.335.157 11.892c0 2.096.547 4.142 1.588 5.945L.057 24l6.305-1.654a11.882 11.882 0 0 0 5.683 1.448h.005c6.554 0 11.89-5.335 11.893-11.893a11.821 11.821 0 0 0-3.48-8.413Z"/></svg>
+            Hubungi via WhatsApp
+          </a>
+          {{if .User}}
+          <a class="landing-btn-secondary" href="/dashboard">Buka Panel</a>
+          {{else}}
+          <a class="landing-btn-secondary" href="/login">Masuk ke akun</a>
+          {{end}}
+        </div>
+        <p class="mt-4 text-sm text-slate-500" data-hero-item>Pembuatan akun dilakukan admin setelah Anda menghubungi WhatsApp.</p>
+
+        <div class="mt-10 grid max-w-lg grid-cols-3 gap-3 border-t border-white/10 pt-6" data-hero-item>
+          <div>
+            <p class="text-lg font-semibold text-white">SFTP 2222</p>
+            <p class="mt-1 text-xs text-slate-500">Upload aman</p>
+          </div>
+          <div>
+            <p class="text-lg font-semibold text-white">PHP / Node</p>
+            <p class="mt-1 text-xs text-slate-500">Multi runtime</p>
+          </div>
+          <div>
+            <p class="text-lg font-semibold text-white">HTTPS</p>
+            <p class="mt-1 text-xs text-slate-500">Subdomain siap</p>
+          </div>
+        </div>
+      </div>
+
+      <div class="relative z-10" data-hero-visual>
+        <div class="hero-card-glow pointer-events-none absolute -inset-10 -z-10" data-hero-glow aria-hidden="true"></div>
+        <div class="landing-perspective">
+          <div class="relative" data-hero-parallax>
+            <div class="landing-glass-strong hero-mockup relative rounded-2xl p-3 sm:p-4" data-hero-card>
+              <div class="flex items-center gap-3 border-b border-white/10 px-2 pb-3">
+                <div class="flex gap-1.5" aria-hidden="true">
+                  <span class="h-2.5 w-2.5 rounded-full bg-rose-400/80"></span>
+                  <span class="h-2.5 w-2.5 rounded-full bg-amber-300/80"></span>
+                  <span class="h-2.5 w-2.5 rounded-full bg-emerald-400/80"></span>
+                </div>
+                <div class="flex min-w-0 flex-1 items-center justify-center gap-2 rounded-md border border-white/5 bg-black/30 px-3 py-1.5 text-[11px] text-slate-400">
+                  <svg class="h-3 w-3 shrink-0 text-emerald-400" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path stroke-linecap="round" stroke-linejoin="round" d="M16.5 10.5V6.75a4.5 4.5 0 1 0-9 0v3.75m-.75 11.25h10.5a2.25 2.25 0 0 0 2.25-2.25v-6.75a2.25 2.25 0 0 0-2.25-2.25H6.75a2.25 2.25 0 0 0-2.25 2.25v6.75a2.25 2.25 0 0 0 2.25 2.25Z"/></svg>
+                  <span class="truncate font-mono">panel.chunk.my.id</span>
+                </div>
+                <span class="hidden items-center gap-1.5 text-[11px] text-emerald-300 sm:inline-flex"><span class="h-1.5 w-1.5 rounded-full bg-emerald-400"></span>Live</span>
+              </div>
+
+              <div class="mt-3 grid grid-cols-[4.5rem_1fr] gap-3">
+                <aside class="hidden flex-col gap-1.5 rounded-xl border border-white/5 bg-white/[0.025] p-2 sm:flex" aria-hidden="true">
+                  <span class="rounded-md bg-cyan-400/15 px-2 py-1.5 text-[10px] font-medium text-cyan-200">Dashboard</span>
+                  <span class="px-2 py-1.5 text-[10px] text-slate-500">Situs Web</span>
+                  <span class="px-2 py-1.5 text-[10px] text-slate-500">Aplikasi</span>
+                  <span class="px-2 py-1.5 text-[10px] text-slate-500">Database</span>
+                  <span class="px-2 py-1.5 text-[10px] text-slate-500">File</span>
+                </aside>
+
+                <div class="min-w-0 space-y-3">
+                  <div class="flex items-center justify-between gap-3">
+                    <div>
+                      <p class="text-xs font-semibold text-white sm:text-sm">Project Anda online.</p>
+                      <p class="mt-0.5 text-[11px] text-slate-500">SFTP, file manager, PHP, Node/Python, dan subdomain.</p>
+                    </div>
+                    <span class="rounded-full border border-emerald-400/20 bg-emerald-400/10 px-2 py-0.5 text-[10px] font-medium text-emerald-300">Aktif</span>
+                  </div>
+
+                  <div class="grid grid-cols-2 gap-2.5">
+                    <div class="rounded-xl border border-white/5 bg-white/[0.03] p-3">
+                      <p class="text-[10px] uppercase tracking-wider text-slate-500">Subdomain</p>
+                      <p class="mt-1 truncate font-mono text-xs text-slate-200">nama.chunk.my.id</p>
+                      <p class="mt-2 text-[10px] text-emerald-300">SSL aktif</p>
+                    </div>
+                    <div class="rounded-xl border border-white/5 bg-white/[0.03] p-3">
+                      <p class="text-[10px] uppercase tracking-wider text-slate-500">Runtime</p>
+                      <div class="mt-1 flex flex-wrap gap-1">
+                        <span class="rounded bg-blue-400/10 px-1.5 py-0.5 font-mono text-[10px] text-blue-200">PHP 8.5</span>
+                        <span class="rounded bg-emerald-400/10 px-1.5 py-0.5 font-mono text-[10px] text-emerald-200">Node 22</span>
+                      </div>
+                      <p class="mt-2 text-[10px] text-slate-500">Isolasi per user</p>
+                    </div>
+                  </div>
+
+                  <div class="rounded-xl border border-white/5 bg-white/[0.03] p-3">
+                    <div class="flex items-center justify-between text-[10px] text-slate-500">
+                      <span>Resource limit</span>
+                      <span class="font-mono text-slate-400">RAM &amp; CPU</span>
+                    </div>
+                    <div class="mt-2.5 space-y-2">
+                      <div class="flex items-center gap-2">
+                        <span class="w-8 text-[10px] text-slate-500">RAM</span>
+                        <div class="h-1.5 flex-1 overflow-hidden rounded-full bg-white/5"><span class="block h-full w-[42%] rounded-full bg-gradient-to-r from-blue-400 to-cyan-300"></span></div>
+                        <span class="w-7 text-right font-mono text-[10px] text-slate-400">42%</span>
+                      </div>
+                      <div class="flex items-center gap-2">
+                        <span class="w-8 text-[10px] text-slate-500">CPU</span>
+                        <div class="h-1.5 flex-1 overflow-hidden rounded-full bg-white/5"><span class="block h-full w-[18%] rounded-full bg-gradient-to-r from-emerald-400 to-teal-300"></span></div>
+                        <span class="w-7 text-right font-mono text-[10px] text-slate-400">18%</span>
+                      </div>
+                    </div>
+                  </div>
+
+                  <div class="rounded-xl border border-white/5 bg-black/35 p-3 font-mono text-[10px] leading-relaxed text-slate-400">
+                    <p class="text-slate-500"><span class="text-emerald-400">$</span> sftp -P 2222 user@sftp.chunk.my.id</p>
+                    <p class="mt-1 text-cyan-300">upload selesai · subdomain siap</p>
+                  </div>
+                </div>
+              </div>
+            </div>
+
+            <div class="landing-glass landing-float absolute -left-3 top-14 hidden items-center gap-2 rounded-xl px-3 py-2 text-xs text-slate-200 sm:flex lg:-left-8" data-float data-float-delay="0">
+              <span class="flex h-6 w-6 items-center justify-center rounded-md bg-emerald-400/15 text-emerald-300">
+                <svg class="h-3.5 w-3.5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path stroke-linecap="round" stroke-linejoin="round" d="m4.5 12.75 6 6 9-13.5"/></svg>
+              </span>
+              SFTP Terhubung
+            </div>
+            <div class="landing-glass landing-float absolute -right-2 top-8 hidden items-center gap-2 rounded-xl px-3 py-2 text-xs text-slate-200 sm:flex lg:-right-7" data-float data-float-delay="0.8">
+              <span class="flex h-6 w-6 items-center justify-center rounded-md bg-blue-400/15 text-blue-300">
+                <svg class="h-3.5 w-3.5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path stroke-linecap="round" stroke-linejoin="round" d="M17.25 6.75 22.5 12l-5.25 5.25m-10.5 0L1.5 12l5.25-5.25m7.5-3-4.5 16.5"/></svg>
+              </span>
+              PHP 8.5
+            </div>
+            <div class="landing-glass landing-float absolute -bottom-5 left-8 hidden items-center gap-2 rounded-xl px-3 py-2 text-xs text-slate-200 sm:flex lg:left-2" data-float data-float-delay="1.4">
+              <span class="flex h-6 w-6 items-center justify-center rounded-md bg-cyan-400/15 text-cyan-300">
+                <svg class="h-3.5 w-3.5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path stroke-linecap="round" stroke-linejoin="round" d="M16.5 10.5V6.75a4.5 4.5 0 1 0-9 0v3.75m-.75 11.25h10.5a2.25 2.25 0 0 0 2.25-2.25v-6.75a2.25 2.25 0 0 0-2.25-2.25H6.75a2.25 2.25 0 0 0-2.25 2.25v6.75a2.25 2.25 0 0 0 2.25 2.25Z"/></svg>
+              </span>
+              SSL Aktif
+            </div>
+          </div>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <section class="relative overflow-hidden border-y border-white/5 bg-white/[0.015] py-5" data-reveal>
+    <p class="sr-only">Teknologi yang didukung</p>
+    <div class="marquee-mask">
+      <div class="flex w-max" data-marquee>
+        <div class="flex shrink-0 items-center gap-10 pr-10 text-sm font-medium text-slate-400">
+          <span class="inline-flex items-center gap-2"><span class="h-1.5 w-1.5 rounded-full bg-blue-400"></span>PHP</span>
+          <span class="inline-flex items-center gap-2"><span class="h-1.5 w-1.5 rounded-full bg-emerald-400"></span>Node.js</span>
+          <span class="inline-flex items-center gap-2"><span class="h-1.5 w-1.5 rounded-full bg-cyan-400"></span>Python</span>
+          <span class="inline-flex items-center gap-2"><span class="h-1.5 w-1.5 rounded-full bg-violet-400"></span>SFTP</span>
+          <span class="inline-flex items-center gap-2"><span class="h-1.5 w-1.5 rounded-full bg-amber-300"></span>File Manager</span>
+          <span class="inline-flex items-center gap-2"><span class="h-1.5 w-1.5 rounded-full bg-sky-400"></span>Subdomain</span>
+          <span class="inline-flex items-center gap-2"><span class="h-1.5 w-1.5 rounded-full bg-rose-400"></span>RAM &amp; CPU Limit</span>
+        </div>
+        <div class="flex shrink-0 items-center gap-10 pr-10 text-sm font-medium text-slate-400" aria-hidden="true">
+          <span class="inline-flex items-center gap-2"><span class="h-1.5 w-1.5 rounded-full bg-blue-400"></span>PHP</span>
+          <span class="inline-flex items-center gap-2"><span class="h-1.5 w-1.5 rounded-full bg-emerald-400"></span>Node.js</span>
+          <span class="inline-flex items-center gap-2"><span class="h-1.5 w-1.5 rounded-full bg-cyan-400"></span>Python</span>
+          <span class="inline-flex items-center gap-2"><span class="h-1.5 w-1.5 rounded-full bg-violet-400"></span>SFTP</span>
+          <span class="inline-flex items-center gap-2"><span class="h-1.5 w-1.5 rounded-full bg-amber-300"></span>File Manager</span>
+          <span class="inline-flex items-center gap-2"><span class="h-1.5 w-1.5 rounded-full bg-sky-400"></span>Subdomain</span>
+          <span class="inline-flex items-center gap-2"><span class="h-1.5 w-1.5 rounded-full bg-rose-400"></span>RAM &amp; CPU Limit</span>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <section id="fitur" class="relative scroll-mt-24 overflow-hidden py-24 sm:py-28" data-parallax-section>
+    <div class="pointer-events-none absolute -right-48 top-20 -z-10 h-[30rem] w-[30rem]" data-parallax="-70" aria-hidden="true">
+      <div class="hero-orb-blue h-full w-full opacity-60"></div>
+    </div>
+    <div class="pointer-events-none absolute -left-48 bottom-10 -z-10 h-[28rem] w-[28rem]" data-parallax="60" aria-hidden="true">
+      <div class="hero-orb-emerald h-full w-full opacity-50"></div>
+    </div>
+    <div class="mx-auto max-w-7xl px-4 sm:px-6 lg:px-8">
+      <div class="max-w-2xl" data-reveal>
+        <p class="text-xs font-semibold uppercase tracking-[0.24em] text-cyan-300">Fitur</p>
+        <h2 class="mt-3 text-3xl font-semibold tracking-tight text-white sm:text-4xl">Fitur Chunk Panel</h2>
+        <p class="mt-4 text-base leading-relaxed text-slate-400">Semua yang dibutuhkan untuk mengelola project di satu tempat.</p>
+      </div>
+
+      <div class="mt-12 grid gap-4 md:grid-cols-2 lg:grid-cols-6" data-reveal-group>
+        <article class="landing-glass landing-card group relative overflow-hidden rounded-2xl p-6 md:col-span-1 lg:col-span-4" data-reveal-item data-card-hover>
+          <div class="landing-card-glow" aria-hidden="true"></div>
+          <div class="relative flex flex-col justify-between gap-6 sm:flex-row sm:items-start">
+            <div class="max-w-md">
+              <span class="landing-icon-box text-emerald-300">
+                <svg class="h-5 w-5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true"><path stroke-linecap="round" stroke-linejoin="round" d="M6.75 7.5 3 12l3.75 4.5M17.25 7.5 21 12l-3.75 4.5M14.25 4.5l-4.5 15"/></svg>
+              </span>
+              <h3 class="mt-5 text-lg font-semibold text-white">SFTP per user</h3>
+              <p class="mt-2 text-sm leading-relaxed text-slate-400">Upload project lewat FileZilla atau klien SFTP lain di port 2222. Tiap user punya akses terpisah.</p>
+            </div>
+            <div class="w-full max-w-xs rounded-xl border border-white/5 bg-black/35 p-3 font-mono text-[11px] leading-relaxed text-slate-400 sm:mt-8">
+              <p><span class="text-emerald-400">$</span> sftp -P 2222 user@sftp.chunk.my.id</p>
+              <p class="mt-1 text-slate-500">Connected · upload project/</p>
+            </div>
+          </div>
+        </article>
+
+        <article class="landing-glass landing-card group relative overflow-hidden rounded-2xl p-6 md:col-span-1 lg:col-span-2" data-reveal-item data-card-hover>
+          <div class="landing-card-glow" aria-hidden="true"></div>
+          <span class="landing-icon-box relative text-amber-300">
+            <svg class="h-5 w-5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true"><path stroke-linecap="round" stroke-linejoin="round" d="M2.25 12.75V7.5A2.25 2.25 0 0 1 4.5 5.25h4.19a2.25 2.25 0 0 1 1.59.66l1.31 1.31a2.25 2.25 0 0 0 1.59.66h6.32a2.25 2.25 0 0 1 2.25 2.25v6.62a2.25 2.25 0 0 1-2.25 2.25H4.5a2.25 2.25 0 0 1-2.25-2.25v-4.5Z"/></svg>
+          </span>
+          <h3 class="relative mt-5 text-lg font-semibold text-white">File manager web</h3>
+          <p class="relative mt-2 text-sm leading-relaxed text-slate-400">Kelola file langsung dari browser: upload, buat folder, rename, hapus, dan edit teks.</p>
+        </article>
+
+        <article class="landing-glass landing-card group relative overflow-hidden rounded-2xl p-6 md:col-span-1 lg:col-span-2" data-reveal-item data-card-hover>
+          <div class="landing-card-glow" aria-hidden="true"></div>
+          <span class="landing-icon-box relative text-blue-300">
+            <svg class="h-5 w-5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true"><path stroke-linecap="round" stroke-linejoin="round" d="m8.25 18.75 3.75-3.75-3.75-3.75M13.5 18.75h4.5"/><rect x="3" y="3.75" width="18" height="16.5" rx="2.25"/></svg>
+          </span>
+          <h3 class="relative mt-5 text-lg font-semibold text-white">Hosting PHP</h3>
+          <p class="relative mt-2 text-sm leading-relaxed text-slate-400">Jalankan site PHP dengan PHP-FPM terisolasi per user dan document root sendiri.</p>
+        </article>
+
+        <article class="landing-glass landing-card group relative overflow-hidden rounded-2xl p-6 md:col-span-1 lg:col-span-4" data-reveal-item data-card-hover>
+          <div class="landing-card-glow" aria-hidden="true"></div>
+          <div class="relative flex flex-col justify-between gap-6 sm:flex-row sm:items-start">
+            <div class="max-w-md">
+              <span class="landing-icon-box text-cyan-300">
+                <svg class="h-5 w-5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true"><path stroke-linecap="round" stroke-linejoin="round" d="m6.75 7.5 3 3-3 3m4.5 0h4.5"/><rect x="2.25" y="3.75" width="19.5" height="16.5" rx="2.25"/></svg>
+              </span>
+              <h3 class="mt-5 text-lg font-semibold text-white">App Node/Python</h3>
+              <p class="mt-2 text-sm leading-relaxed text-slate-400">Jalankan aplikasi Node atau Python sebagai service dengan reverse proxy per subdomain.</p>
+            </div>
+            <div class="flex flex-wrap gap-2 sm:mt-10">
+              <span class="rounded-lg border border-emerald-400/15 bg-emerald-400/10 px-2.5 py-1.5 font-mono text-[11px] text-emerald-200">Node 20 · 22 · 24</span>
+              <span class="rounded-lg border border-cyan-400/15 bg-cyan-400/10 px-2.5 py-1.5 font-mono text-[11px] text-cyan-200">Python 3.11 · 3.12 · 3.13</span>
+              <span class="rounded-lg border border-white/10 bg-white/5 px-2.5 py-1.5 font-mono text-[11px] text-slate-300">venv / node_modules</span>
+            </div>
+          </div>
+        </article>
+
+        <article class="landing-glass landing-card group relative overflow-hidden rounded-2xl p-6 md:col-span-1 lg:col-span-3" data-reveal-item data-card-hover>
+          <div class="landing-card-glow" aria-hidden="true"></div>
+          <span class="landing-icon-box relative text-sky-300">
+            <svg class="h-5 w-5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true"><path stroke-linecap="round" stroke-linejoin="round" d="M12 21a9 9 0 1 0 0-18 9 9 0 0 0 0 18Zm0 0c2.485 0 4.5-4.03 4.5-9S14.485 3 12 3 7.5 7.03 7.5 12s2.015 9 4.5 9ZM3.6 9h16.8M3.6 15h16.8"/></svg>
+          </span>
+          <h3 class="relative mt-5 text-lg font-semibold text-white">Subdomain sendiri</h3>
+          <p class="relative mt-2 text-sm leading-relaxed text-slate-400">Pilih label subdomain dan akses project lewat HTTPS di <span class="font-medium text-slate-200">&lt;label&gt;.chunk.my.id</span>.</p>
+        </article>
+
+        <article class="landing-glass landing-card group relative overflow-hidden rounded-2xl p-6 md:col-span-1 lg:col-span-3" data-reveal-item data-card-hover>
+          <div class="landing-card-glow" aria-hidden="true"></div>
+          <span class="landing-icon-box relative text-violet-300">
+            <svg class="h-5 w-5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true"><path stroke-linecap="round" stroke-linejoin="round" d="M3 13.5h18M3 9h18M3 18h18M6 4.5h12a3 3 0 0 1 3 3v9a3 3 0 0 1-3 3H6a3 3 0 0 1-3-3v-9a3 3 0 0 1 3-3Z"/></svg>
+          </span>
+          <h3 class="relative mt-5 text-lg font-semibold text-white">Limit RAM &amp; CPU</h3>
+          <p class="relative mt-2 text-sm leading-relaxed text-slate-400">Resource tiap user dibatasi lewat systemd slice agar server tetap stabil.</p>
+        </article>
+      </div>
+    </div>
+  </section>
+
+  <section class="relative overflow-hidden py-6 sm:py-10" data-parallax-section>
+    <div class="mx-auto max-w-7xl px-4 sm:px-6 lg:px-8">
+      <div class="landing-glass relative overflow-hidden rounded-3xl p-6 sm:p-10 lg:p-14" data-reveal>
+        <div class="pointer-events-none absolute -right-32 -top-32 -z-10 h-[26rem] w-[26rem]" data-parallax="-45" aria-hidden="true">
+          <div class="hero-orb-violet h-full w-full opacity-70"></div>
+        </div>
+        <div class="grid items-center gap-10 lg:grid-cols-2 lg:gap-14">
+          <div>
+            <p class="text-xs font-semibold uppercase tracking-[0.24em] text-emerald-300">Alur kerja</p>
+            <h2 class="mt-3 text-3xl font-semibold tracking-tight text-white sm:text-4xl">Dari upload sampai online, dalam satu panel.</h2>
+            <p class="mt-4 text-base leading-relaxed text-slate-400">Tidak perlu pindah-pindah dashboard. Upload, atur runtime, lalu arahkan subdomain ke project Anda.</p>
+            <ul class="mt-6 space-y-3 text-sm text-slate-300">
+              <li class="flex items-start gap-3">
+                <span class="mt-0.5 flex h-5 w-5 shrink-0 items-center justify-center rounded-full bg-emerald-400/15 text-emerald-300"><svg class="h-3 w-3" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" aria-hidden="true"><path stroke-linecap="round" stroke-linejoin="round" d="m4.5 12.75 6 6 9-13.5"/></svg></span>
+                Upload lewat SFTP port 2222 atau drag &amp; drop di file manager.
+              </li>
+              <li class="flex items-start gap-3">
+                <span class="mt-0.5 flex h-5 w-5 shrink-0 items-center justify-center rounded-full bg-emerald-400/15 text-emerald-300"><svg class="h-3 w-3" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" aria-hidden="true"><path stroke-linecap="round" stroke-linejoin="round" d="m4.5 12.75 6 6 9-13.5"/></svg></span>
+                Pilih runtime PHP, Node, atau Python sesuai kebutuhan project.
+              </li>
+              <li class="flex items-start gap-3">
+                <span class="mt-0.5 flex h-5 w-5 shrink-0 items-center justify-center rounded-full bg-emerald-400/15 text-emerald-300"><svg class="h-3 w-3" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" aria-hidden="true"><path stroke-linecap="round" stroke-linejoin="round" d="m4.5 12.75 6 6 9-13.5"/></svg></span>
+                Aktifkan subdomain HTTPS dan project siap diakses.
+              </li>
+            </ul>
+          </div>
+          <div class="landing-perspective relative" data-parallax="35">
+            <div class="landing-terminal rounded-2xl p-4 shadow-2xl sm:p-5">
+              <div class="flex items-center gap-2 border-b border-white/10 pb-3">
+                <span class="h-2.5 w-2.5 rounded-full bg-rose-400/80"></span>
+                <span class="h-2.5 w-2.5 rounded-full bg-amber-300/80"></span>
+                <span class="h-2.5 w-2.5 rounded-full bg-emerald-400/80"></span>
+                <span class="ml-2 font-mono text-[11px] text-slate-500">deploy.sh</span>
+              </div>
+              <div class="mt-4 space-y-2 font-mono text-xs leading-relaxed sm:text-[13px]">
+                <p class="text-slate-500"><span class="text-emerald-400">$</span> <span class="text-slate-200">sftp -P 2222 user@sftp.chunk.my.id</span></p>
+                <p class="text-slate-400">put -r project/ /sites/project</p>
+                <p class="text-slate-500"><span class="text-emerald-400">$</span> <span class="text-slate-200">chunk-panel status</span></p>
+                <p class="text-cyan-300">✓ runtime PHP 8.5 siap</p>
+                <p class="text-cyan-300">✓ subdomain project.chunk.my.id aktif</p>
+                <p class="text-emerald-300">✓ SSL dan reverse proxy berjalan</p>
+              </div>
+            </div>
+            <div class="landing-glass absolute -bottom-4 -right-2 hidden items-center gap-2 rounded-xl px-3 py-2 text-xs text-slate-200 sm:flex">
+              <span class="h-2 w-2 rounded-full bg-emerald-400 shadow-[0_0_12px_2px_rgba(52,211,153,0.7)]"></span>
+              Project online
+            </div>
+          </div>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <section id="cara-mulai" class="relative scroll-mt-24 overflow-hidden py-24 sm:py-28" data-parallax-section>
+    <div class="mx-auto max-w-7xl px-4 sm:px-6 lg:px-8">
+      <div class="max-w-2xl" data-reveal>
+        <p class="text-xs font-semibold uppercase tracking-[0.24em] text-blue-300">Cara mulai</p>
+        <h2 class="mt-3 text-3xl font-semibold tracking-tight text-white sm:text-4xl">Cara Mulai</h2>
+        <p class="mt-4 text-base leading-relaxed text-slate-400">Tiga langkah untuk mulai hosting di Chunk Panel.</p>
+      </div>
+      <div class="mt-12 grid gap-4 md:grid-cols-3" data-reveal-group>
+        <div class="landing-glass landing-card relative overflow-hidden rounded-2xl p-6" data-reveal-item data-card-hover>
+          <span class="absolute inset-x-0 top-0 h-px origin-left bg-gradient-to-r from-cyan-400 via-blue-400 to-transparent" data-step-line></span>
+          <span class="text-sm font-semibold text-cyan-300">01</span>
+          <h3 class="mt-3 text-lg font-semibold text-white">Hubungi WhatsApp</h3>
+          <p class="mt-2 text-sm leading-relaxed text-slate-400">Chat admin lewat WhatsApp untuk membahas kebutuhan dan pembuatan akun.</p>
+        </div>
+        <div class="landing-glass landing-card relative overflow-hidden rounded-2xl p-6" data-reveal-item data-card-hover>
+          <span class="absolute inset-x-0 top-0 h-px origin-left bg-gradient-to-r from-cyan-400 via-blue-400 to-transparent" data-step-line></span>
+          <span class="text-sm font-semibold text-cyan-300">02</span>
+          <h3 class="mt-3 text-lg font-semibold text-white">Akun dibuat admin</h3>
+          <p class="mt-2 text-sm leading-relaxed text-slate-400">Admin membuatkan akun panel dan mengirim kredensial login kepada Anda.</p>
+        </div>
+        <div class="landing-glass landing-card relative overflow-hidden rounded-2xl p-6" data-reveal-item data-card-hover>
+          <span class="absolute inset-x-0 top-0 h-px origin-left bg-gradient-to-r from-cyan-400 via-blue-400 to-transparent" data-step-line></span>
+          <span class="text-sm font-semibold text-cyan-300">03</span>
+          <h3 class="mt-3 text-lg font-semibold text-white">Login dan upload</h3>
+          <p class="mt-2 text-sm leading-relaxed text-slate-400">Masuk ke akun, upload project lewat SFTP atau file manager, lalu atur subdomain.</p>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <section id="faq" class="relative scroll-mt-24 overflow-hidden py-10 sm:py-16" data-parallax-section>
+    <div class="pointer-events-none absolute -left-32 top-10 -z-10 h-96 w-96" data-parallax="45" aria-hidden="true">
+      <div class="hero-orb-blue h-full w-full opacity-50"></div>
+    </div>
+    <div class="mx-auto grid max-w-7xl gap-10 px-4 sm:px-6 lg:grid-cols-[0.8fr_1.2fr] lg:gap-14 lg:px-8">
+      <div data-reveal>
+        <p class="text-xs font-semibold uppercase tracking-[0.24em] text-cyan-300">FAQ</p>
+        <h2 class="mt-3 text-3xl font-semibold tracking-tight text-white sm:text-4xl">Pertanyaan Umum</h2>
+        <p class="mt-4 text-sm leading-relaxed text-slate-400">Masih ada yang ingin ditanyakan? Hubungi admin lewat WhatsApp untuk info paket dan akun.</p>
+      </div>
+      <div class="space-y-3" data-reveal-group>
+        <details class="landing-glass group rounded-2xl p-5" data-faq data-reveal-item>
+          <summary class="flex cursor-pointer list-none items-center justify-between gap-4 font-medium text-white">
+            <span>Bagaimana cara mendapatkan akun?</span>
+            <span class="text-lg leading-none text-slate-400" data-faq-icon aria-hidden="true">+</span>
+          </summary>
+          <div class="overflow-hidden" data-faq-content>
+            <p class="pt-3 text-sm leading-relaxed text-slate-400">Hubungi admin via WhatsApp. Akun dibuatkan manual oleh admin, tidak ada pendaftaran mandiri di website.</p>
+          </div>
+        </details>
+        <details class="landing-glass group rounded-2xl p-5" data-faq data-reveal-item>
+          <summary class="flex cursor-pointer list-none items-center justify-between gap-4 font-medium text-white">
+            <span>Bagaimana cara upload project?</span>
+            <span class="text-lg leading-none text-slate-400" data-faq-icon aria-hidden="true">+</span>
+          </summary>
+          <div class="overflow-hidden" data-faq-content>
+            <p class="pt-3 text-sm leading-relaxed text-slate-400">Setelah login, Anda bisa upload lewat SFTP di port 2222 atau lewat file manager web di panel.</p>
+          </div>
+        </details>
+        <details class="landing-glass group rounded-2xl p-5" data-faq data-reveal-item>
+          <summary class="flex cursor-pointer list-none items-center justify-between gap-4 font-medium text-white">
+            <span>Apakah bisa memakai subdomain sendiri?</span>
+            <span class="text-lg leading-none text-slate-400" data-faq-icon aria-hidden="true">+</span>
+          </summary>
+          <div class="overflow-hidden" data-faq-content>
+            <p class="pt-3 text-sm leading-relaxed text-slate-400">Ya. Anda bisa membuat subdomain di bawah chunk.my.id, misalnya <span class="font-mono text-slate-300">&lt;nama&gt;.chunk.my.id</span>.</p>
+          </div>
+        </details>
+      </div>
+    </div>
+  </section>
+
+  <section class="relative overflow-hidden pb-24 pt-10 sm:pb-28" data-parallax-section>
+    <div class="mx-auto max-w-7xl px-4 sm:px-6 lg:px-8">
+      <div class="landing-cta relative overflow-hidden rounded-3xl px-6 py-14 text-center sm:px-10 sm:py-16" data-reveal>
+        <div class="pointer-events-none absolute -inset-x-24 -top-28 h-64 bg-gradient-to-r from-blue-500/20 via-emerald-400/20 to-cyan-400/20 blur-3xl" data-cta-glow aria-hidden="true"></div>
+        <div class="relative">
+          <p class="text-xs font-semibold uppercase tracking-[0.24em] text-cyan-300">Mulai sekarang</p>
+          <h2 class="mt-3 text-3xl font-semibold tracking-tight text-white sm:text-4xl">Siap hosting project Anda?</h2>
+          <p class="mx-auto mt-4 max-w-xl text-base leading-relaxed text-slate-400">Hubungi admin via WhatsApp untuk membuat akun dan mulai upload project.</p>
+          <a class="landing-btn-primary mt-8" href="{{.WhatsAppURL}}" target="_blank" rel="noopener">Hubungi via WhatsApp</a>
+          <p class="mt-4 text-xs text-slate-500">Pembuatan akun dilakukan admin setelah Anda menghubungi WhatsApp.</p>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <footer class="border-t border-white/5 bg-black/20">
+    <div class="mx-auto flex max-w-7xl flex-wrap items-center justify-between gap-4 px-4 py-8 text-sm text-slate-500 sm:px-6 lg:px-8">
+      <div class="flex items-center gap-2.5">
+        <span class="flex h-7 w-7 items-center justify-center rounded-lg bg-gradient-to-br from-cyan-400 to-emerald-500 text-xs font-bold text-slate-950">C</span>
+        <span class="font-medium text-slate-300">Chunk Panel</span>
+      </div>
+      <div class="flex flex-wrap items-center gap-5">
+        <a class="transition hover:text-white" href="#fitur">Fitur</a>
+        <a class="transition hover:text-white" href="#cara-mulai">Cara Mulai</a>
+        <a class="transition hover:text-white" href="{{.WhatsAppURL}}" target="_blank" rel="noopener">WhatsApp</a>
         {{if .User}}
-        <a class="rounded-md border border-slate-300 bg-white px-5 py-2.5 font-medium text-slate-700 transition duration-300 hover:scale-105 hover:bg-slate-50" href="/dashboard">Buka Panel</a>
+        <a class="transition hover:text-white" href="/dashboard">Buka Panel</a>
         {{else}}
-        <a class="rounded-md border border-slate-300 bg-white px-5 py-2.5 font-medium text-slate-700 transition duration-300 hover:scale-105 hover:bg-slate-50" href="/login">Masuk ke akun</a>
+        <a class="transition hover:text-white" href="/login">Masuk ke akun</a>
         {{end}}
       </div>
-      <p class="mt-4 text-sm text-slate-500" data-hero-item>Pembuatan akun dilakukan admin setelah Anda menghubungi WhatsApp.</p>
-    </div>
-    <div class="relative" data-hero-visual>
-      <div class="hero-card-glow pointer-events-none absolute -inset-12 -z-10" data-hero-glow></div>
-      <div class="rounded-xl bg-slate-900 p-6 text-slate-100 shadow-lg" data-hero-card>
-        <p class="font-mono text-sm text-slate-400">sftp -P 2222 user@sftp.chunk.my.id</p>
-        <p class="mt-5 text-2xl font-semibold">Project Anda online.</p>
-        <p class="mt-2 text-sm text-slate-300">SFTP, file manager web, PHP, Node/Python, dan subdomain dalam satu panel.</p>
-        <div class="mt-6 grid gap-3 text-sm">
-          <div class="flex items-center justify-between rounded-lg bg-slate-800 px-3 py-2">
-            <span class="text-slate-300">File manager</span>
-            <span class="text-emerald-400">Siap upload</span>
-          </div>
-          <div class="flex items-center justify-between rounded-lg bg-slate-800 px-3 py-2">
-            <span class="text-slate-300">Subdomain</span>
-            <span class="font-mono text-slate-100">nama.chunk.my.id</span>
-          </div>
-          <div class="flex items-center justify-between rounded-lg bg-slate-800 px-3 py-2">
-            <span class="text-slate-300">Resource limit</span>
-            <span class="text-slate-100">RAM &amp; CPU</span>
-          </div>
-        </div>
-      </div>
-    </div>
-  </section>
-
-  <section class="relative overflow-hidden border-y border-slate-200 py-4" data-reveal>
-    <p class="sr-only">Teknologi yang didukung</p>
-    <div class="flex w-max" data-marquee>
-      <div class="flex shrink-0 items-center gap-8 pr-8 text-sm font-medium text-slate-500">
-        <span>PHP</span>
-        <span>Node.js</span>
-        <span>Python</span>
-        <span>SFTP</span>
-        <span>File Manager</span>
-        <span>Subdomain</span>
-        <span>RAM &amp; CPU Limit</span>
-      </div>
-      <div class="flex shrink-0 items-center gap-8 pr-8 text-sm font-medium text-slate-500" aria-hidden="true">
-        <span>PHP</span>
-        <span>Node.js</span>
-        <span>Python</span>
-        <span>SFTP</span>
-        <span>File Manager</span>
-        <span>Subdomain</span>
-        <span>RAM &amp; CPU Limit</span>
-      </div>
-    </div>
-  </section>
-
-  <section id="fitur" class="scroll-mt-24">
-    <div class="mb-6" data-reveal>
-      <h2 class="text-2xl font-bold text-slate-900">Fitur Chunk Panel</h2>
-      <p class="mt-2 text-slate-600">Semua yang dibutuhkan untuk mengelola project di satu tempat.</p>
-    </div>
-    <div class="grid gap-4 sm:grid-cols-2 lg:grid-cols-3" data-reveal-group>
-      <article class="rounded-lg border border-slate-200 bg-white p-5 shadow-sm" data-reveal-item data-card-hover>
-        <h3 class="font-semibold text-slate-900">SFTP per user</h3>
-        <p class="mt-2 text-sm text-slate-600">Upload project lewat FileZilla atau klien SFTP lain di port 2222. Tiap user punya akses terpisah.</p>
-      </article>
-      <article class="rounded-lg border border-slate-200 bg-white p-5 shadow-sm" data-reveal-item data-card-hover>
-        <h3 class="font-semibold text-slate-900">File manager web</h3>
-        <p class="mt-2 text-sm text-slate-600">Kelola file langsung dari browser: upload, buat folder, rename, hapus, dan edit teks.</p>
-      </article>
-      <article class="rounded-lg border border-slate-200 bg-white p-5 shadow-sm" data-reveal-item data-card-hover>
-        <h3 class="font-semibold text-slate-900">Hosting PHP</h3>
-        <p class="mt-2 text-sm text-slate-600">Jalankan site PHP dengan PHP-FPM terisolasi per user dan document root sendiri.</p>
-      </article>
-      <article class="rounded-lg border border-slate-200 bg-white p-5 shadow-sm" data-reveal-item data-card-hover>
-        <h3 class="font-semibold text-slate-900">App Node/Python</h3>
-        <p class="mt-2 text-sm text-slate-600">Jalankan aplikasi Node atau Python sebagai service dengan reverse proxy per subdomain.</p>
-      </article>
-      <article class="rounded-lg border border-slate-200 bg-white p-5 shadow-sm" data-reveal-item data-card-hover>
-        <h3 class="font-semibold text-slate-900">Subdomain sendiri</h3>
-        <p class="mt-2 text-sm text-slate-600">Pilih label subdomain dan akses project lewat HTTPS di <span class="font-medium text-slate-900">&lt;label&gt;.chunk.my.id</span>.</p>
-      </article>
-      <article class="rounded-lg border border-slate-200 bg-white p-5 shadow-sm" data-reveal-item data-card-hover>
-        <h3 class="font-semibold text-slate-900">Limit RAM &amp; CPU</h3>
-        <p class="mt-2 text-sm text-slate-600">Resource tiap user dibatasi lewat systemd slice agar server tetap stabil.</p>
-      </article>
-    </div>
-  </section>
-
-  <section id="cara-mulai" class="scroll-mt-24">
-    <div class="mb-6" data-reveal>
-      <h2 class="text-2xl font-bold text-slate-900">Cara Mulai</h2>
-      <p class="mt-2 text-slate-600">Tiga langkah untuk mulai hosting di Chunk Panel.</p>
-    </div>
-    <div class="grid gap-4 md:grid-cols-3" data-reveal-group>
-      <div class="relative overflow-hidden rounded-lg border border-slate-200 bg-white p-5 shadow-sm" data-reveal-item data-card-hover>
-        <span class="absolute inset-x-0 top-0 h-1 origin-left bg-gradient-to-r from-blue-500 to-emerald-400" data-step-line></span>
-        <span class="text-sm font-semibold text-blue-700">01</span>
-        <h3 class="mt-2 font-semibold text-slate-900">Hubungi WhatsApp</h3>
-        <p class="mt-2 text-sm text-slate-600">Chat admin lewat WhatsApp untuk membahas kebutuhan dan pembuatan akun.</p>
-      </div>
-      <div class="relative overflow-hidden rounded-lg border border-slate-200 bg-white p-5 shadow-sm" data-reveal-item data-card-hover>
-        <span class="absolute inset-x-0 top-0 h-1 origin-left bg-gradient-to-r from-blue-500 to-emerald-400" data-step-line></span>
-        <span class="text-sm font-semibold text-blue-700">02</span>
-        <h3 class="mt-2 font-semibold text-slate-900">Akun dibuat admin</h3>
-        <p class="mt-2 text-sm text-slate-600">Admin membuatkan akun panel dan mengirim kredensial login kepada Anda.</p>
-      </div>
-      <div class="relative overflow-hidden rounded-lg border border-slate-200 bg-white p-5 shadow-sm" data-reveal-item data-card-hover>
-        <span class="absolute inset-x-0 top-0 h-1 origin-left bg-gradient-to-r from-blue-500 to-emerald-400" data-step-line></span>
-        <span class="text-sm font-semibold text-blue-700">03</span>
-        <h3 class="mt-2 font-semibold text-slate-900">Login dan upload</h3>
-        <p class="mt-2 text-sm text-slate-600">Masuk ke akun, upload project lewat SFTP atau file manager, lalu atur subdomain.</p>
-      </div>
-    </div>
-  </section>
-
-  <section id="faq" class="scroll-mt-24">
-    <div class="mb-6" data-reveal>
-      <h2 class="text-2xl font-bold text-slate-900">Pertanyaan Umum</h2>
-    </div>
-    <div class="space-y-3" data-reveal-group>
-      <details class="rounded-lg border border-slate-200 bg-white p-4 shadow-sm" data-faq data-reveal-item>
-        <summary class="flex cursor-pointer list-none items-center justify-between gap-4 font-medium text-slate-900">
-          <span>Bagaimana cara mendapatkan akun?</span>
-          <span class="text-lg leading-none text-slate-400" data-faq-icon aria-hidden="true">+</span>
-        </summary>
-        <div class="overflow-hidden" data-faq-content>
-          <p class="pt-2 text-sm text-slate-600">Hubungi admin via WhatsApp. Akun dibuatkan manual oleh admin, tidak ada pendaftaran mandiri di website.</p>
-        </div>
-      </details>
-      <details class="rounded-lg border border-slate-200 bg-white p-4 shadow-sm" data-faq data-reveal-item>
-        <summary class="flex cursor-pointer list-none items-center justify-between gap-4 font-medium text-slate-900">
-          <span>Bagaimana cara upload project?</span>
-          <span class="text-lg leading-none text-slate-400" data-faq-icon aria-hidden="true">+</span>
-        </summary>
-        <div class="overflow-hidden" data-faq-content>
-          <p class="pt-2 text-sm text-slate-600">Setelah login, Anda bisa upload lewat SFTP di port 2222 atau lewat file manager web di panel.</p>
-        </div>
-      </details>
-      <details class="rounded-lg border border-slate-200 bg-white p-4 shadow-sm" data-faq data-reveal-item>
-        <summary class="flex cursor-pointer list-none items-center justify-between gap-4 font-medium text-slate-900">
-          <span>Apakah bisa memakai subdomain sendiri?</span>
-          <span class="text-lg leading-none text-slate-400" data-faq-icon aria-hidden="true">+</span>
-        </summary>
-        <div class="overflow-hidden" data-faq-content>
-          <p class="pt-2 text-sm text-slate-600">Ya. Anda bisa membuat subdomain di bawah chunk.my.id, misalnya <span class="font-mono">&lt;nama&gt;.chunk.my.id</span>.</p>
-        </div>
-      </details>
-    </div>
-  </section>
-
-  <div class="rounded-xl bg-gradient-to-r from-blue-500/70 via-emerald-400/70 to-blue-500/70 p-px shadow-lg" data-reveal>
-    <section class="relative overflow-hidden rounded-[11px] bg-slate-900 px-6 py-10 text-center text-white sm:px-10">
-      <div class="pointer-events-none absolute -inset-x-24 -top-24 h-56 bg-gradient-to-r from-blue-500/30 via-emerald-400/30 to-blue-500/30 blur-3xl" data-cta-glow></div>
-      <div class="relative">
-        <h2 class="text-2xl font-bold">Siap hosting project Anda?</h2>
-        <p class="mx-auto mt-2 max-w-xl text-slate-300">Hubungi admin via WhatsApp untuk membuat akun dan mulai upload project.</p>
-        <a class="mt-6 inline-flex rounded-md bg-emerald-500 px-5 py-2.5 font-medium text-slate-950 transition duration-300 hover:scale-105 hover:bg-emerald-400" href="{{.WhatsAppURL}}" target="_blank" rel="noopener">Hubungi via WhatsApp</a>
-      </div>
-    </section>
-  </div>
-
-  <footer class="flex flex-wrap items-center justify-between gap-4 border-t border-slate-200 pt-6 text-sm text-slate-500">
-    <span>Chunk Panel</span>
-    <div class="flex items-center gap-4">
-      <a class="hover:text-blue-700" href="#fitur">Fitur</a>
-      <a class="hover:text-blue-700" href="#cara-mulai">Cara Mulai</a>
-      <a class="hover:text-blue-700" href="{{.WhatsAppURL}}" target="_blank" rel="noopener">WhatsApp</a>
-      {{if .User}}
-      <a class="hover:text-blue-700" href="/dashboard">Buka Panel</a>
-      {{else}}
-      <a class="hover:text-blue-700" href="/login">Masuk ke akun</a>
-      {{end}}
     </div>
   </footer>
 </div>

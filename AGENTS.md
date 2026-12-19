@@ -1,0 +1,42 @@
+# AGENTS.md
+
+Chunk Panel: Go single binary hosting panel for root/systemd Linux. SQLite via `modernc.org/sqlite` (no CGO). UI docs and user-facing text are Indonesian; keep new strings Indonesian.
+
+## Commands
+
+- `just check` — required pre-commit check: builds CSS/JS, runs `go test ./...`, `go vet ./...`, and `bash tests/installer_test.sh`.
+- `go test ./internal/web -run TestName` — focused Go test.
+- `go test -race ./internal/web ./internal/fastcgi ./internal/system ./internal/files ./internal/sftpserver` — race checks.
+- `bash tests/installer_test.sh` — installer logic tests; no VM/root needed.
+- `./run-local.sh` — non-root local run using `.local/`; create admin with `./run-local.sh admin create --username admin`. User/systemd operations fail locally without root.
+- `just dev` — Air live reload (`DEV_MODE=1`).
+- `just fmt` — `gofmt -w cmd internal`.
+
+Always rebuild assets after editing `internal/web/src/*` or Tailwind classes in templates: `npm run build:css` and `npm run build:js` (or `just css js`). `internal/web/static/*` is generated and embedded into the binary; commit the rebuilt files.
+
+## Layout
+
+- `cmd/panel/main.go` — CLI entrypoint (`serve`, `admin`, `update`, `uninstall`, `version`).
+- `internal/web` — Gin server, handlers, `html/template` pages, embedded assets, HTTP tests. `pageData` in `server.go` feeds templates.
+- `internal/store` — SQLite queries/models. `internal/db/migrations/*.sql` are embedded and auto-applied in filename order.
+- `internal/system` — systemd slices/units, PHP-FPM, Node/Python apps, MariaDB, runtime versions, quotas.
+- `internal/files` — user home file manager and disk usage/quota.
+- `internal/maintenance` — self-update and uninstall; `install.sh` is the production installer.
+- `internal/sftpserver` — embedded SFTP server.
+- `tests/installer_test.sh` — shell tests for installer helper logic.
+
+## Gotchas
+
+- **Adding a user field:** add migration, update `User`, `userColumns`, `scanUser`, `UpdateLimits`, and the separate hand-written `SessionUser` query in `internal/store/store.go` (easy to miss). Update all limit form/parser callers and tests.
+- **Do not call `runuser`/setuid from the panel.** The service runs with `NoNewPrivileges=true`; per-user app dependency commands must use `systemd-run --quiet --wait --pipe --collect --uid=web_<user> --gid=web_<user> ...` as in `internal/system/app_deps.go`.
+- **Systemd unit is duplicated** in `install.sh` (`install_unit`) and `internal/maintenance/update.go` (`writeUnit`). Change both together.
+- **Admin vs user routing:** admin is management-only and must stay blocked from `/sites`, `/apps`, `/files`, `/databases`, `/account`, `/api/usage` (`withUser`/`withAdmin`). Do not add hosting routes to admin nav.
+- **Sessions:** users are limited to one active session; admin login intentionally replaces the old admin session. Keep `sessions` unique index and behavior intact.
+- **Product invariants:** quota checks count combined sites+apps for `max_subdomains` and `cp_<user>_*` DB size in disk usage; deleting/disabling/uninstalling must keep cleaning OS users, home, apps, PHP configs, and `cp_*` DBs as implemented. Reserved subdomains `portofolio`/`wirelab` and existing DNS records must not be modified.
+- **Secrets:** `db.key` must remain `0600`; never print Cloudflare tokens, DB passwords, or private keys. `WHATSAPP_NUMBER` in production config is a placeholder until replaced.
+
+## Releases
+
+- Version string appears in `install.sh`, `README.md`, `internal/web/templates/admin_update.html`, and `tests/installer_test.sh`; bump all together.
+- Pushing a `v*` tag runs `.github/workflows/release.yml`: tests, builds `linux-amd64`/`linux-arm64`, creates checksums and GitHub release. `just check` must pass before tagging.
+- Installer flags `--check`/`--dry-run` are read-only; `--upgrade` and uninstall touch the live system. Do not run destructive installer commands without explicit confirmation.
