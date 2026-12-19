@@ -3,7 +3,7 @@
 set -Eeuo pipefail
 
 REPO="${CHUNK_PANEL_REPO:-arief05652/chunk-panel}"
-VERSION="${CHUNK_PANEL_VERSION:-v0.8.0}"
+VERSION="${CHUNK_PANEL_VERSION:-v0.8.1}"
 CONFIG_DIR="/etc/hosting-panel"
 CONFIG_FILE="${CONFIG_DIR}/config.env"
 CLOUDFLARE_STATE_FILE="${CONFIG_DIR}/cloudflare.env"
@@ -94,7 +94,7 @@ Opsi:
   --panel-host <host>        Host panel (default: panel.<domain>)
   --http-addr <host:port>    Alamat HTTP panel (default: 127.0.0.1:8080)
   --sftp-port <port>         Port SFTP (default: 2222)
-  --version <tag>            Tag release yang diunduh (default: v0.8.0)
+  --version <tag>            Tag release yang diunduh (default: v0.8.1)
   --cf-api-token <token>     API token atau tunnel token Cloudflare (atau env CF_API_TOKEN)
                              Jika kosong saat interaktif, installer meminta paste token
                              tersembunyi; Enter kosong = lewati tunnel
@@ -108,7 +108,7 @@ Opsi:
   -h, --help                 Tampilkan bantuan ini
 
 Environment:
-  CHUNK_PANEL_VERSION        Tag release (default: v0.8.0)
+  CHUNK_PANEL_VERSION        Tag release (default: v0.8.1)
   CHUNK_PANEL_REPO           Repo GitHub (default: arief05652/chunk-panel)
   ADMIN_USERNAME             Username admin (default: admin)
   WHATSAPP_NUMBER            Nomor WhatsApp landing page
@@ -1238,9 +1238,14 @@ install_php_repo() {
 }
 
 install_php_packages() {
-  local packages=() version
+  local packages=() version skipped=() installed_versions=""
   install_php_repo
   for version in $PHP_VERSIONS; do
+    if ! apt-cache show "php${version}-fpm" >/dev/null 2>&1; then
+      skipped+=("$version")
+      continue
+    fi
+    installed_versions+=" ${version}"
     packages+=(
       "php${version}-fpm" "php${version}-cli" "php${version}-mbstring"
       "php${version}-xml" "php${version}-curl" "php${version}-zip"
@@ -1248,9 +1253,17 @@ install_php_packages() {
       "php${version}-intl"
     )
   done
-  log "Memastikan package PHP-FPM ${PHP_VERSIONS} + ekstensi terpasang..."
+  if ((${#skipped[@]} > 0)); then
+    check_warn "Versi PHP tidak tersedia dari repo untuk distro ini, dilewati: ${skipped[*]}"
+  fi
+  if ((${#packages[@]} == 0)); then
+    check_warn "Repo PHP tidak menyediakan versi yang diminta; memakai package PHP bawaan distro"
+    packages=(php-fpm php-cli php-mbstring php-xml php-curl php-zip php-gd php-mysql php-sqlite3 php-intl)
+    installed_versions=" distro"
+  fi
+  log "Memastikan package PHP-FPM${installed_versions} + ekstensi terpasang..."
   if apt_install_missing "${packages[@]}"; then
-    check_ok "PHP-FPM ${PHP_VERSIONS} + ekstensi terpasang"
+    check_ok "PHP-FPM${installed_versions} + ekstensi terpasang"
   else
     die "gagal memasang package PHP"
   fi

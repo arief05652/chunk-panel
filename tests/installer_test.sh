@@ -265,7 +265,7 @@ DOMAIN_SET=0
 PANEL_HOST_SET=0
 HTTP_ADDR_SET=0
 SFTP_PORT_SET=0
-VERSION="v0.8.0"
+VERSION="v0.8.1"
 NODE_MAJOR="22"
 CF_API_TOKEN_VALUE=""
 resolve_settings
@@ -330,6 +330,24 @@ fix_runtime_permissions "$TMP/runtime"
 [[ "$(stat -c %a "$TMP/runtime/php/alice")" == "750" && "$(stat -c %a "$TMP/runtime/php/alice/8.3")" == "750" ]] && ok "folder user/versi PHP 0750" || fail "folder user/versi PHP 0750"
 [[ "$(stat -c %a "$TMP/runtime/php/alice/php-fpm.conf")" == "640" && "$(stat -c %a "$TMP/runtime/php/alice/8.3/php.ini")" == "640" ]] && ok "config PHP 0640" || fail "config PHP 0640"
 [[ "$(stat -c %a "$TMP/runtime/apps/alice/toko.sh")" == "750" ]] && ok "script app 0750" || fail "script app 0750"
+
+echo "Filter package PHP tersedia"
+(
+  install_php_repo() { return 0; }
+  apt_install_missing() { printf '%s\n' "$*" >"$TMP/php-pkg.log"; }
+  apt-cache() { case "$*" in *php8.5-fpm*) return 0 ;; *) return 1 ;; esac; }
+  PHP_VERSIONS="8.2 8.5"
+  install_php_packages >/dev/null
+  grep -q 'php8.5-fpm' "$TMP/php-pkg.log" && ! grep -q 'php8.2-fpm' "$TMP/php-pkg.log"
+) && ok "versi PHP tidak tersedia dilewati" || fail "versi PHP tidak tersedia dilewati"
+(
+  install_php_repo() { return 0; }
+  apt_install_missing() { printf '%s\n' "$*" >"$TMP/php-pkg-fallback.log"; }
+  apt-cache() { return 1; }
+  PHP_VERSIONS="8.2 8.5"
+  install_php_packages >/dev/null
+  grep -q 'php-fpm php-cli' "$TMP/php-pkg-fallback.log"
+) && ok "fallback package PHP distro" || fail "fallback package PHP distro"
 
 printf '\n%s test lulus, %s gagal\n' "$passed" "$failed"
 ((failed == 0))
