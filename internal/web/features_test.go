@@ -354,6 +354,123 @@ func TestAdminMaxDatabases(t *testing.T) {
 	}
 }
 
+func TestAdminMaxSubdomains(t *testing.T) {
+	env := newTestEnv(t)
+	env.server.dnsConflict = func(context.Context, string, string) (bool, error) { return false, nil }
+	h := env.handler
+	adminCookie := loginAs(t, h, "admin", "password123")
+	adminCSRF := pageCSRF(t, h, "/admin/users", adminCookie)
+
+	rec := doRequest(h, http.MethodPost, "/admin/users", url.Values{
+		"csrf_token":     {adminCSRF},
+		"username":       {"bob"},
+		"password":       {"password123"},
+		"ram_mb":         {"256"},
+		"cpu_percent":    {"50"},
+		"disk_mb":        {"1024"},
+		"max_databases":  {"1"},
+		"max_subdomains": {"2"},
+		"max_tasks":      {"512"},
+	}, []*http.Cookie{adminCookie})
+	if rec.Code != http.StatusSeeOther {
+		t.Fatalf("buat bob = %d %s", rec.Code, rec.Body.String())
+	}
+	bob, _ := env.store.UserByUsername(context.Background(), "bob")
+	if bob.MaxSubdomains != 2 {
+		t.Fatalf("max subdomain user = %d, mau 2", bob.MaxSubdomains)
+	}
+	rec = doRequest(h, http.MethodGet, "/admin/users/bob", nil, []*http.Cookie{adminCookie})
+	if rec.Code != http.StatusOK || !strings.Contains(rec.Body.String(), "Maks Subdomain") || !strings.Contains(rec.Body.String(), "0 / 2") {
+		t.Fatalf("detail user tidak menampilkan kuota subdomain: %d", rec.Code)
+	}
+
+	limits := func(maxSub string) *httptest.ResponseRecorder {
+		return doRequest(h, http.MethodPost, "/admin/users/bob/limits", url.Values{
+			"csrf_token":     {adminCSRF},
+			"ram_mb":         {"256"},
+			"cpu_percent":    {"50"},
+			"disk_mb":        {"1024"},
+			"max_databases":  {"1"},
+			"max_subdomains": {maxSub},
+			"max_tasks":      {"512"},
+		}, []*http.Cookie{adminCookie})
+	}
+	rec = limits("51")
+	if rec.Code != http.StatusBadRequest || !strings.Contains(rec.Body.String(), "maks subdomain harus 0-50") {
+		t.Fatalf("max subdomain 51 harus ditolak: %d %s", rec.Code, rec.Body.String())
+	}
+
+	bobCookie := loginAs(t, h, "bob", "password123")
+	bobCSRF := pageCSRF(t, h, "/sites", bobCookie)
+	rec = doRequest(h, http.MethodPost, "/sites", url.Values{
+		"csrf_token": {bobCSRF}, "label": {"blog"}, "type": {"static"},
+	}, []*http.Cookie{bobCookie})
+	if rec.Code != http.StatusSeeOther {
+		t.Fatalf("buat situs pertama = %d %s", rec.Code, rec.Body.String())
+	}
+	rec = doRequest(h, http.MethodPost, "/apps", url.Values{
+		"csrf_token": {bobCSRF}, "label": {"toko"}, "command": {"node server.js"},
+	}, []*http.Cookie{bobCookie})
+	if rec.Code != http.StatusSeeOther {
+		t.Fatalf("buat app pertama = %d %s", rec.Code, rec.Body.String())
+	}
+	// Situs dan aplikasi dihitung gabungan.
+	rec = doRequest(h, http.MethodPost, "/sites", url.Values{
+		"csrf_token": {bobCSRF}, "label": {"tiga"}, "type": {"static"},
+	}, []*http.Cookie{bobCookie})
+	if rec.Code != http.StatusBadRequest || !strings.Contains(rec.Body.String(), "Kuota subdomain sudah penuh") {
+		t.Fatalf("situs di atas kuota harus ditolak: %d %s", rec.Code, rec.Body.String())
+	}
+	rec = doRequest(h, http.MethodPost, "/apps", url.Values{
+		"csrf_token": {bobCSRF}, "label": {"empat"}, "command": {"node server.js"},
+	}, []*http.Cookie{bobCookie})
+	if rec.Code != http.StatusBadRequest || !strings.Contains(rec.Body.String(), "Kuota subdomain sudah penuh") {
+		t.Fatalf("app di atas kuota harus ditolak: %d %s", rec.Code, rec.Body.String())
+	}
+	rec = doRequest(h, http.MethodGet, "/sites", nil, []*http.Cookie{bobCookie})
+	if rec.Code != http.StatusOK || !strings.Contains(rec.Body.String(), "Subdomain 2 / 2") {
+		t.Fatalf("halaman situs tidak menampilkan pemakaian subdomain: %d", rec.Code)
+	}
+
+	// Menurunkan batas tidak menghapus subdomain lama.
+	rec = limits("0")
+	if rec.Code != http.StatusSeeOther {
+		t.Fatalf("turunkan max subdomain = %d %s", rec.Code, rec.Body.String())
+	}
+	bob, _ = env.store.UserByUsername(context.Background(), "bob")
+	if bob.MaxSubdomains != 0 {
+		t.Fatalf("max subdomain tidak update: %d", bob.MaxSubdomains)
+	}
+	sites, err := env.store.ListSitesByUser(context.Background(), bob.ID)
+	if err != nil || len(sites) != 2 {
+		t.Fatalf("subdomain lama harus tetap ada: len=%d err=%v", len(sites), err)
+	}
+	rec = doRequest(h, http.MethodPost, "/sites", url.Values{
+		"csrf_token": {bobCSRF}, "label": {"tiga"}, "type": {"static"},
+	}, []*http.Cookie{bobCookie})
+	if rec.Code != http.StatusBadRequest || !strings.Contains(rec.Body.String(), "Kuota subdomain sudah penuh") {
+		t.Fatalf("kuota 0 harus memblokir situs: %d %s", rec.Code, rec.Body.String())
+	}
+	rec = limits("3")
+	if rec.Code != http.StatusSeeOther {
+		t.Fatalf("naikkan max subdomain = %d %s", rec.Code, rec.Body.String())
+	}
+	rec = doRequest(h, http.MethodPost, "/sites", url.Values{
+		"csrf_token": {bobCSRF}, "label": {"tiga"}, "type": {"static"},
+	}, []*http.Cookie{bobCookie})
+	if rec.Code != http.StatusSeeOther {
+		t.Fatalf("situs setelah kuota dinaikkan = %d %s", rec.Code, rec.Body.String())
+	}
+	rec = doRequest(h, http.MethodGet, "/account", nil, []*http.Cookie{bobCookie})
+	if rec.Code != http.StatusOK || !strings.Contains(rec.Body.String(), "Maks Subdomain") || !strings.Contains(rec.Body.String(), ">3<") {
+		t.Fatalf("akun user tidak menampilkan batas subdomain: %d", rec.Code)
+	}
+	rec = doRequest(h, http.MethodGet, "/admin/users", nil, []*http.Cookie{adminCookie})
+	if rec.Code != http.StatusOK || !strings.Contains(rec.Body.String(), "3 / 3") {
+		t.Fatalf("daftar user tidak menampilkan pemakaian subdomain: %d", rec.Code)
+	}
+}
+
 func TestPHPMYAdminHostRouting(t *testing.T) {
 	env := newTestEnv(t)
 	root := t.TempDir()

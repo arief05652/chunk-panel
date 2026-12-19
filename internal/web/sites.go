@@ -59,6 +59,11 @@ func (s *Server) renderSites(c *gin.Context, user store.User, sess store.Session
 		c.String(http.StatusInternalServerError, "internal error")
 		return
 	}
+	subdomainUsed, err := s.store.CountSitesByUser(c.Request.Context(), user.ID)
+	if err != nil {
+		log.Printf("hitung subdomain %s: %v", user.Username, err)
+		subdomainUsed = 0
+	}
 	views := make([]siteView, 0, len(sites))
 	for _, site := range sites {
 		if site.Type == "app" {
@@ -89,6 +94,8 @@ func (s *Server) renderSites(c *gin.Context, user store.User, sess store.Session
 		FormPHPVersion: formPHPVersion,
 		PHPVersions:    versions.PHP,
 		Sites:          views,
+		SubdomainUsed:  subdomainUsed,
+		SubdomainMax:   user.MaxSubdomains,
 	})
 }
 
@@ -128,6 +135,16 @@ func (s *Server) handleSiteCreate(c *gin.Context, user store.User, sess store.Se
 	}
 
 	ctx := c.Request.Context()
+	count, err := s.store.CountSitesByUser(ctx, user.ID)
+	if err != nil {
+		log.Printf("hitung subdomain %s: %v", user.Username, err)
+		c.String(http.StatusInternalServerError, "internal error")
+		return
+	}
+	if count >= user.MaxSubdomains {
+		s.renderSites(c, user, sess, http.StatusBadRequest, "Kuota subdomain sudah penuh. Minta admin menambah batas subdomain.", label, siteType, phpVersion, "")
+		return
+	}
 	checkCtx, cancel := context.WithTimeout(ctx, 2*time.Second)
 	conflict, err := s.dnsConflict(checkCtx, s.cfg.Domain, label)
 	cancel()

@@ -4,7 +4,7 @@ Panel hosting berbasis Go single binary untuk Linux. Mengelola user hosting, SFT
 
 Stack: **Gin** + `html/template` + **Tailwind CSS** + **Motion**. Asset CSS/JS di-build saat development/CI lalu di-embed ke binary.
 
-Rencana lengkap: [PLAN.md](PLAN.md). Status: [PROGRESS.md](PROGRESS.md). Release terbaru: `v0.9.4`.
+Rencana lengkap: [PLAN.md](PLAN.md). Status: [PROGRESS.md](PROGRESS.md). Release terbaru: `v0.9.5`.
 
 ## Tentang Panel Ini
 
@@ -19,6 +19,7 @@ Chunk Panel adalah panel hosting mandiri untuk server Linux yang dijalankan seba
 - **Isolasi sistem**: OS user `web_<username>`, home `/home/hosting/<username>`, systemd slice `hosting-<username>.slice`.
 - **File manager**: `/files` responsive + dark mode, buat file baru, upload drag & drop multi-file, edit, rename, hapus, extract zip, dan SFTP embedded port `2222`.
 - **Site static/PHP**: `/sites` dengan label `<label>.chunk.my.id`; pilih versi PHP-FPM per situs (default 8.2–8.5), cek ketersediaan subdomain real-time.
+- **Kuota subdomain**: admin mengatur **Maks Subdomain** per user di detail user (0–50, default 5). Kuota berlaku gabungan untuk situs dan aplikasi. Pemakaian tampil di `/sites`, `/apps`, `/account`, dan daftar user admin.
 - **App Node/Python**: `/apps` dengan port `30000–39999`, systemd unit per app, pilih versi Node via nvm atau Python via uv, start/stop/restart/log, reverse proxy + WebSocket. Python memakai venv `.venv` per app; Node memakai `node_modules` per app. Tombol **Install Dependencies** memasang `requirements.txt` atau `package.json` sebagai user app.
 - **Runtime**: admin dapat install/hapus versi Node.js atau Python dan update tool uv/nvm langsung dari web (`/admin/runtimes`) dengan job background.
 - **Database**: MariaDB di `/databases`: kuota per user dari admin, akun `cp_<username>`, database `cp_<username>_<label>`, dan phpMyAdmin auto-login di `db.chunk.my.id`. Pemakaian disk user menghitung file home + ukuran database `cp_<username>_*` (data + index), dan ikut masuk pengecekan kuota disk.
@@ -45,10 +46,10 @@ Belum tersedia: uji installer di VM fresh dan kuota disk level kernel.
 
 Semua perintah install/update/uninstall dijalankan di server sebagai `root`/`sudo`.
 
-### Install v0.9.4
+### Install v0.9.5
 
 ```bash
-curl -fsSL -o install.sh https://raw.githubusercontent.com/arief05652/chunk-panel/v0.9.4/install.sh
+curl -fsSL -o install.sh https://raw.githubusercontent.com/arief05652/chunk-panel/v0.9.5/install.sh
 sudo bash install.sh --check
 sudo bash install.sh
 ```
@@ -82,7 +83,7 @@ Yang dilakukan installer:
 
 Opsi utama: `--check`, `--upgrade`, `--uninstall`, `--yes`, `--domain`, `--panel-host`, `--http-addr`, `--sftp-port`, `--version`, `--cf-api-token`, `--reconfigure-tunnel`, `--force-dns`, `--admin-user`, `--php/--no-php`, `--node/--no-node`, `--python/--no-python`, `--node-version`.
 
-Env: `CHUNK_PANEL_VERSION` (default `v0.9.4`), `CF_API_TOKEN`, `ADMIN_USERNAME`, `WHATSAPP_NUMBER`, `NODE_MAJOR`, `PHP_VERSIONS`, `NODE_VERSIONS`, `PYTHON_VERSIONS`, `CHUNK_PANEL_REPO`.
+Env: `CHUNK_PANEL_VERSION` (default `v0.9.5`), `CF_API_TOKEN`, `ADMIN_USERNAME`, `WHATSAPP_NUMBER`, `NODE_MAJOR`, `PHP_VERSIONS`, `NODE_VERSIONS`, `PYTHON_VERSIONS`, `CHUNK_PANEL_REPO`.
 
 ### Izin Token Cloudflare
 
@@ -133,7 +134,7 @@ Dari SSH:
 ```bash
 sudo chunk-panel update --check
 sudo chunk-panel update --yes
-sudo chunk-panel update --version v0.9.4 --yes
+sudo chunk-panel update --version v0.9.5 --yes
 sudo chunk-panel update --dry-run
 ```
 
@@ -466,7 +467,7 @@ Local run: set `DATA_DIR` dan `HOSTING_ROOT` ke folder yang bisa ditulis, atau p
 Butuh root + `useradd` + `systemctl`. Jalankan sebagai root di server, atau uji di VM Ubuntu/Debian.
 
 **Preflight installer gagal di cek systemd**
-Pastikan systemd PID 1 (`cat /proc/1/comm` = `systemd`) dan `/run/systemd/system` ada. Installer `v0.9.4` sudah memakai cek direktori yang benar.
+Pastikan systemd PID 1 (`cat /proc/1/comm` = `systemd`) dan `/run/systemd/system` ada. Installer `v0.9.5` sudah memakai cek direktori yang benar.
 
 **Tidak mau ketik token di command line**
 Jalankan `sudo bash install.sh` biasa, lalu paste token saat installer meminta. Input tidak ditampilkan dan tidak disimpan. Jangan taruh token di `.bashrc`.

@@ -110,7 +110,7 @@
   <div class="grid grid-cols-1 gap-5 xl:grid-cols-2">
     <section class="panel-card p-4 sm:p-6">
       <h2 class="text-lg font-semibold text-panel-text">Batas Resource</h2>
-      <p class="mt-1 text-sm text-panel-muted">RAM dan CPU diterapkan ke systemd slice. Disk dipakai file manager dan sesi SFTP baru. Kuota database diatur di sini; admin tidak membuat database user.</p>
+      <p class="mt-1 text-sm text-panel-muted">RAM dan CPU diterapkan ke systemd slice. Disk dipakai file manager dan sesi SFTP baru. Kuota database dan subdomain diatur di sini; admin tidak membuat database user.</p>
       <form method="post" action="/admin/users/{{.Target.Username}}/limits" class="mt-4 grid grid-cols-1 gap-4 sm:grid-cols-2">
         <input type="hidden" name="csrf_token" value="{{.CSRF}}">
         <label class="panel-label">
@@ -129,6 +129,11 @@
           Maks Database
           <input class="panel-input" type="number" name="max_databases" value="{{.Target.MaxDatabases}}" min="0" max="50" required>
           <span class="mt-1 block text-xs font-normal text-panel-muted">Terpakai saat ini: {{.TargetDBCount}} / {{.Target.MaxDatabases}}</span>
+        </label>
+        <label class="panel-label">
+          Maks Subdomain
+          <input class="panel-input" type="number" name="max_subdomains" value="{{.Target.MaxSubdomains}}" min="0" max="50" required>
+          <span class="mt-1 block text-xs font-normal text-panel-muted">Terpakai saat ini: {{.TargetSiteCount}} / {{.Target.MaxSubdomains}}</span>
         </label>
         <label class="panel-label">
           Maks Tasks

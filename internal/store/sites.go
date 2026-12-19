@@ -137,6 +137,13 @@ func (s *Store) DeleteSite(ctx context.Context, id, userID int64) error {
 	return nil
 }
 
+func (s *Store) CountSitesByUser(ctx context.Context, userID int64) (int, error) {
+	var n int
+	err := s.db.QueryRowContext(ctx,
+		`SELECT COUNT(*) FROM sites WHERE user_id = ?`, userID).Scan(&n)
+	return n, err
+}
+
 func (s *Store) CountSitesByUserAndType(ctx context.Context, userID int64, siteType string) (int, error) {
 	var n int
 	err := s.db.QueryRowContext(ctx,

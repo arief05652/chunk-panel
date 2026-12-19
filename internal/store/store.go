@@ -36,12 +36,13 @@ type User struct {
 	CPUPercent    int
 	DiskMB        int
 	MaxDatabases  int
+	MaxSubdomains int
 	MaxTasks      int
 	DBPasswordEnc string
 	CreatedAt     string
 }
 
-const userColumns = `id, username, password_hash, role, disabled, ram_mb, cpu_percent, disk_mb, max_databases, max_tasks, db_password_enc, created_at`
+const userColumns = `id, username, password_hash, role, disabled, ram_mb, cpu_percent, disk_mb, max_databases, max_subdomains, max_tasks, db_password_enc, created_at`
 
 type rowScanner interface {
 	Scan(dest ...any) error
@@ -52,7 +53,7 @@ func scanUser(row rowScanner) (User, error) {
 	var disabled int
 	if err := row.Scan(
 		&u.ID, &u.Username, &u.PasswordHash, &u.Role, &disabled,
-		&u.RAMMB, &u.CPUPercent, &u.DiskMB, &u.MaxDatabases, &u.MaxTasks, &u.DBPasswordEnc, &u.CreatedAt,
+		&u.RAMMB, &u.CPUPercent, &u.DiskMB, &u.MaxDatabases, &u.MaxSubdomains, &u.MaxTasks, &u.DBPasswordEnc, &u.CreatedAt,
 	); err != nil {
 		return User{}, err
 	}
@@ -145,10 +146,10 @@ func (s *Store) UpdatePassword(ctx context.Context, username, passwordHash strin
 	return nil
 }
 
-func (s *Store) UpdateLimits(ctx context.Context, username string, ramMB, cpuPercent, diskMB, maxDatabases, maxTasks int) error {
+func (s *Store) UpdateLimits(ctx context.Context, username string, ramMB, cpuPercent, diskMB, maxDatabases, maxSubdomains, maxTasks int) error {
 	res, err := s.db.ExecContext(ctx,
-		`UPDATE users SET ram_mb = ?, cpu_percent = ?, disk_mb = ?, max_databases = ?, max_tasks = ?, updated_at = datetime('now') WHERE username = ?`,
-		ramMB, cpuPercent, diskMB, maxDatabases, maxTasks, username,
+		`UPDATE users SET ram_mb = ?, cpu_percent = ?, disk_mb = ?, max_databases = ?, max_subdomains = ?, max_tasks = ?, updated_at = datetime('now') WHERE username = ?`,
+		ramMB, cpuPercent, diskMB, maxDatabases, maxSubdomains, maxTasks, username,
 	)
 	if err != nil {
 		return err
@@ -335,14 +336,14 @@ func (s *Store) SessionUser(ctx context.Context, tokenHash string, now time.Time
 	err := s.db.QueryRowContext(ctx, `
 		SELECT s.token_hash, s.user_id, s.csrf_token, s.expires_at, s.ip, s.user_agent, s.last_seen, s.created_at,
 		       u.id, u.username, u.password_hash, u.role, u.disabled,
-		       u.ram_mb, u.cpu_percent, u.disk_mb, u.max_databases, u.max_tasks, u.db_password_enc, u.created_at
+		       u.ram_mb, u.cpu_percent, u.disk_mb, u.max_databases, u.max_subdomains, u.max_tasks, u.db_password_enc, u.created_at
 		FROM sessions s
 		JOIN users u ON u.id = s.user_id
 		WHERE s.token_hash = ?`, tokenHash,
 	).Scan(
 		&sess.TokenHash, &sess.UserID, &sess.CSRF, &expires, &sess.IP, &sess.UserAgent, &lastSeen, &sess.CreatedAt,
 		&u.ID, &u.Username, &u.PasswordHash, &u.Role, &disabled,
-		&u.RAMMB, &u.CPUPercent, &u.DiskMB, &u.MaxDatabases, &u.MaxTasks, &u.DBPasswordEnc, &u.CreatedAt,
+		&u.RAMMB, &u.CPUPercent, &u.DiskMB, &u.MaxDatabases, &u.MaxSubdomains, &u.MaxTasks, &u.DBPasswordEnc, &u.CreatedAt,
 	)
 	if errors.Is(err, sql.ErrNoRows) {
 		return User{}, Session{}, ErrNotFound

@@ -88,6 +88,11 @@
         <span class="mt-1 block text-xs font-normal text-panel-muted">0–50 database.</span>
       </label>
       <label class="panel-label">
+        Maks Subdomain
+        <input class="panel-input" type="number" name="max_subdomains" value="{{.FormMaxSubdomains}}" min="0" max="50" required>
+        <span class="mt-1 block text-xs font-normal text-panel-muted">0–50 situs + aplikasi.</span>
+      </label>
+      <label class="panel-label">
         Maks Tasks
         <input class="panel-input" type="number" name="max_tasks" value="{{.FormMaxTasks}}" min="32" max="4096" required>
         <span class="mt-1 block text-xs font-normal text-panel-muted">32–4096 proses.</span>
@@ -117,7 +122,7 @@
     <div class="flex flex-wrap items-center justify-between gap-2 border-b border-panel-border px-4 py-4 sm:px-6">
       <div>
         <h2 class="text-lg font-semibold text-panel-text">Daftar User</h2>
-        <p class="text-sm text-panel-muted">Pemakaian resource per user. Buka detail untuk mengubah limit dan kuota database.</p>
+        <p class="text-sm text-panel-muted">Pemakaian resource per user. Buka detail untuk mengubah limit, kuota database, dan batas subdomain.</p>
       </div>
       <span class="panel-badge-slate">{{.Summary.Total}} user</span>
     </div>
@@ -132,6 +137,7 @@
             <th>Disk</th>
             <th>Tasks</th>
             <th>Database</th>
+            <th>Subdomain</th>
             <th class="text-right">Aksi</th>
           </tr>
         </thead>
@@ -181,6 +187,9 @@
             <td data-label="Database">
               <span class="panel-badge-slate">{{.DatabaseCount}} / {{.MaxDatabases}}</span>
             </td>
+            <td data-label="Subdomain">
+              <span class="panel-badge-slate">{{.SiteCount}} / {{.MaxSubdomains}}</span>
+            </td>
             <td data-label="Aksi" class="text-right">
               <a class="panel-btn-secondary px-3 py-1.5" href="/admin/users/{{.Username}}">Detail</a>
               <div class="mt-1 text-xs text-panel-muted">{{.Usage.Status}}</div>
@@ -188,7 +197,7 @@
           </tr>
           {{else}}
           <tr>
-            <td class="py-8 text-center text-sm text-panel-muted" colspan="8">Belum ada user.</td>
+            <td class="py-8 text-center text-sm text-panel-muted" colspan="9">Belum ada user.</td>
           </tr>
           {{end}}
         </tbody>

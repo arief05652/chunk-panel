@@ -7,17 +7,19 @@ import (
 )
 
 const (
-	MinRAMMB        = 64
-	MaxRAMMB        = 65536
-	MinCPUPercent   = 1
-	MaxCPUPercent   = 6400
-	MinDiskMB       = 64
-	MaxDiskMB       = 102400
-	MinMaxDatabases = 0
-	MaxMaxDatabases = 50
-	DefaultMaxTasks = 512
-	MinMaxTasks     = 32
-	MaxMaxTasks     = 4096
+	MinRAMMB         = 64
+	MaxRAMMB         = 65536
+	MinCPUPercent    = 1
+	MaxCPUPercent    = 6400
+	MinDiskMB        = 64
+	MaxDiskMB        = 102400
+	MinMaxDatabases  = 0
+	MaxMaxDatabases  = 50
+	MinMaxSubdomains = 0
+	MaxMaxSubdomains = 50
+	DefaultMaxTasks  = 512
+	MinMaxTasks      = 32
+	MaxMaxTasks      = 4096
 )
 
 var usernameRe = regexp.MustCompile(`^[a-z][a-z0-9]{2,15}$`)
@@ -90,6 +92,14 @@ func DatabaseLabel(s string) error {
 func MaxDatabases(n int) error {
 	if n < MinMaxDatabases || n > MaxMaxDatabases {
 		return fmt.Errorf("maks database harus %d-%d", MinMaxDatabases, MaxMaxDatabases)
+	}
+	return nil
+}
+
+// MaxSubdomains memvalidasi kuota maksimal subdomain per user.
+func MaxSubdomains(n int) error {
+	if n < MinMaxSubdomains || n > MaxMaxSubdomains {
+		return fmt.Errorf("maks subdomain harus %d-%d", MinMaxSubdomains, MaxMaxSubdomains)
 	}
 	return nil
 }

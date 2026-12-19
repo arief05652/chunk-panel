@@ -72,6 +72,11 @@ func (s *Server) renderApps(c *gin.Context, user store.User, sess store.Session,
 		c.String(http.StatusInternalServerError, "internal error")
 		return
 	}
+	subdomainUsed, err := s.store.CountSitesByUser(c.Request.Context(), user.ID)
+	if err != nil {
+		log.Printf("hitung subdomain %s: %v", user.Username, err)
+		subdomainUsed = 0
+	}
 	views := make([]appView, 0, len(apps))
 	for _, app := range apps {
 		app.Username = user.Username
@@ -111,6 +116,8 @@ func (s *Server) renderApps(c *gin.Context, user store.User, sess store.Session,
 		FormRuntimeVersion: formRuntimeVersion,
 		NodeVersions:       versions.Node,
 		PythonVersions:     versions.Python,
+		SubdomainUsed:      subdomainUsed,
+		SubdomainMax:       user.MaxSubdomains,
 	})
 }
 
@@ -212,6 +219,16 @@ func (s *Server) handleAppCreate(c *gin.Context, user store.User, sess store.Ses
 	}
 
 	ctx := c.Request.Context()
+	count, err := s.store.CountSitesByUser(ctx, user.ID)
+	if err != nil {
+		log.Printf("hitung subdomain %s: %v", user.Username, err)
+		c.String(http.StatusInternalServerError, "internal error")
+		return
+	}
+	if count >= user.MaxSubdomains {
+		s.renderApps(c, user, sess, http.StatusBadRequest, "Kuota subdomain sudah penuh. Minta admin menambah batas subdomain.", label, rawWorkdir, command, runtime, runtimeVersion, "")
+		return
+	}
 	checkCtx, cancel := context.WithTimeout(ctx, 2*time.Second)
 	conflict, err := s.dnsConflict(checkCtx, s.cfg.Domain, label)
 	cancel()

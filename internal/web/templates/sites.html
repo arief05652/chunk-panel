@@ -9,6 +9,7 @@
         </div>
         <p class="mt-1 max-w-3xl text-sm text-panel-muted">Buat situs static atau PHP dengan subdomain <span class="font-mono">&lt;label&gt;.{{.Domain}}</span>. File situs dikelola lewat File Manager di folder <span class="font-mono">sites/&lt;label&gt;</span>.</p>
       </div>
+      <span class="panel-badge-slate">Subdomain {{.SubdomainUsed}} / {{.SubdomainMax}}</span>
     </div>
     {{if .Notice}}<p class="panel-alert-success mt-4">{{.Notice}}</p>{{end}}
     {{if .Error}}<p class="panel-alert-error mt-4">{{.Error}}</p>{{end}}

@@ -9,6 +9,7 @@
         </div>
         <p class="mt-1 max-w-3xl text-sm text-panel-muted">Jalankan aplikasi di subdomain <span class="font-mono">&lt;label&gt;.{{.Domain}}</span>. Panel menyiapkan service systemd, port, dan reverse proxy otomatis. Untuk dependency, taruh <span class="font-mono">requirements.txt</span> (Python) atau <span class="font-mono">package.json</span> (Node) di working directory lalu klik <span class="font-medium">Install Dependencies</span>.</p>
       </div>
+      <span class="panel-badge-slate">Subdomain {{.SubdomainUsed}} / {{.SubdomainMax}}</span>
     </div>
     {{if .Notice}}<p class="panel-alert-success mt-4">{{.Notice}}</p>{{end}}
     {{if .Error}}<p class="panel-alert-error mt-4">{{.Error}}</p>{{end}}
