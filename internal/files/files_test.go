@@ -158,6 +158,25 @@ func TestCreateFile(t *testing.T) {
 	}
 }
 
+func TestUsageAndQuotaIncludeExtraUsage(t *testing.T) {
+	m, _ := newTestManager(t)
+	m.SetExtraUsage(func(string) (int64, error) { return 600 * 1024, nil })
+	if err := m.WriteText("alice", "a.txt", strings.Repeat("a", 500*1024), 1); !errors.Is(err, ErrQuota) {
+		t.Fatalf("tulis dengan extra usage err = %v, mau ErrQuota", err)
+	}
+	if err := m.WriteText("alice", "a.txt", strings.Repeat("a", 100*1024), 1); err != nil {
+		t.Fatalf("tulis dalam kuota: %v", err)
+	}
+	usage, err := m.Usage("alice")
+	if err != nil || usage != 700*1024 {
+		t.Fatalf("Usage = %d, %v; mau %d", usage, err, 700*1024)
+	}
+	m.SetExtraUsage(func(string) (int64, error) { return 0, errors.New("database mati") })
+	if _, err := m.Usage("alice"); err == nil {
+		t.Fatal("error extra usage harus diteruskan")
+	}
+}
+
 func TestTextLimitAndQuota(t *testing.T) {
 	m, _ := newTestManager(t)
 	big := strings.Repeat("a", int(MaxTextBytes)+1)

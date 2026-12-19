@@ -13,7 +13,11 @@ import (
 	"strings"
 )
 
-var osUserRe = regexp.MustCompile(`^web_[a-z][a-z0-9]{2,15}$`)
+var (
+	osUserRe      = regexp.MustCompile(`^web_[a-z][a-z0-9]{2,15}$`)
+	panelDBRe     = regexp.MustCompile(`^cp_[a-z][a-z0-9]{2,15}_`)
+	panelDBUserRe = regexp.MustCompile(`^cp_[a-z][a-z0-9]{2,15}$`)
+)
 
 type uninstallOptions struct {
 	purge, yes, dryRun, help bool
@@ -83,6 +87,7 @@ func (e *Env) Uninstall(args []string, stdin io.Reader, stdout, stderr io.Writer
 		if opts.purge {
 			logf(stdout, "Mode --purge akan MENGHAPUS PERMANEN:")
 			fmt.Fprintln(stdout, "  - service, unit, slice, service/config PHP-FPM, service/config phpMyAdmin, service/config app, binary, config panel")
+			fmt.Fprintln(stdout, "  - semua database MariaDB panel (cp_*) dan akun cp_*@localhost")
 			fmt.Fprintf(stdout, "  - database/data: %s\n", dataDir)
 			fmt.Fprintf(stdout, "  - home hosting: %s\n", hostRoot)
 			fmt.Fprintf(stdout, "  - OS user web_* yang home-nya berada di %s\n", hostRoot)
@@ -90,8 +95,8 @@ func (e *Env) Uninstall(args []string, stdin io.Reader, stdout, stderr io.Writer
 				return errors.New("dibatalkan")
 			}
 		} else {
-			logf(stdout, "Akan menghapus service, unit, slice, service/config PHP-FPM, service/config phpMyAdmin, service/config app, binary, dan config Chunk Panel.")
-			fmt.Fprintf(stdout, "  Data %s, home %s, dan OS user web_* akan DIPERTAHANKAN.\n", dataDir, hostRoot)
+			logf(stdout, "Akan menghapus service, unit, slice, service/config PHP-FPM, service/config phpMyAdmin, service/config app, database MariaDB panel (cp_* dan akun cp_*), binary, dan config Chunk Panel.")
+			fmt.Fprintf(stdout, "  Data %s, home %s, OS user web_*, dan key db.key/sso.key akan DIPERTAHANKAN.\n", dataDir, hostRoot)
 			if !confirm(stdin, stdout, "Lanjut uninstall? [y/N] ") {
 				return errors.New("dibatalkan")
 			}
@@ -150,8 +155,9 @@ Default:
   service PHP-FPM hosting-php@*.service, unit hosting-php@.service, config
   PHP, service/unit/config phpMyAdmin, service app hosting-app-*.service,
   unit/config app, cloudflared yang dikelola panel, binary chunk-panel,
-  helper lama, dan /etc/hosting-panel/config.env. Database MariaDB, file
-  hosting, OS user web_*, dan key db.key/sso.key TETAP disimpan.
+  helper lama, config.env, dan SEMUA database MariaDB panel (cp_*)
+  beserta akun cp_*@localhost. File hosting, OS user web_*, data panel,
+  dan key db.key/sso.key TETAP disimpan.
 
 Opsi:
   --purge       Hapus juga data panel, home hosting, dan OS user web_* yang dibuat panel
@@ -306,6 +312,8 @@ func (u *uninstaller) run(purge bool) {
 		}
 	}
 
+	u.dropPanelDatabases()
+
 	u.log("Menghapus slice hosting-*.slice...")
 	slices, _ := filepath.Glob(filepath.Join(u.unitDir, "hosting-*.slice"))
 	if len(slices) == 0 {
@@ -373,6 +381,58 @@ func (u *uninstaller) run(purge bool) {
 	}
 }
 
+func quoteMaintIdent(s string) string {
+	return "`" + strings.ReplaceAll(s, "`", "``") + "`"
+}
+
+func quoteMaintString(s string) string {
+	return "'" + strings.ReplaceAll(strings.ReplaceAll(s, "\\", "\\\\"), "'", "''") + "'"
+}
+
+func (u *uninstaller) dropPanelDatabases() {
+	if u.dryRun {
+		fmt.Fprintln(u.stdout, "  [dry-run] mariadb: hapus semua database cp_<user>_* dan akun cp_<user>@localhost")
+		return
+	}
+	u.log("Menghapus database dan akun MariaDB milik panel...")
+	ctx := context.Background()
+	out, err := u.e.Run(ctx, "mariadb", "--batch", "--skip-column-names", "-e", "SHOW DATABASES;")
+	if err != nil {
+		u.warn("gagal membaca database MariaDB; database tidak dihapus: %v", err)
+		return
+	}
+	var sql strings.Builder
+	for _, line := range strings.Split(out, "\n") {
+		name := strings.TrimSpace(line)
+		if !panelDBRe.MatchString(name) {
+			continue
+		}
+		fmt.Fprintf(&sql, "DROP DATABASE IF EXISTS %s;\n", quoteMaintIdent(name))
+	}
+	usersOut, usersErr := u.e.Run(ctx, "mariadb", "--batch", "--skip-column-names", "-e", "SELECT User, Host FROM mysql.user WHERE User LIKE 'cp\\_%';")
+	if usersErr != nil {
+		u.warn("gagal membaca akun database MariaDB: %v", usersErr)
+	} else {
+		for _, line := range strings.Split(usersOut, "\n") {
+			fields := strings.Split(strings.TrimSpace(line), "\t")
+			if len(fields) < 2 || !panelDBUserRe.MatchString(fields[0]) {
+				continue
+			}
+			fmt.Fprintf(&sql, "DROP USER IF EXISTS %s@%s;\n", quoteMaintString(fields[0]), quoteMaintString(fields[1]))
+		}
+	}
+	if sql.Len() == 0 {
+		u.log("Tidak ada database/akun MariaDB panel yang perlu dihapus.")
+		return
+	}
+	sql.WriteString("FLUSH PRIVILEGES;\n")
+	if _, err := u.e.Run(ctx, "mariadb", "-e", sql.String()); err != nil {
+		u.warn("gagal menghapus database/akun MariaDB: %v", err)
+		return
+	}
+	u.log("Database dan akun MariaDB panel dihapus.")
+}
+
 func (u *uninstaller) removePanelUsers() {
 	f, err := os.Open("/etc/passwd")
 	if err != nil {
@@ -416,15 +476,14 @@ func (u *uninstaller) printSummary(purge bool) {
 	fmt.Fprintln(u.stdout)
 	if purge {
 		u.log("Chunk Panel di-uninstall dengan --purge.")
-		fmt.Fprintln(u.stdout, "  Dihapus: service, unit, slice, service/config PHP-FPM, service/config phpMyAdmin, service/config app, cloudflared managed, binary, config, OS user web_*, data, dan home hosting.")
-		fmt.Fprintln(u.stdout, "  Disimpan: database MariaDB (tidak dihapus otomatis).")
+		fmt.Fprintln(u.stdout, "  Dihapus: service, unit, slice, service/config PHP-FPM, service/config phpMyAdmin, service/config app, cloudflared managed, binary, config, database MariaDB (cp_* dan akun cp_*), OS user web_*, data, dan home hosting.")
 		return
 	}
 	u.log("Chunk Panel di-uninstall.")
-	fmt.Fprintln(u.stdout, "  Dihapus   : service, unit, slice, service/config PHP-FPM, service/config phpMyAdmin, service/config app, cloudflared managed, binary, config.")
+	fmt.Fprintln(u.stdout, "  Dihapus   : service, unit, slice, service/config PHP-FPM, service/config phpMyAdmin, service/config app, cloudflared managed, binary, config, database MariaDB (cp_* dan akun cp_*).")
 	fmt.Fprintf(u.stdout, "  Disimpan  : data %s\n", u.dataDir)
 	fmt.Fprintf(u.stdout, "              home %s\n", u.hostRoot)
 	fmt.Fprintln(u.stdout, "              OS user web_* (home dan file tetap ada)")
-	fmt.Fprintln(u.stdout, "              database MariaDB dan key /etc/hosting-panel/db.key, sso.key")
+	fmt.Fprintln(u.stdout, "              key /etc/hosting-panel/db.key, sso.key")
 	fmt.Fprintln(u.stdout, "  Hapus semua: sudo chunk-panel uninstall --purge --yes")
 }

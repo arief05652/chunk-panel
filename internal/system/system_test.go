@@ -439,6 +439,22 @@ func TestRemoveUserCleansLeftoverUnitsAndFiles(t *testing.T) {
 	}
 }
 
+func TestDatabaseUsageSumsOnlyUserDatabases(t *testing.T) {
+	runner := &fakeRunner{sqlOutput: "cp_alice_toko\t1024\ncp_alice_blog\t2048\ncp_bob_toko\t999\nmysql\t100\n"}
+	m := NewManager(t.TempDir(), runner)
+	size, err := m.DatabaseUsage(context.Background(), "alice")
+	if err != nil || size != 3072 {
+		t.Fatalf("DatabaseUsage = %d, %v; mau 3072", size, err)
+	}
+	joined := strings.Join(runner.sqlCalls, "\n")
+	if !strings.Contains(joined, "information_schema.TABLES") {
+		t.Fatalf("SQL tidak membaca information_schema.TABLES:\n%s", joined)
+	}
+	if _, err := m.DatabaseUsage(context.Background(), "Bad"); err == nil {
+		t.Fatal("username invalid harus ditolak")
+	}
+}
+
 func TestDropAllUserDatabasesDropsOnlyPrefix(t *testing.T) {
 	runner := &fakeRunner{sqlOutput: "cp_alice_toko\ncp_alice_blog\ncp_bob_toko\nmysql\n"}
 	m := NewManager(t.TempDir(), runner)

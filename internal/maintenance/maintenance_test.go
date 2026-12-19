@@ -290,7 +290,7 @@ func TestUninstallPurgeAndSafety(t *testing.T) {
 		}
 	}
 	if !strings.Contains(out.String(), "database MariaDB") {
-		t.Fatalf("output purge harus menyebut database MariaDB dipertahankan: %s", out.String())
+		t.Fatalf("output purge harus menyebut database MariaDB dihapus: %s", out.String())
 	}
 
 	// Path berbahaya harus ditolak sebelum menghapus apa pun.
@@ -300,5 +300,49 @@ func TestUninstallPurgeAndSafety(t *testing.T) {
 	writeTestConfig(t, e2.ConfigFile, "/tmp", e2.DefaultHostingRoot)
 	if err := e2.Uninstall([]string{"--purge", "--yes", "--config", e2.ConfigFile}, strings.NewReader(""), &out, &errOut); err == nil {
 		t.Fatal("purge DATA_DIR=/tmp harus ditolak")
+	}
+}
+
+func TestUninstallDropsPanelDatabases(t *testing.T) {
+	e, _, _ := baseTestEnv(t)
+	e.EUID = func() int { return 0 }
+	var calls []string
+	e.Run = func(_ context.Context, name string, args ...string) (string, error) {
+		call := name + " " + strings.Join(args, " ")
+		calls = append(calls, call)
+		if name == "mariadb" {
+			if strings.Contains(call, "SHOW DATABASES") {
+				return "cp_alice_toko\ncp_bob_blog\nmysql\nother_cp_db\n", nil
+			}
+			if strings.Contains(call, "mysql.user") {
+				return "cp_alice\tlocalhost\ncp_bob\tlocalhost\nroot\tlocalhost\n", nil
+			}
+			return "", nil
+		}
+		return "", errors.New("tidak ada")
+	}
+	var out, errOut bytes.Buffer
+	if err := e.Uninstall([]string{"--yes", "--config", e.ConfigFile}, strings.NewReader(""), &out, &errOut); err != nil {
+		t.Fatalf("uninstall: %v", err)
+	}
+	joined := strings.Join(calls, "\n")
+	for _, want := range []string{
+		"DROP DATABASE IF EXISTS `cp_alice_toko`;",
+		"DROP DATABASE IF EXISTS `cp_bob_blog`;",
+		"DROP USER IF EXISTS 'cp_alice'@'localhost';",
+		"DROP USER IF EXISTS 'cp_bob'@'localhost';",
+		"FLUSH PRIVILEGES;",
+	} {
+		if !strings.Contains(joined, want) {
+			t.Errorf("uninstall tidak menjalankan %q:\n%s", want, joined)
+		}
+	}
+	for _, unwanted := range []string{"DROP DATABASE IF EXISTS `other_cp_db`", "DROP USER IF EXISTS 'root'"} {
+		if strings.Contains(joined, unwanted) {
+			t.Errorf("uninstall tidak boleh menjalankan %q:\n%s", unwanted, joined)
+		}
+	}
+	if !strings.Contains(out.String(), "database MariaDB") {
+		t.Fatalf("output uninstall harus menyebut database MariaDB dihapus: %s", out.String())
 	}
 }

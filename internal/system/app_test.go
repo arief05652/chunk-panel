@@ -180,16 +180,74 @@ func TestApplyAppPythonRuntimePath(t *testing.T) {
 	for _, want := range []string{
 		"export PATH='/opt/uv/python/cpython-3.12.7/bin':$PATH",
 		"export UV_PYTHON_INSTALL_DIR=/opt/uv/python",
+		"if [ -x .venv/bin/python ]; then",
+		"export VIRTUAL_ENV=\"$PWD/.venv\"",
 		"exec python3 app.py",
 	} {
 		if !strings.Contains(script, want) {
 			t.Errorf("script python tidak memuat %q:\n%s", want, script)
 		}
 	}
+	joined := strings.Join(runner.calls, "\n")
+	if !strings.Contains(joined, "runuser -u web_alice") || !strings.Contains(joined, "venv --python /opt/uv/python/cpython-3.12.7/bin/python3") {
+		t.Errorf("venv Python tidak dibuat lewat runuser/uv:\n%s", joined)
+	}
 	if err := m.ApplyApp(context.Background(), "alice", "pyapi2", "apps/api", "python3 app.py", 30002, "ruby", "3.12"); err == nil {
 		t.Fatal("runtime tidak dikenal harus ditolak")
 	}
 	if err := m.ApplyApp(context.Background(), "alice", "pyapi2", "apps/api", "python3 app.py", 30002, "python", "3.12;rm -rf /"); err == nil {
 		t.Fatal("versi runtime dengan karakter shell harus ditolak")
+	}
+}
+
+func TestInstallAppDependenciesPythonAndNode(t *testing.T) {
+	root := t.TempDir()
+	runner := &fakeRunner{}
+	m := NewManager(root, runner)
+	m.unitDir = t.TempDir()
+	m.configDir = t.TempDir()
+	m.runtimeBinDir = func(runtime, version string) (string, error) {
+		if runtime == "python" {
+			return "/opt/uv/python/cpython-" + version + "/bin", nil
+		}
+		return "/opt/nvm/versions/node/v" + version + ".1.0/bin", nil
+	}
+	pyDir := filepath.Join(root, "alice", "apps", "api")
+	nodeDir := filepath.Join(root, "alice", "apps", "web")
+	for _, dir := range []string{pyDir, nodeDir} {
+		if err := os.MkdirAll(dir, 0o755); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if err := os.WriteFile(filepath.Join(pyDir, "requirements.txt"), []byte("requests==2.32.0\n"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join(nodeDir, "package.json"), []byte(`{"dependencies":{"express":"^4.19.0"}}`), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join(nodeDir, "package-lock.json"), []byte(`{}`), 0o644); err != nil {
+		t.Fatal(err)
+	}
+
+	if _, err := m.InstallAppDependencies(context.Background(), "alice", "apps/api", "python", "3.12"); err != nil {
+		t.Fatalf("InstallAppDependencies python: %v", err)
+	}
+	if _, err := m.InstallAppDependencies(context.Background(), "alice", "apps/web", "node", "22"); err != nil {
+		t.Fatalf("InstallAppDependencies node: %v", err)
+	}
+	if _, err := m.InstallAppDependencies(context.Background(), "alice", "apps/missing", "python", "3.12"); err == nil {
+		t.Fatal("requirements.txt tidak ada harus gagal")
+	}
+	joined := strings.Join(runner.calls, "\n")
+	for _, want := range []string{
+		"runuser -u web_alice -- sh -c",
+		"venv --python /opt/uv/python/cpython-3.12/bin/python3",
+		"--no-cache pip install --python " + filepath.Join(pyDir, ".venv", "bin", "python") + " -r " + filepath.Join(pyDir, "requirements.txt"),
+		"npm ci --no-audit --no-fund",
+		"npm_config_cache=",
+	} {
+		if !strings.Contains(joined, want) {
+			t.Errorf("install dependency tidak memuat %q:\n%s", want, joined)
+		}
 	}
 }

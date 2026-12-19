@@ -52,8 +52,8 @@ func (m *Manager) appUnitPath(username, label string) string {
 	return filepath.Join(m.unitDir, AppUnitName(username, label))
 }
 
-// ApplyApp menulis script env/run dan unit systemd app, lalu enable dan start.
-func (m *Manager) ApplyApp(ctx context.Context, username, label, workdir, command string, port int, runtime, runtimeVersion string) error {
+// RefreshApp menulis ulang script env/run dan unit systemd app tanpa start/restart.
+func (m *Manager) RefreshApp(ctx context.Context, username, label, workdir, command string, port int, runtime, runtimeVersion string) error {
 	if err := validate.Username(username); err != nil {
 		return err
 	}
@@ -86,6 +86,11 @@ func (m *Manager) ApplyApp(ctx context.Context, username, label, workdir, comman
 			return err
 		}
 	}
+	if runtime == "python" {
+		if err := m.ensurePythonVenv(ctx, username, workdir, runtimeVersion); err != nil {
+			return err
+		}
+	}
 
 	osName := OSUsername(username)
 	appsRoot := filepath.Join(m.configDir, "apps")
@@ -110,6 +115,7 @@ func (m *Manager) ApplyApp(ctx context.Context, username, label, workdir, comman
 		fmt.Fprintf(&script, "export PATH=%s:$PATH\n", shellQuote(binDir))
 		if runtime == "python" {
 			script.WriteString("export UV_PYTHON_INSTALL_DIR=/opt/uv/python\n")
+			script.WriteString("if [ -x .venv/bin/python ]; then\n  export VIRTUAL_ENV=\"$PWD/.venv\"\n  export PATH=\"$PWD/.venv/bin:$PATH\"\nfi\n")
 		}
 	}
 	fmt.Fprintf(&script, "export PORT=%d\nexport HOST=127.0.0.1\nexec %s\n", port, strings.TrimSpace(command))
@@ -163,6 +169,14 @@ WantedBy=multi-user.target
 
 	if _, err := m.runner.Run(ctx, "systemctl", "daemon-reload"); err != nil {
 		return fmt.Errorf("systemctl daemon-reload: %w", err)
+	}
+	return nil
+}
+
+// ApplyApp menulis script env/run dan unit systemd app, lalu enable dan start.
+func (m *Manager) ApplyApp(ctx context.Context, username, label, workdir, command string, port int, runtime, runtimeVersion string) error {
+	if err := m.RefreshApp(ctx, username, label, workdir, command, port, runtime, runtimeVersion); err != nil {
+		return err
 	}
 	service := AppUnitName(username, label)
 	if _, err := m.runner.Run(ctx, "systemctl", "enable", "--now", service); err != nil {

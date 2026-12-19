@@ -3,7 +3,7 @@
 set -Eeuo pipefail
 
 REPO="${CHUNK_PANEL_REPO:-arief05652/chunk-panel}"
-VERSION="${CHUNK_PANEL_VERSION:-v0.9.1}"
+VERSION="${CHUNK_PANEL_VERSION:-v0.9.2}"
 CONFIG_DIR="/etc/hosting-panel"
 CONFIG_FILE="${CONFIG_DIR}/config.env"
 CLOUDFLARE_STATE_FILE="${CONFIG_DIR}/cloudflare.env"
@@ -94,7 +94,7 @@ Opsi:
   --panel-host <host>        Host panel (default: panel.<domain>)
   --http-addr <host:port>    Alamat HTTP panel (default: 127.0.0.1:8080)
   --sftp-port <port>         Port SFTP (default: 2222)
-  --version <tag>            Tag release yang diunduh (default: v0.9.1)
+  --version <tag>            Tag release yang diunduh (default: v0.9.2)
   --cf-api-token <token>     API token atau tunnel token Cloudflare (atau env CF_API_TOKEN)
                              Jika kosong saat interaktif, installer meminta paste token
                              tersembunyi; Enter kosong = lewati tunnel
@@ -108,7 +108,7 @@ Opsi:
   -h, --help                 Tampilkan bantuan ini
 
 Environment:
-  CHUNK_PANEL_VERSION        Tag release (default: v0.9.1)
+  CHUNK_PANEL_VERSION        Tag release (default: v0.9.2)
   CHUNK_PANEL_REPO           Repo GitHub (default: arief05652/chunk-panel)
   ADMIN_USERNAME             Username admin (default: admin)
   WHATSAPP_NUMBER            Nomor WhatsApp landing page

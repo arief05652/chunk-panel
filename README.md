@@ -1,46 +1,215 @@
 # Chunk Panel
 
-Panel hosting berbasis Go single binary untuk Linux. Mengelola user hosting, SFTP, file manager web, hosting static/PHP, app Node/Python, dan subdomain self-service di bawah `chunk.my.id`.
+Panel hosting berbasis Go single binary untuk Linux. Mengelola user hosting, SFTP, file manager web, hosting static/PHP, app Node/Python, database MariaDB, dan subdomain self-service di bawah `chunk.my.id`.
 
 Stack: **Gin** + `html/template` + **Tailwind CSS** + **Motion**. Asset CSS/JS di-build saat development/CI lalu di-embed ke binary.
 
-Rencana lengkap: [PLAN.md](PLAN.md). Status: [PROGRESS.md](PROGRESS.md).
+Rencana lengkap: [PLAN.md](PLAN.md). Status: [PROGRESS.md](PROGRESS.md). Release terbaru: `v0.9.2`.
 
-## Status
+## Tentang Panel Ini
 
-Fase 1–6 dan Fase 8 selesai; Fase 7 hampir lengkap: installer otomatis package runtime + Cloudflare Tunnel/DNS, updater, uninstaller. Release terbaru: `v0.9.1`; tinggal uji installer di VM fresh.
+Chunk Panel adalah panel hosting mandiri untuk server Linux yang dijalankan sebagai root dengan systemd PID 1 dan cgroup v2. Panel menyediakan antarmuka web untuk admin dan user hosting, serta layanan SFTP embedded.
 
-Fitur utama:
+### Fitur Utama
 
-- Login admin/user, session + CSRF, monitoring RAM/CPU/disk/tasks per user (auto-refresh 5 detik di dashboard, fallback cgroup v2). Admin bisa mengatur limit `TasksMax` per user (32–4096).
-- Satu akun hanya boleh punya satu sesi aktif; login baru ditolak sampai logout. Admin punya halaman **Sesi Aktif** (`/admin/sessions`) dengan info IP, perangkat, waktu login, dan tombol paksa logout. CLI darurat: `sudo chunk-panel admin logout --username <user>`.
-- Admin hanya mengelola user, kuota, monitoring, domain & situs (`/admin/sites`), sesi aktif (`/admin/sessions`), runtime (`/admin/runtimes`), dan update panel; fitur hosting hanya untuk role user.
-- Nonaktifkan user akan membekukan proses lewat `systemctl freeze hosting-<user>.slice`; web/SFTP/login ditolak, data tetap tersimpan. Aktifkan kembali menjalankan `systemctl thaw`.
-- Hapus user membersihkan total: semua database MariaDB `cp_<user>_*` + akun DB, unit app/PHP, slice, config, socket, home, OS user, sesi, dan record panel.
-- OS user `web_<username>`, home `/home/hosting/<username>`, systemd slice `hosting-<username>.slice`.
-- File manager `/files` responsive + dark mode: buat file baru, upload drag & drop multi-file, edit, rename, hapus, extract zip, dan SFTP embedded port `2222`.
-- Site static/PHP di `/sites` dengan label `<label>.chunk.my.id`; pilih versi PHP-FPM per situs (default 8.2–8.5), cek ketersediaan subdomain real-time.
-- App Node/Python di `/apps`: port `30000–39999`, systemd unit per app, pilih versi Node via nvm atau Python via uv, start/stop/restart/log, reverse proxy + WebSocket.
-- Admin dapat mengelola runtime di `/admin/runtimes`: install/hapus versi Node.js atau Python, serta update tool uv/nvm langsung dari web dengan job background.
-- Database MariaDB di `/databases`: kuota per user dari admin, akun `cp_<username>`, database `cp_<username>_<label>`, dan phpMyAdmin auto-login di `db.chunk.my.id`.
-- Host router: `panel.chunk.my.id` ke panel; `<label>.chunk.my.id` ke site/app; `db.chunk.my.id` ke phpMyAdmin; host asing/reserved/tak terdaftar 404.
-- Installer otomatis: preflight, PHP multi-versi (Ondrej PPA / deb.sury.org), Node via nvm system-wide, Python via uv, cloudflared, Cloudflare Tunnel/DNS via API token, updater CLI + UI admin `/admin/update`, uninstaller, release GitHub Actions.
+- **Akun dan sesi**: login admin/user, session + CSRF, dan satu akun hanya boleh punya satu sesi aktif. Login baru ditolak sampai logout. Admin punya halaman **Sesi Aktif** (`/admin/sessions`) dengan info IP, perangkat, waktu login, dan tombol paksa logout. CLI darurat: `sudo chunk-panel admin logout --username <user>`.
+- **Monitoring dan limit**: monitoring RAM/CPU/disk/tasks per user (auto-refresh 5 detik di dashboard, fallback cgroup v2). Admin bisa mengatur limit `TasksMax` per user (32–4096).
+- **Manajemen admin**: admin hanya mengelola user, kuota, monitoring, domain & situs (`/admin/sites`), sesi aktif (`/admin/sessions`), runtime (`/admin/runtimes`), dan update panel; fitur hosting hanya untuk role user.
+- **Freeze dan hapus user**: menonaktifkan user membekukan proses lewat `systemctl freeze hosting-<user>.slice`; web/SFTP/login ditolak, data tetap tersimpan. Mengaktifkan kembali menjalankan `systemctl thaw`. Menghapus user membersihkan total: semua database MariaDB `cp_<user>_*` + akun DB, unit app/PHP, slice, config, socket, home, OS user, sesi, dan record panel.
+- **Isolasi sistem**: OS user `web_<username>`, home `/home/hosting/<username>`, systemd slice `hosting-<username>.slice`.
+- **File manager**: `/files` responsive + dark mode, buat file baru, upload drag & drop multi-file, edit, rename, hapus, extract zip, dan SFTP embedded port `2222`.
+- **Site static/PHP**: `/sites` dengan label `<label>.chunk.my.id`; pilih versi PHP-FPM per situs (default 8.2–8.5), cek ketersediaan subdomain real-time.
+- **App Node/Python**: `/apps` dengan port `30000–39999`, systemd unit per app, pilih versi Node via nvm atau Python via uv, start/stop/restart/log, reverse proxy + WebSocket. Python memakai venv `.venv` per app; Node memakai `node_modules` per app. Tombol **Install Dependencies** memasang `requirements.txt` atau `package.json` sebagai user app.
+- **Runtime**: admin dapat install/hapus versi Node.js atau Python dan update tool uv/nvm langsung dari web (`/admin/runtimes`) dengan job background.
+- **Database**: MariaDB di `/databases`: kuota per user dari admin, akun `cp_<username>`, database `cp_<username>_<label>`, dan phpMyAdmin auto-login di `db.chunk.my.id`. Pemakaian disk user menghitung file home + ukuran database `cp_<username>_*` (data + index), dan ikut masuk pengecekan kuota disk.
+- **Router host**: `panel.chunk.my.id` ke panel; `<label>.chunk.my.id` ke site/app; `db.chunk.my.id` ke phpMyAdmin; host asing/reserved/tak terdaftar 404. Record eksplisit `portofolio` dan `wirelab` tidak diubah.
+- **Installer otomatis**: preflight, PHP multi-versi (Ondrej PPA / deb.sury.org), Node via nvm system-wide, Python via uv, cloudflared, Cloudflare Tunnel/DNS via API token, updater CLI + UI admin `/admin/update`, uninstaller, dan release GitHub Actions.
 
 Belum tersedia: uji installer di VM fresh dan kuota disk level kernel.
 
 ## Kebutuhan
 
-Development:
-
-- Go 1.27.3 atau kompatibel (lihat `go.mod`), Node.js LTS + npm, `just` opsional.
-- Tidak perlu CGO (SQLite memakai `modernc.org/sqlite`).
-
-Production:
+**Production:**
 
 - Ubuntu 22.04/24.04/26.04 LTS atau Debian 12/13, `amd64`/`arm64`.
 - systemd PID 1, cgroup v2, akses root, domain aktif di Cloudflare.
 
-## Menjalankan Lokal
+**Development:**
+
+- Go 1.27.3 atau kompatibel (lihat `go.mod`), Node.js LTS + npm, `just` opsional.
+- Tidak perlu CGO (SQLite memakai `modernc.org/sqlite`).
+
+---
+
+## Cara Install (Production)
+
+Semua perintah install/update/uninstall dijalankan di server sebagai `root`/`sudo`.
+
+### Install v0.9.2
+
+```bash
+curl -fsSL -o install.sh https://raw.githubusercontent.com/arief05652/chunk-panel/v0.9.2/install.sh
+sudo bash install.sh --check
+sudo bash install.sh
+```
+
+Non-interaktif:
+
+```bash
+printf 'password-admin-anda\n' | sudo bash install.sh --yes
+```
+
+Install interaktif: cukup jalankan installer, lalu paste API Token atau Tunnel Token Cloudflare saat diminta (input tersembunyi, tidak masuk history/log). Tekan Enter kosong untuk lanjut tanpa tunnel:
+
+```bash
+sudo bash install.sh
+```
+
+Atau non-interaktif lewat env (disarankan supaya token tidak terlihat di `ps`):
+
+```bash
+sudo CF_API_TOKEN="$CF_API_TOKEN" bash install.sh --yes
+```
+
+Yang dilakukan installer:
+
+- Prompt token Cloudflare tersembunyi saat interaktif jika token belum diberikan; Enter kosong = skip tunnel, format salah = diminta paste ulang.
+- Preflight distro/versi, systemd, cgroup v2, arsitektur, port, IP publik vs CGNAT/NAT, dukungan quota filesystem, dan izin token Cloudflare.
+- Install package secara idempotent: PHP-FPM multi-versi + ekstensi (Ondrej PPA di Ubuntu, deb.sury.org di Debian), Node.js via nvm system-wide di `/opt/nvm`, Python via uv di `/opt/uv/python`, dan `cloudflared`. Jika repo PHP belum menyediakan versi tertentu untuk distro (mis. Ubuntu 26.04/resolute), installer melewati versi itu dan memakai PHP bawaan distro.
+- Download binary + checksum, config `0600`, systemd unit, bootstrap admin, dan self-check health/listener.
+- Setup Cloudflare API: zone/account, tunnel, token, ingress `panel` + `*` + fallback 404, DNS CNAME proxied, reserved label dari DNS existing, dan A record `sftp` jika IP publik langsung (bukan CGNAT/NAT).
+- Jika tunnel gagal, panel tetap jalan di localhost dan installer mencetak cara mengulang.
+
+Opsi utama: `--check`, `--upgrade`, `--uninstall`, `--yes`, `--domain`, `--panel-host`, `--http-addr`, `--sftp-port`, `--version`, `--cf-api-token`, `--reconfigure-tunnel`, `--force-dns`, `--admin-user`, `--php/--no-php`, `--node/--no-node`, `--python/--no-python`, `--node-version`.
+
+Env: `CHUNK_PANEL_VERSION` (default `v0.9.2`), `CF_API_TOKEN`, `ADMIN_USERNAME`, `WHATSAPP_NUMBER`, `NODE_MAJOR`, `PHP_VERSIONS`, `NODE_VERSIONS`, `PYTHON_VERSIONS`, `CHUNK_PANEL_REPO`.
+
+### Izin Token Cloudflare
+
+Izin API token Cloudflare: **Account: Cloudflare Tunnel: Edit**, **Zone: DNS: Edit**, **Zone: Zone: Read**. Token API harus **API Token** Cloudflare (format baru `cfut_`/`cfat_` atau format lama 40 karakter), bukan Global API Key. Installer juga menerima **Tunnel Token** Cloudflare (base64 JSON berisi `a`/`t`/`s`, biasanya dari dashboard **Install connector**): token itu hanya dipakai untuk menjalankan `cloudflared`, sedangkan ingress/DNS publik harus diatur manual di dashboard Cloudflare. Token hanya dipakai saat install, tidak ditulis ke config/log. State tunnel non-rahasia di `/etc/hosting-panel/cloudflare.env`; token tunnel di `/etc/cloudflared/tunnel.env` mode `0600`. Saat `--upgrade`, token tidak diminta lagi jika tunnel sudah tersimpan.
+
+### Akses Panel dari Laptop
+
+```bash
+ssh -L 8080:127.0.0.1:8080 user@IP_SERVER
+# buka http://127.0.0.1:8080/login
+```
+
+### Operasional
+
+```bash
+sudo systemctl status hosting-panel
+sudo journalctl -u hosting-panel -f
+```
+
+### Runtime Manual (Opsional)
+
+Installer sudah memasang package runtime. Untuk memasang manual (atau jika memakai `--no-*`):
+
+```bash
+sudo apt-get update
+sudo apt-get install -y php8.2-fpm php8.3-fpm php8.4-fpm php8.5-fpm \
+  php8.2-cli php8.2-mbstring php8.2-xml php8.2-curl php8.2-zip php8.2-gd php8.2-mysql php8.2-sqlite3 php8.2-intl \
+  php8.3-cli php8.3-mbstring php8.3-xml php8.3-curl php8.3-zip php8.3-gd php8.3-mysql php8.3-sqlite3 php8.3-intl \
+  php8.4-cli php8.4-mbstring php8.4-xml php8.4-curl php8.4-zip php8.4-gd php8.4-mysql php8.4-sqlite3 php8.4-intl \
+  php8.5-cli php8.5-mbstring php8.5-xml php8.5-curl php8.5-zip php8.5-gd php8.5-mysql php8.5-sqlite3 php8.5-intl \
+  python3 python3-venv python3-pip
+# Node via nvm system-wide:
+sudo NVM_DIR=/opt/nvm bash -c 'curl -fsSL https://raw.githubusercontent.com/nvm-sh/nvm/v0.40.1/install.sh | bash'
+sudo NVM_DIR=/opt/nvm bash -c '. /opt/nvm/nvm.sh && nvm install 20 && nvm install 22 && nvm install 24'
+# Python via uv:
+curl -LsSf https://astral.sh/uv/install.sh | sudo env UV_INSTALL_DIR=/usr/local/bin sh
+sudo UV_PYTHON_INSTALL_DIR=/opt/uv/python uv python install 3.11 3.12 3.13
+```
+
+---
+
+## Cara Update
+
+Dari UI: menu **Update Panel** (`/admin/update`) -> **Cek Update** -> **Update**.
+
+Dari SSH:
+
+```bash
+sudo chunk-panel update --check
+sudo chunk-panel update --yes
+sudo chunk-panel update --version v0.9.2 --yes
+sudo chunk-panel update --dry-run
+```
+
+Update manual tanpa helper (server lama): jalankan installer mode upgrade sekali.
+
+```bash
+curl -fsSL -o install.sh https://raw.githubusercontent.com/arief05652/chunk-panel/main/install.sh
+sudo bash install.sh --upgrade --yes
+```
+
+---
+
+## Cara Uninstall
+
+```bash
+sudo chunk-panel uninstall --dry-run
+sudo chunk-panel uninstall
+# alias dari installer:
+sudo bash install.sh --uninstall --dry-run
+```
+
+Default: hapus service/unit/slice/PHP/app service+config/binary/config, cloudflared yang dikelola panel (`cloudflared.service`, `/etc/cloudflared/tunnel.env`, `cloudflare.env`), serta semua database MariaDB panel `cp_*` dan akun `cp_*@localhost`. Data panel, home hosting, OS user `web_*`, dan key `db.key`/`sso.key` tetap disimpan. Tunnel/DNS remote di Cloudflare tidak dihapus otomatis.
+
+Purge total data panel:
+
+```bash
+sudo chunk-panel uninstall --purge
+```
+
+`--purge` menghapus data panel, home hosting, dan OS user `web_*` (database MariaDB panel sudah dihapus juga di mode default). Konfirmasi ketik `PURGE`; non-interaktif: `--purge --yes`.
+
+---
+
+## Backup dan Restore
+
+Panduan lengkap: [docs/backup-restore.md](docs/backup-restore.md). Backup mencakup config, database, home user, unit systemd, dan token tunnel; restore wajib memperbaiki ownership `web_<username>` dan mode file rahasia `0600`.
+
+---
+
+## Cloudflare Tunnel
+
+### Otomatis via Installer
+
+Cukup jalankan installer dengan `CF_API_TOKEN` (atau `--cf-api-token`). Installer membuat/memakai tunnel `hosting-panel-*`, mengatur ingress `panel.<domain>` + `*.<domain>` ke panel, upsert CNAME proxied, dan mereservasi label DNS existing. Jika record `panel`/`*` bentrok, installer berhenti; gunakan `--force-dns` hanya setelah backup DNS.
+
+Jika yang Anda punya **Tunnel Token** (bukan API Token), installer tetap bisa dipakai: paste token itu di prompt yang sama. Installer menulis `/etc/cloudflared/tunnel.env`, memasang service `cloudflared`, tetapi **tidak** bisa mengubah ingress/DNS lewat API. Tambahkan Public Hostname di dashboard Cloudflare untuk `panel.<domain>` dan `*.<domain>` ke `http://127.0.0.1:8080`, atau arahkan CNAME `panel` dan `*` ke `<TUNNEL_ID>.cfargotunnel.com` (proxied). Untuk mengulang setup:
+
+```bash
+sudo bash install.sh --upgrade --reconfigure-tunnel --cf-api-token "$CF_API_TOKEN" --yes
+```
+
+Label DNS existing disimpan ke `RESERVED_SUBDOMAINS` di config; label itu tidak bisa dipakai site/app dan host-nya 404.
+
+### Manual
+
+Panduan lengkap: [docs/cloudflare-tunnel.md](docs/cloudflare-tunnel.md). Config contoh: [deploy/cloudflared/config.yml.example](deploy/cloudflared/config.yml.example).
+
+```bash
+cloudflared tunnel login
+cloudflared tunnel create chunk-panel
+cloudflared tunnel list
+TUNNEL_ID=xxxxxxxx-xxxx-xxxx-xxxx-xxxxxxxxxxxx
+sudo install -d -m 0755 /etc/cloudflared
+sudo install -m 0600 ~/.cloudflared/${TUNNEL_ID}.json /etc/cloudflared/${TUNNEL_ID}.json
+sudo install -m 0644 deploy/cloudflared/config.yml.example /etc/cloudflared/config.yml
+sudo sed -i "s/<TUNNEL_ID>/${TUNNEL_ID}/g" /etc/cloudflared/config.yml
+cloudflared --config /etc/cloudflared/config.yml ingress validate
+```
+
+Ingress: `panel.chunk.my.id` dan `*.chunk.my.id` -> `http://127.0.0.1:8080`, fallback `http_status:404`.
+
+DNS Cloudflare: CNAME `panel` dan `*` ke `<TUNNEL_ID>.cfargotunnel.com` (proxied). **Jangan sentuh record eksplisit `portofolio` dan `wirelab`**; record eksplisit menang atas wildcard. Wildcard TLS hanya satu level; `a.b.chunk.my.id` ditolak 404.
+
+---
+
+## Menjalankan Lokal (Development)
 
 ```bash
 just deps
@@ -94,15 +263,16 @@ just admin-reset-password admin
 printf '%s\n' 'passwordbaru123' | go run ./cmd/panel admin reset-password --username admin
 ```
 
-SFTP lokal:
+Catatan lokal: membuat user dan menerapkan limit butuh root karena memanggil `useradd`/`systemctl`. Di local non-root, UI tetap bisa dibuka tetapi aksi tersebut gagal dengan pesan error.
 
-```bash
-sftp -P 2222 admin@127.0.0.1
-```
+### SFTP
 
 SFTP server (port `2222`, bukan lewat Cloudflare Tunnel):
 
 ```bash
+# Lokal:
+sftp -P 2222 admin@127.0.0.1
+
 # Dari LAN yang sama dengan server:
 sftp -P 2222 <username>@192.168.1.100
 
@@ -114,7 +284,7 @@ sftp -P 2222 <username>@sftp.chunk.my.id
 
 FileZilla/WinSCP: protokol **SFTP**, host server, port `2222`, username/password panel. Server ini di belakang NAT, jadi installer tidak membuat A record `sftp`; buat manual di Cloudflare (DNS-only) setelah port forward siap.
 
-Catatan lokal: membuat user dan menerapkan limit butuh root karena memanggil `useradd`/`systemctl`. Di local non-root, UI tetap bisa dibuka tetapi aksi tersebut gagal dengan pesan error.
+---
 
 ## Konfigurasi
 
@@ -150,6 +320,8 @@ WHATSAPP_NUMBER=6281234567890
 PORT_RANGE=30000-39999
 ```
 
+---
+
 ## CLI
 
 ```text
@@ -159,144 +331,17 @@ commands:
   serve                          jalankan panel HTTP
   admin create                   buat admin pertama
   admin reset-password           reset password user
+  admin logout                   paksa logout / cabut sesi user
+  update                         update panel ke release terbaru
+  uninstall                      uninstall panel (opsi --purge)
   version                        tampilkan versi
 ```
 
 Password dibaca dari stdin. Di terminal diminta dua kali tanpa echo; di pipe/script baris pertama dipakai.
 
-## Install, Update, Uninstall
+---
 
-### Install v0.9.1
-
-```bash
-curl -fsSL -o install.sh https://raw.githubusercontent.com/arief05652/chunk-panel/v0.9.1/install.sh
-sudo bash install.sh --check
-sudo bash install.sh
-```
-
-Non-interaktif:
-
-```bash
-printf 'password-admin-anda\n' | sudo bash install.sh --yes
-```
-
-Install interaktif: cukup jalankan installer, lalu paste API Token atau Tunnel Token Cloudflare saat diminta (input tersembunyi, tidak masuk history/log). Tekan Enter kosong untuk lanjut tanpa tunnel:
-
-```bash
-sudo bash install.sh
-```
-
-Atau non-interaktif lewat env (disarankan supaya token tidak terlihat di `ps`):
-
-```bash
-sudo CF_API_TOKEN="$CF_API_TOKEN" bash install.sh --yes
-```
-
-Installer sekarang otomatis:
-
-- Prompt token Cloudflare tersembunyi saat interaktif jika token belum diberikan; Enter kosong = skip tunnel, format salah = diminta paste ulang.
-- Preflight distro/versi, systemd, cgroup v2, arsitektur, port, IP publik vs CGNAT/NAT, dukungan quota filesystem, dan izin token Cloudflare.
-- Install package secara idempotent: PHP-FPM multi-versi + ekstensi (Ondrej PPA di Ubuntu, deb.sury.org di Debian), Node.js via nvm system-wide di `/opt/nvm`, Python via uv di `/opt/uv/python`, dan `cloudflared`. Jika repo PHP belum menyediakan versi tertentu untuk distro (mis. Ubuntu 26.04/resolute), installer melewati versi itu dan memakai PHP bawaan distro.
-- Download binary + checksum, config `0600`, systemd unit, bootstrap admin, dan self-check health/listener.
-- Setup Cloudflare API: zone/account, tunnel, token, ingress `panel` + `*` + fallback 404, DNS CNAME proxied, reserved label dari DNS existing, dan A record `sftp` jika IP publik langsung (bukan CGNAT/NAT).
-- Jika tunnel gagal, panel tetap jalan di localhost dan installer mencetak cara mengulang.
-
-Opsi utama: `--check`, `--upgrade`, `--uninstall`, `--yes`, `--domain`, `--panel-host`, `--http-addr`, `--sftp-port`, `--version`, `--cf-api-token`, `--reconfigure-tunnel`, `--force-dns`, `--admin-user`, `--php/--no-php`, `--node/--no-node`, `--python/--no-python`, `--node-version`.
-
-Env: `CHUNK_PANEL_VERSION` (default `v0.9.1`), `CF_API_TOKEN`, `ADMIN_USERNAME`, `WHATSAPP_NUMBER`, `NODE_MAJOR`, `PHP_VERSIONS`, `NODE_VERSIONS`, `PYTHON_VERSIONS`, `CHUNK_PANEL_REPO`.
-
-Izin API token Cloudflare: **Account: Cloudflare Tunnel: Edit**, **Zone: DNS: Edit**, **Zone: Zone: Read**. Token API harus **API Token** Cloudflare (format baru `cfut_`/`cfat_` atau format lama 40 karakter), bukan Global API Key. Installer juga menerima **Tunnel Token** Cloudflare (base64 JSON berisi `a`/`t`/`s`, biasanya dari dashboard **Install connector**): token itu hanya dipakai untuk menjalankan `cloudflared`, sedangkan ingress/DNS publik harus diatur manual di dashboard Cloudflare. Token hanya dipakai saat install, tidak ditulis ke config/log. State tunnel non-rahasia di `/etc/hosting-panel/cloudflare.env`; token tunnel di `/etc/cloudflared/tunnel.env` mode `0600`. Saat `--upgrade`, token tidak diminta lagi jika tunnel sudah tersimpan.
-
-Akses panel dari laptop:
-
-```bash
-ssh -L 8080:127.0.0.1:8080 user@IP_SERVER
-# buka http://127.0.0.1:8080/login
-```
-
-Operasional:
-
-```bash
-sudo systemctl status hosting-panel
-sudo journalctl -u hosting-panel -f
-```
-
-### Update
-
-Dari UI: menu **Update Panel** (`/admin/update`) -> **Cek Update** -> **Update**.
-
-Dari SSH:
-
-```bash
-sudo chunk-panel update --check
-sudo chunk-panel update --yes
-sudo chunk-panel update --version v0.9.1 --yes
-sudo chunk-panel update --dry-run
-```
-
-Update manual tanpa helper (server lama): jalankan installer mode upgrade sekali.
-
-```bash
-curl -fsSL -o install.sh https://raw.githubusercontent.com/arief05652/chunk-panel/main/install.sh
-sudo bash install.sh --upgrade --yes
-```
-
-### Uninstall
-
-```bash
-sudo chunk-panel uninstall --dry-run
-sudo chunk-panel uninstall
-# alias dari installer:
-sudo bash install.sh --uninstall --dry-run
-```
-
-Default: hapus service/unit/slice/PHP/app service+config/binary/config, dan cloudflared yang dikelola panel (`cloudflared.service`, `/etc/cloudflared/tunnel.env`, `cloudflare.env`); database MariaDB, data, home, OS user `web_*`, dan key `db.key`/`sso.key` tetap. Tunnel/DNS remote di Cloudflare tidak dihapus otomatis.
-
-### Backup dan Restore
-
-Panduan lengkap: [docs/backup-restore.md](docs/backup-restore.md). Backup mencakup config, database, home user, unit systemd, dan token tunnel; restore wajib memperbaiki ownership `web_<username>` dan mode file rahasia `0600`.
-
-```bash
-sudo chunk-panel uninstall --purge
-```
-
-`--purge` menghapus data, home, dan OS user `web_*` (database MariaDB tetap tidak dihapus otomatis). Konfirmasi ketik `PURGE`; non-interaktif: `--purge --yes`.
-
-## Cloudflare Tunnel
-
-### Otomatis via installer
-
-Cukup jalankan installer dengan `CF_API_TOKEN` (atau `--cf-api-token`). Installer membuat/memakai tunnel `hosting-panel-*`, mengatur ingress `panel.<domain>` + `*.<domain>` ke panel, upsert CNAME proxied, dan mereservasi label DNS existing. Jika record `panel`/`*` bentrok, installer berhenti; gunakan `--force-dns` hanya setelah backup DNS.
-
-Jika yang Anda punya **Tunnel Token** (bukan API Token), installer tetap bisa dipakai: paste token itu di prompt yang sama. Installer menulis `/etc/cloudflared/tunnel.env`, memasang service `cloudflared`, tetapi **tidak** bisa mengubah ingress/DNS lewat API. Tambahkan Public Hostname di dashboard Cloudflare untuk `panel.<domain>` dan `*.<domain>` ke `http://127.0.0.1:8080`, atau arahkan CNAME `panel` dan `*` ke `<TUNNEL_ID>.cfargotunnel.com` (proxied). Untuk mengulang setup:
-
-```bash
-sudo bash install.sh --upgrade --reconfigure-tunnel --cf-api-token "$CF_API_TOKEN" --yes
-```
-
-Label DNS existing disimpan ke `RESERVED_SUBDOMAINS` di config; label itu tidak bisa dipakai site/app dan host-nya 404.
-
-### Manual
-
-Panduan lengkap: [docs/cloudflare-tunnel.md](docs/cloudflare-tunnel.md). Config contoh: [deploy/cloudflared/config.yml.example](deploy/cloudflared/config.yml.example).
-
-```bash
-cloudflared tunnel login
-cloudflared tunnel create chunk-panel
-cloudflared tunnel list
-TUNNEL_ID=xxxxxxxx-xxxx-xxxx-xxxx-xxxxxxxxxxxx
-sudo install -d -m 0755 /etc/cloudflared
-sudo install -m 0600 ~/.cloudflared/${TUNNEL_ID}.json /etc/cloudflared/${TUNNEL_ID}.json
-sudo install -m 0644 deploy/cloudflared/config.yml.example /etc/cloudflared/config.yml
-sudo sed -i "s/<TUNNEL_ID>/${TUNNEL_ID}/g" /etc/cloudflared/config.yml
-cloudflared --config /etc/cloudflared/config.yml ingress validate
-```
-
-Ingress: `panel.chunk.my.id` dan `*.chunk.my.id` -> `http://127.0.0.1:8080`, fallback `http_status:404`.
-
-DNS Cloudflare: CNAME `panel` dan `*` ke `<TUNNEL_ID>.cfargotunnel.com` (proxied). **Jangan sentuh record eksplisit `portofolio` dan `wirelab`**; record eksplisit menang atas wildcard. Wildcard TLS hanya satu level; `a.b.chunk.my.id` ditolak 404.
-
-## Perintah Testing
+## Testing
 
 Lokal/CI:
 
@@ -330,24 +375,6 @@ Server setelah install/update:
 /usr/local/bin/chunk-panel version
 sudo systemctl status hosting-panel --no-pager
 curl -fsS http://127.0.0.1:8080/healthz
-```
-
-Installer sudah memasang package runtime. Untuk memasang manual (atau jika memakai `--no-*`):
-
-```bash
-sudo apt-get update
-sudo apt-get install -y php8.2-fpm php8.3-fpm php8.4-fpm php8.5-fpm \
-  php8.2-cli php8.2-mbstring php8.2-xml php8.2-curl php8.2-zip php8.2-gd php8.2-mysql php8.2-sqlite3 php8.2-intl \
-  php8.3-cli php8.3-mbstring php8.3-xml php8.3-curl php8.3-zip php8.3-gd php8.3-mysql php8.3-sqlite3 php8.3-intl \
-  php8.4-cli php8.4-mbstring php8.4-xml php8.4-curl php8.4-zip php8.4-gd php8.4-mysql php8.4-sqlite3 php8.4-intl \
-  php8.5-cli php8.5-mbstring php8.5-xml php8.5-curl php8.5-zip php8.5-gd php8.5-mysql php8.5-sqlite3 php8.5-intl \
-  python3 python3-venv python3-pip
-# Node via nvm system-wide:
-sudo NVM_DIR=/opt/nvm bash -c 'curl -fsSL https://raw.githubusercontent.com/nvm-sh/nvm/v0.40.1/install.sh | bash'
-sudo NVM_DIR=/opt/nvm bash -c '. /opt/nvm/nvm.sh && nvm install 20 && nvm install 22 && nvm install 24'
-# Python via uv:
-curl -LsSf https://astral.sh/uv/install.sh | sudo env UV_INSTALL_DIR=/usr/local/bin sh
-sudo UV_PYTHON_INSTALL_DIR=/opt/uv/python uv python install 3.11 3.12 3.13
 ```
 
 Tes host routing:
@@ -428,6 +455,8 @@ Cek uninstaller:
 sudo chunk-panel uninstall --dry-run
 ```
 
+---
+
 ## Troubleshooting
 
 **Gagal membuat direktori `/var/lib/hosting-panel` / permission denied**
@@ -437,7 +466,7 @@ Local run: set `DATA_DIR` dan `HOSTING_ROOT` ke folder yang bisa ditulis, atau p
 Butuh root + `useradd` + `systemctl`. Jalankan sebagai root di server, atau uji di VM Ubuntu/Debian.
 
 **Preflight installer gagal di cek systemd**
-Pastikan systemd PID 1 (`cat /proc/1/comm` = `systemd`) dan `/run/systemd/system` ada. Installer `v0.9.1` sudah memakai cek direktori yang benar.
+Pastikan systemd PID 1 (`cat /proc/1/comm` = `systemd`) dan `/run/systemd/system` ada. Installer `v0.9.2` sudah memakai cek direktori yang benar.
 
 **Tidak mau ketik token di command line**
 Jalankan `sudo bash install.sh` biasa, lalu paste token saat installer meminta. Input tidak ditampilkan dan tidak disimpan. Jangan taruh token di `.bashrc`.
@@ -462,6 +491,9 @@ Pastikan runtime terpasang: `ls /usr/sbin/php-fpm*` untuk PHP, `ls /opt/nvm/vers
 
 **Admin ingin memantau domain semua user**
 Buka menu **Domain & Situs** (`/admin/sites`). Ringkasan jumlah domain ada di dashboard admin dan daftar domain per user ada di detail user.
+
+**Install dependency Python/Node gagal**
+Pastikan `requirements.txt` (Python) atau `package.json` (Node) ada di working directory app. Klik **Install Dependencies** di `/apps`; status dan log ada di baris aplikasi. Install berjalan sebagai user `web_<username>`, bukan root.
 
 **App 502 atau tidak mau jalan**
 Cek `systemctl status hosting-app-<user>-<label>.service`, `journalctl -u hosting-app-<user>-<label>.service -n 100`, script `/etc/hosting-panel/apps/<user>/<label>.sh`, workdir, dan start command. Pastikan app listen di `HOST=127.0.0.1` dan `PORT` dari environment.
@@ -507,6 +539,8 @@ Pastikan service listen di port `2222` (`ss -ltnp | grep ':2222'`), firewall/sec
 
 **Menu Update Panel tidak aktif**
 Binary `/usr/local/bin/chunk-panel` belum terpasang atau tidak executable. Jalankan installer mode upgrade (`install.sh --upgrade --yes`), lalu menu UI aktif.
+
+---
 
 ## Roadmap
 

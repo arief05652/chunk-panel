@@ -80,6 +80,7 @@ type Manager struct {
 	maxUploadBytes int64
 	reservedMu     sync.Mutex
 	reserved       map[string]int64
+	extraUsage     func(username string) (int64, error)
 }
 
 func NewManager(hostingRoot string, owner OwnerFunc) *Manager {
@@ -92,6 +93,18 @@ func NewManager(hostingRoot string, owner OwnerFunc) *Manager {
 		maxUploadBytes: MaxUploadBytes,
 		reserved:       map[string]int64{},
 	}
+}
+
+// SetExtraUsage menambahkan pemakaian di luar home user (mis. database) ke usage dan kuota.
+func (m *Manager) SetExtraUsage(fn func(username string) (int64, error)) {
+	m.extraUsage = fn
+}
+
+func (m *Manager) extraUsageBytes(username string) (int64, error) {
+	if m.extraUsage == nil {
+		return 0, nil
+	}
+	return m.extraUsage(username)
 }
 
 func (m *Manager) addReserved(username string, delta int64) {
@@ -113,7 +126,11 @@ func (m *Manager) quotaSnapshot(root *os.Root, username string) (int64, int64, e
 	if err != nil {
 		return 0, 0, err
 	}
-	return usage, m.reserved[username], nil
+	extra, err := m.extraUsageBytes(username)
+	if err != nil {
+		return 0, 0, err
+	}
+	return usage + extra, m.reserved[username], nil
 }
 
 func (m *Manager) lock(username string) func() {
@@ -411,7 +428,15 @@ func (m *Manager) Usage(username string) (int64, error) {
 		return 0, err
 	}
 	defer root.Close()
-	return rootUsage(root)
+	usage, err := rootUsage(root)
+	if err != nil {
+		return 0, err
+	}
+	extra, err := m.extraUsageBytes(username)
+	if err != nil {
+		return 0, err
+	}
+	return usage + extra, nil
 }
 
 func (m *Manager) Mkdir(username, p string) error {

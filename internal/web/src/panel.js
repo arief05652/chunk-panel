@@ -13,6 +13,7 @@ export function initPanel() {
   initSubdomainCheck();
   initRuntimeVersionSelect();
   initRuntimeJobWait();
+  initAppDepsPolling();
   initSiteTypeToggle();
   initSecretToggle();
 }
@@ -62,6 +63,47 @@ function initRuntimeJobWait() {
       // Coba lagi selama job berjalan.
     }
     window.setTimeout(poll, 2000);
+  };
+  window.setTimeout(poll, 1000);
+}
+
+function initAppDepsPolling() {
+  const nodes = Array.from(document.querySelectorAll('[data-deps-job][data-running="true"]'));
+  if (!nodes.length) return;
+  const poll = async () => {
+    let anyRunning = false;
+    for (const node of nodes) {
+      const id = node.dataset.depsJob;
+      if (!id) continue;
+      try {
+        const res = await fetch(`/apps/install-deps/status?id=${encodeURIComponent(id)}`, {
+          cache: "no-store",
+          credentials: "same-origin",
+          headers: { Accept: "application/json" },
+        });
+        if (res.redirected && new URL(res.url, window.location.origin).pathname === "/login") {
+          window.location.href = "/login";
+          return;
+        }
+        const contentType = res.headers.get("content-type") || "";
+        if (!res.ok || !contentType.includes("application/json")) {
+          anyRunning = true;
+          continue;
+        }
+        const data = await res.json();
+        const message = node.querySelector("[data-deps-message]");
+        if (message && data.message) message.textContent = data.message;
+        if (data.running) {
+          anyRunning = true;
+        } else {
+          window.location.reload();
+          return;
+        }
+      } catch {
+        anyRunning = true;
+      }
+    }
+    if (anyRunning) window.setTimeout(poll, 2000);
   };
   window.setTimeout(poll, 1000);
 }

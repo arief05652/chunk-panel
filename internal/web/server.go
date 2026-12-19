@@ -54,11 +54,14 @@ type HostingManager interface {
 	ProvisionUser(ctx context.Context, username string) error
 	ApplySlice(ctx context.Context, username string, ramMB, cpuPercent, maxTasks int) error
 	ApplyDiskQuota(ctx context.Context, username string, diskMB int) error
+	DatabaseUsage(ctx context.Context, username string) (int64, error)
 	Usage(ctx context.Context, username string) (system.Usage, error)
 	ApplyPHP(ctx context.Context, username string, ramMB int, version string) error
 	DisablePHP(ctx context.Context, username string) error
 	DisablePHPVersion(ctx context.Context, username, version string) error
 	ApplyApp(ctx context.Context, username, label, workdir, command string, port int, runtime, runtimeVersion string) error
+	RefreshApp(ctx context.Context, username, label, workdir, command string, port int, runtime, runtimeVersion string) error
+	InstallAppDependencies(ctx context.Context, username, workdir, runtime, runtimeVersion string) (string, error)
 	RuntimeVersions() system.RuntimeVersions
 	RuntimeToolVersions(ctx context.Context) (uvVersion, nvmVersion string)
 	InstallRuntime(ctx context.Context, runtime, version string) error
@@ -109,6 +112,8 @@ type Server struct {
 	disconnectSFTP   func(username string)
 	runtimeMu        sync.Mutex
 	runtimeJob       *runtimeJobState
+	appDepsMu        sync.Mutex
+	appDeps          map[int64]*appDepsJob
 }
 
 type ssoToken struct {
@@ -334,6 +339,16 @@ func NewWithFiles(cfg config.Config, st *store.Store, hosting HostingManager, fm
 	if fm == nil {
 		return nil, errors.New("file manager wajib diisi")
 	}
+	fm.SetExtraUsage(func(username string) (int64, error) {
+		ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
+		defer cancel()
+		size, err := hosting.DatabaseUsage(ctx, username)
+		if err != nil {
+			log.Printf("hitung pemakaian database %s: %v", username, err)
+			return 0, nil
+		}
+		return size, nil
+	})
 	templates, err := parseTemplates()
 	if err != nil {
 		return nil, err
@@ -409,6 +424,8 @@ func NewWithFiles(cfg config.Config, st *store.Store, hosting HostingManager, fm
 	engine.POST("/apps/restart", s.withUser(s.handleAppRestart))
 	engine.POST("/apps/delete", s.withUser(s.handleAppDelete))
 	engine.GET("/apps/logs", s.withUser(s.handleAppLogs))
+	engine.POST("/apps/install-deps", s.withUser(s.handleAppInstallDeps))
+	engine.GET("/apps/install-deps/status", s.withUser(s.handleAppDepsStatus))
 	engine.GET("/files", s.withUser(s.handleFiles))
 	engine.POST("/files/mkdir", s.withUser(s.handleFilesMkdir))
 	engine.POST("/files/create", s.withUser(s.handleFilesCreate))

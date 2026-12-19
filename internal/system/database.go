@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"strconv"
 	"strings"
 
 	"github.com/arief05652/chunk-panel/internal/validate"
@@ -98,6 +99,36 @@ func (m *Manager) DropDatabaseUser(ctx context.Context, username string) error {
 	account := quoteSQLString(DBUsername(username))
 	sql := fmt.Sprintf("DROP USER IF EXISTS %s@'localhost';\nFLUSH PRIVILEGES;\n", account)
 	return m.runMariaDB(ctx, sql)
+}
+
+// DatabaseUsage menghitung total ukuran database cp_<username>_* dalam byte.
+func (m *Manager) DatabaseUsage(ctx context.Context, username string) (int64, error) {
+	if err := validate.Username(username); err != nil {
+		return 0, err
+	}
+	sr, ok := m.runner.(SQLRunner)
+	if !ok {
+		return 0, errors.New("runner tidak mendukung SQL stdin")
+	}
+	sql := "SELECT table_schema, COALESCE(SUM(data_length + index_length), 0) FROM information_schema.TABLES GROUP BY table_schema;\n"
+	out, err := sr.RunSQL(ctx, "mariadb", sql, "--batch", "--skip-column-names")
+	if err != nil {
+		return 0, fmt.Errorf("mariadb: %w", err)
+	}
+	prefix := "cp_" + username + "_"
+	var total int64
+	for _, line := range strings.Split(out, "\n") {
+		fields := strings.SplitN(strings.TrimSpace(line), "\t", 2)
+		if len(fields) != 2 || !strings.HasPrefix(fields[0], prefix) {
+			continue
+		}
+		size, err := strconv.ParseInt(strings.TrimSpace(fields[1]), 10, 64)
+		if err != nil {
+			return 0, fmt.Errorf("ukuran database %s tidak valid: %w", fields[0], err)
+		}
+		total += size
+	}
+	return total, nil
 }
 
 // DropDatabase menghapus database user.

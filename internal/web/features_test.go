@@ -267,6 +267,31 @@ func TestDatabaseLifecycleQuotaAndSSO(t *testing.T) {
 	}
 }
 
+func TestDiskUsageIncludesDatabaseUsage(t *testing.T) {
+	env := newTestEnv(t)
+	createSiteUser(t, env, "alice")
+	if err := env.files.WriteText("alice", "a.txt", "x", 1024); err != nil {
+		t.Fatal(err)
+	}
+	env.hosting.databaseUsage = map[string]int64{"alice": 2 << 20}
+	cookie := loginAs(t, env.handler, "alice", "password123")
+	rec := doRequest(env.handler, http.MethodGet, "/api/usage", nil, []*http.Cookie{cookie})
+	if rec.Code != http.StatusOK {
+		t.Fatalf("GET /api/usage = %d %s", rec.Code, rec.Body.String())
+	}
+	var view usageView
+	if err := json.Unmarshal(rec.Body.Bytes(), &view); err != nil {
+		t.Fatal(err)
+	}
+	if view.DiskDisplay != "2.0 MB" {
+		t.Fatalf("disk display = %q, mau 2.0 MB (file + database)", view.DiskDisplay)
+	}
+	rec = doRequest(env.handler, http.MethodGet, "/files", nil, []*http.Cookie{cookie})
+	if rec.Code != http.StatusOK || !strings.Contains(rec.Body.String(), "2.0 MB") {
+		t.Fatalf("file manager tidak menampilkan usage database: %d", rec.Code)
+	}
+}
+
 func TestAdminMaxDatabases(t *testing.T) {
 	env := newTestEnv(t)
 	h := env.handler

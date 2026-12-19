@@ -42,6 +42,8 @@ type fakeHosting struct {
 	failQuota         error
 	usage             map[string]system.Usage
 	usageErr          error
+	databaseUsage     map[string]int64
+	failDBUsage       error
 	phpApplied        map[string]int
 	phpVersions       map[string]string
 	phpDisabled       []string
@@ -49,6 +51,10 @@ type fakeHosting struct {
 	failPHP           error
 	runtimeVersions   system.RuntimeVersions
 	appsApplied       map[string]fakeAppCall
+	appRefreshed      []string
+	appDepsInstalled  []string
+	appDepsOutput     string
+	failAppDeps       error
 	appActions        []string
 	appStatus         map[string]string
 	appLogs           map[string]string
@@ -91,6 +97,19 @@ func (f *fakeHosting) ApplyApp(_ context.Context, username, label, workdir, comm
 	f.appsApplied[appKey(username, label)] = fakeAppCall{username: username, label: label, workdir: workdir, command: command, port: port, runtime: runtime, runtimeVersion: runtimeVersion}
 	f.appStatus[appKey(username, label)] = "active"
 	return nil
+}
+
+func (f *fakeHosting) RefreshApp(_ context.Context, username, label, _, _ string, _ int, _, _ string) error {
+	f.appRefreshed = append(f.appRefreshed, appKey(username, label))
+	return nil
+}
+
+func (f *fakeHosting) InstallAppDependencies(_ context.Context, username, _, runtime, runtimeVersion string) (string, error) {
+	if f.failAppDeps != nil {
+		return "", f.failAppDeps
+	}
+	f.appDepsInstalled = append(f.appDepsInstalled, username+":"+runtime+":"+runtimeVersion)
+	return f.appDepsOutput, nil
 }
 
 func (f *fakeHosting) StartApp(_ context.Context, username, label string) error {
@@ -223,6 +242,13 @@ func (f *fakeHosting) ApplyDiskQuota(_ context.Context, username string, diskMB 
 	}
 	f.diskQuotas[username] = diskMB
 	return nil
+}
+
+func (f *fakeHosting) DatabaseUsage(_ context.Context, username string) (int64, error) {
+	if f.failDBUsage != nil {
+		return 0, f.failDBUsage
+	}
+	return f.databaseUsage[username], nil
 }
 
 func (f *fakeHosting) EnsureDatabaseUser(_ context.Context, username, password string) error {

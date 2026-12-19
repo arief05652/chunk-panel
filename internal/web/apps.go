@@ -29,6 +29,7 @@ type appView struct {
 	Running      bool
 	StatusLabel  string
 	RuntimeLabel string
+	DepsJob      *appDepsView
 }
 
 func appStatusLabel(status string) (string, bool) {
@@ -74,7 +75,9 @@ func (s *Server) renderApps(c *gin.Context, user store.User, sess store.Session,
 	views := make([]appView, 0, len(apps))
 	for _, app := range apps {
 		app.Username = user.Username
-		views = append(views, s.appViewFor(c.Request.Context(), app))
+		view := s.appViewFor(c.Request.Context(), app)
+		view.DepsJob = s.appDepsSnapshot(app.ID)
+		views = append(views, view)
 	}
 	versions := s.hosting.RuntimeVersions()
 	if formRuntime == "" {
@@ -127,6 +130,9 @@ func (s *Server) handleApps(c *gin.Context, user store.User, sess store.Session)
 	}
 	if c.Query("restarted") == "1" {
 		notice = "Aplikasi di-restart."
+	}
+	if c.Query("deps") == "started" {
+		notice = "Install dependency dimulai. Status akan diperbarui otomatis."
 	}
 	s.renderApps(c, user, sess, http.StatusOK, "", "", "", "", "", "", notice)
 }

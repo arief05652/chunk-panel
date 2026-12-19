@@ -7,7 +7,7 @@
           <h2 class="text-xl font-bold text-panel-text">Aplikasi</h2>
           <span class="panel-badge-blue">Node / Python</span>
         </div>
-        <p class="mt-1 max-w-3xl text-sm text-panel-muted">Jalankan aplikasi di subdomain <span class="font-mono">&lt;label&gt;.{{.Domain}}</span>. Panel menyiapkan service systemd, port, dan reverse proxy otomatis.</p>
+        <p class="mt-1 max-w-3xl text-sm text-panel-muted">Jalankan aplikasi di subdomain <span class="font-mono">&lt;label&gt;.{{.Domain}}</span>. Panel menyiapkan service systemd, port, dan reverse proxy otomatis. Untuk dependency, taruh <span class="font-mono">requirements.txt</span> (Python) atau <span class="font-mono">package.json</span> (Node) di working directory lalu klik <span class="font-medium">Install Dependencies</span>.</p>
       </div>
     </div>
     {{if .Notice}}<p class="panel-alert-success mt-4">{{.Notice}}</p>{{end}}
@@ -80,6 +80,17 @@
               <a class="font-medium text-panel-accent hover:underline" href="{{.URL}}" target="_blank" rel="noopener">{{.Hostname}}</a>
               <div class="mt-1 font-mono text-xs text-panel-muted">{{.Workdir}} · port {{.Port}}</div>
               {{if .RuntimeLabel}}<div class="mt-1 text-xs text-panel-muted">{{.RuntimeLabel}}</div>{{end}}
+              {{if .DepsJob}}
+              <div class="mt-1 max-w-sm text-xs {{if .DepsJob.Error}}text-red-600 dark:text-red-400{{else}}text-panel-muted{{end}}" data-deps-job="{{.ID}}" data-running="{{.DepsJob.Running}}">
+                <span data-deps-message>{{.DepsJob.Message}}</span>
+                {{if .DepsJob.Log}}
+                <details class="mt-1">
+                  <summary class="cursor-pointer font-medium text-panel-muted">Log install</summary>
+                  <pre class="mt-1 max-h-40 overflow-auto whitespace-pre-wrap break-all rounded-lg bg-slate-950 p-2 text-[11px] leading-relaxed text-slate-100">{{.DepsJob.Log}}</pre>
+                </details>
+                {{end}}
+              </div>
+              {{end}}
             </td>
             <td data-label="Status">
               <span class="panel-badge {{if .Running}}panel-badge-green{{else}}panel-badge-slate{{end}}">{{.StatusLabel}}</span>
@@ -88,6 +99,13 @@
             <td data-label="Aksi" class="text-right">
               <div class="flex flex-wrap items-center justify-end gap-2">
                 <a class="panel-btn-secondary px-3 py-1.5" href="/apps/logs?id={{.ID}}">Log</a>
+                {{if or (eq .Runtime "python") (eq .Runtime "node")}}
+                <form method="post" action="/apps/install-deps" class="inline-flex">
+                  <input type="hidden" name="csrf_token" value="{{$.CSRF}}">
+                  <input type="hidden" name="id" value="{{.ID}}">
+                  <button class="panel-btn-secondary px-3 py-1.5" type="submit" {{if and .DepsJob .DepsJob.Running}}disabled{{end}}>Install Dependencies</button>
+                </form>
+                {{end}}
                 <form method="post" action="/apps/start" class="inline-flex">
                   <input type="hidden" name="csrf_token" value="{{$.CSRF}}">
                   <input type="hidden" name="id" value="{{.ID}}">
