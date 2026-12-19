@@ -676,8 +676,15 @@ func (s *Server) handleLoginPost(c *gin.Context) {
 	}
 	now := s.now()
 	if active, err := s.store.ActiveSessionByUser(c.Request.Context(), user.ID, now); err == nil {
-		s.renderLogin(c, http.StatusConflict, activeSessionMessage(active), username)
-		return
+		if user.Role != "admin" {
+			s.renderLogin(c, http.StatusConflict, activeSessionMessage(active), username)
+			return
+		}
+		if _, err := s.store.DeleteSessionByUserID(c.Request.Context(), user.ID); err != nil {
+			log.Printf("hapus sesi admin lama %s: %v", username, err)
+			c.String(http.StatusInternalServerError, "internal error")
+			return
+		}
 	} else if !errors.Is(err, store.ErrNotFound) {
 		log.Printf("cek sesi aktif %s: %v", username, err)
 		c.String(http.StatusInternalServerError, "internal error")
@@ -702,8 +709,14 @@ func (s *Server) handleLoginPost(c *gin.Context) {
 	if len(userAgent) > 255 {
 		userAgent = userAgent[:255]
 	}
-	if err := s.store.CreateSession(c.Request.Context(), auth.HashToken(token), user.ID, csrf, expires, ip, userAgent); err != nil {
-		if errors.Is(err, store.ErrSessionActive) {
+	createErr := s.store.CreateSession(c.Request.Context(), auth.HashToken(token), user.ID, csrf, expires, ip, userAgent)
+	if errors.Is(createErr, store.ErrSessionActive) && user.Role == "admin" {
+		if _, delErr := s.store.DeleteSessionByUserID(c.Request.Context(), user.ID); delErr == nil {
+			createErr = s.store.CreateSession(c.Request.Context(), auth.HashToken(token), user.ID, csrf, expires, ip, userAgent)
+		}
+	}
+	if createErr != nil {
+		if errors.Is(createErr, store.ErrSessionActive) {
 			if active, findErr := s.store.ActiveSessionByUser(c.Request.Context(), user.ID, now); findErr == nil {
 				s.renderLogin(c, http.StatusConflict, activeSessionMessage(active), username)
 				return
@@ -711,7 +724,7 @@ func (s *Server) handleLoginPost(c *gin.Context) {
 			s.renderLogin(c, http.StatusConflict, "Akun ini sedang dipakai di perangkat lain. Logout dulu di perangkat tersebut.", username)
 			return
 		}
-		log.Printf("simpan session: %v", err)
+		log.Printf("simpan session: %v", createErr)
 		c.String(http.StatusInternalServerError, "internal error")
 		return
 	}

@@ -4,7 +4,7 @@ Panel hosting berbasis Go single binary untuk Linux. Mengelola user hosting, SFT
 
 Stack: **Gin** + `html/template` + **Tailwind CSS** + **Motion**. Asset CSS/JS di-build saat development/CI lalu di-embed ke binary.
 
-Rencana lengkap: [PLAN.md](PLAN.md). Status: [PROGRESS.md](PROGRESS.md). Release terbaru: `v0.9.2`.
+Rencana lengkap: [PLAN.md](PLAN.md). Status: [PROGRESS.md](PROGRESS.md). Release terbaru: `v0.9.3`.
 
 ## Tentang Panel Ini
 
@@ -12,7 +12,7 @@ Chunk Panel adalah panel hosting mandiri untuk server Linux yang dijalankan seba
 
 ### Fitur Utama
 
-- **Akun dan sesi**: login admin/user, session + CSRF, dan satu akun hanya boleh punya satu sesi aktif. Login baru ditolak sampai logout. Admin punya halaman **Sesi Aktif** (`/admin/sessions`) dengan info IP, perangkat, waktu login, dan tombol paksa logout. CLI darurat: `sudo chunk-panel admin logout --username <user>`.
+- **Akun dan sesi**: login admin/user, session + CSRF, dan satu akun hanya boleh punya satu sesi aktif. Login baru ke akun user yang sedang dipakai ditolak sampai logout. Khusus admin, login baru otomatis menggantikan sesi admin lama. Admin punya halaman **Sesi Aktif** (`/admin/sessions`) dengan info IP, perangkat, waktu login, dan tombol paksa logout. CLI darurat: `sudo chunk-panel admin logout --username <user>`.
 - **Monitoring dan limit**: monitoring RAM/CPU/disk/tasks per user (auto-refresh 5 detik di dashboard, fallback cgroup v2). Admin bisa mengatur limit `TasksMax` per user (32–4096).
 - **Manajemen admin**: admin hanya mengelola user, kuota, monitoring, domain & situs (`/admin/sites`), sesi aktif (`/admin/sessions`), runtime (`/admin/runtimes`), dan update panel; fitur hosting hanya untuk role user.
 - **Freeze dan hapus user**: menonaktifkan user membekukan proses lewat `systemctl freeze hosting-<user>.slice`; web/SFTP/login ditolak, data tetap tersimpan. Mengaktifkan kembali menjalankan `systemctl thaw`. Menghapus user membersihkan total: semua database MariaDB `cp_<user>_*` + akun DB, unit app/PHP, slice, config, socket, home, OS user, sesi, dan record panel.
@@ -45,10 +45,10 @@ Belum tersedia: uji installer di VM fresh dan kuota disk level kernel.
 
 Semua perintah install/update/uninstall dijalankan di server sebagai `root`/`sudo`.
 
-### Install v0.9.2
+### Install v0.9.3
 
 ```bash
-curl -fsSL -o install.sh https://raw.githubusercontent.com/arief05652/chunk-panel/v0.9.2/install.sh
+curl -fsSL -o install.sh https://raw.githubusercontent.com/arief05652/chunk-panel/v0.9.3/install.sh
 sudo bash install.sh --check
 sudo bash install.sh
 ```
@@ -82,7 +82,7 @@ Yang dilakukan installer:
 
 Opsi utama: `--check`, `--upgrade`, `--uninstall`, `--yes`, `--domain`, `--panel-host`, `--http-addr`, `--sftp-port`, `--version`, `--cf-api-token`, `--reconfigure-tunnel`, `--force-dns`, `--admin-user`, `--php/--no-php`, `--node/--no-node`, `--python/--no-python`, `--node-version`.
 
-Env: `CHUNK_PANEL_VERSION` (default `v0.9.2`), `CF_API_TOKEN`, `ADMIN_USERNAME`, `WHATSAPP_NUMBER`, `NODE_MAJOR`, `PHP_VERSIONS`, `NODE_VERSIONS`, `PYTHON_VERSIONS`, `CHUNK_PANEL_REPO`.
+Env: `CHUNK_PANEL_VERSION` (default `v0.9.3`), `CF_API_TOKEN`, `ADMIN_USERNAME`, `WHATSAPP_NUMBER`, `NODE_MAJOR`, `PHP_VERSIONS`, `NODE_VERSIONS`, `PYTHON_VERSIONS`, `CHUNK_PANEL_REPO`.
 
 ### Izin Token Cloudflare
 
@@ -133,7 +133,7 @@ Dari SSH:
 ```bash
 sudo chunk-panel update --check
 sudo chunk-panel update --yes
-sudo chunk-panel update --version v0.9.2 --yes
+sudo chunk-panel update --version v0.9.3 --yes
 sudo chunk-panel update --dry-run
 ```
 
@@ -466,7 +466,7 @@ Local run: set `DATA_DIR` dan `HOSTING_ROOT` ke folder yang bisa ditulis, atau p
 Butuh root + `useradd` + `systemctl`. Jalankan sebagai root di server, atau uji di VM Ubuntu/Debian.
 
 **Preflight installer gagal di cek systemd**
-Pastikan systemd PID 1 (`cat /proc/1/comm` = `systemd`) dan `/run/systemd/system` ada. Installer `v0.9.2` sudah memakai cek direktori yang benar.
+Pastikan systemd PID 1 (`cat /proc/1/comm` = `systemd`) dan `/run/systemd/system` ada. Installer `v0.9.3` sudah memakai cek direktori yang benar.
 
 **Tidak mau ketik token di command line**
 Jalankan `sudo bash install.sh` biasa, lalu paste token saat installer meminta. Input tidak ditampilkan dan tidak disimpan. Jangan taruh token di `.bashrc`.

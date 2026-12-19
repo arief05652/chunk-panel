@@ -6,7 +6,7 @@
       <div>
         <p class="text-xs font-semibold uppercase tracking-wider text-panel-accent">Monitoring Admin</p>
         <h2 class="mt-1 text-xl font-bold text-panel-text">Sesi Aktif</h2>
-        <p class="mt-1 max-w-3xl text-sm text-panel-muted">Satu akun hanya boleh punya satu sesi aktif. Login baru ke akun yang sedang dipakai akan ditolak sampai sesi lama logout atau dipaksa logout di sini.</p>
+        <p class="mt-1 max-w-3xl text-sm text-panel-muted">Satu akun hanya boleh punya satu sesi aktif. Login baru ke akun user yang sedang dipakai akan ditolak sampai sesi lama logout atau dipaksa logout di sini. Khusus akun admin, login baru otomatis menggantikan sesi admin lama.</p>
       </div>
       <span class="panel-badge-slate">{{len .Sessions}} sesi aktif</span>
     </div>
