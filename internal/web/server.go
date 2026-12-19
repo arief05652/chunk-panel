@@ -115,6 +115,8 @@ type Server struct {
 	runtimeJob       *runtimeJobState
 	appDepsMu        sync.Mutex
 	appDeps          map[int64]*appDepsJob
+	siteJobsMu       sync.Mutex
+	siteJobs         map[int64]*appDepsJob
 }
 
 type ssoToken struct {
@@ -264,8 +266,12 @@ type pageData struct {
 	BackQuery          string
 	Notice             string
 	Sites              []siteView
+	Frameworks         []siteFrameworkOption
 	FormLabel          string
 	FormType           string
+	FormFramework      string
+	FormDocRoot        string
+	SiteDetail         *siteDetailView
 	Apps               []appView
 	FormWorkdir        string
 	FormCommand        string
@@ -423,6 +429,10 @@ func NewWithFiles(cfg config.Config, st *store.Store, hosting HostingManager, fm
 	engine.GET("/sites", s.withUser(s.handleSites))
 	engine.POST("/sites", s.withUser(s.handleSiteCreate))
 	engine.POST("/sites/delete", s.withUser(s.handleSiteDelete))
+	engine.GET("/sites/detail", s.withUser(s.handleSiteDetail))
+	engine.POST("/sites/action", s.withUser(s.handleSiteAction))
+	engine.POST("/sites/services", s.withUser(s.handleSiteServices))
+	engine.GET("/sites/jobs/status", s.withUser(s.handleSiteJobStatus))
 	engine.GET("/apps", s.withUser(s.handleApps))
 	engine.POST("/apps", s.withUser(s.handleAppCreate))
 	engine.POST("/apps/start", s.withUser(s.handleAppStart))
@@ -486,6 +496,7 @@ func parseTemplates() (map[string]*template.Template, error) {
 		"dashboard":       {"templates/layout.html", "templates/dashboard.html"},
 		"account":         {"templates/layout.html", "templates/account.html"},
 		"sites":           {"templates/layout.html", "templates/sites.html"},
+		"site_detail":     {"templates/layout.html", "templates/site_detail.html"},
 		"apps":            {"templates/layout.html", "templates/apps.html"},
 		"app_logs":        {"templates/layout.html", "templates/app_logs.html"},
 		"files":           {"templates/layout.html", "templates/files_tree.html", "templates/files.html"},

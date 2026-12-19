@@ -340,13 +340,18 @@ echo "Filter package PHP tersedia"
   install_php_packages >/dev/null
   grep -q 'php8.5-fpm' "$TMP/php-pkg.log" && ! grep -q 'php8.2-fpm' "$TMP/php-pkg.log"
 ) && ok "versi PHP tidak tersedia dilewati" || fail "versi PHP tidak tersedia dilewati"
+if grep -q 'php8.5-bcmath' "$TMP/php-pkg.log" && grep -q 'php8.5-opcache' "$TMP/php-pkg.log"; then
+  ok "ekstensi bcmath dan opcache ikut dipasang"
+else
+  fail "ekstensi bcmath dan opcache ikut dipasang"
+fi
 (
   install_php_repo() { return 0; }
   apt_install_missing() { printf '%s\n' "$*" >"$TMP/php-pkg-fallback.log"; }
   apt-cache() { return 1; }
   PHP_VERSIONS="8.2 8.5"
   install_php_packages >/dev/null
-  grep -q 'php-fpm php-cli' "$TMP/php-pkg-fallback.log"
+  grep -q 'php-fpm php-cli' "$TMP/php-pkg-fallback.log" && grep -q 'php-bcmath' "$TMP/php-pkg-fallback.log"
 ) && ok "fallback package PHP distro" || fail "fallback package PHP distro"
 
 echo "Cari binary php-fpm"
@@ -364,6 +369,75 @@ if got="$(find_php_fpm_bin "$TMP/php-a" "$TMP/php-b")" && [[ "$got" == "$TMP/php
   ok "pilih php-fpm versi tertinggi"
 else
   fail "pilih php-fpm versi tertinggi"
+fi
+
+echo "Install Composer (mock curl/php)"
+mkdir -p "$TMP/composer-mock" "$TMP/composer-tmp"
+cat >"$TMP/composer-mock/curl" <<'EOF'
+#!/bin/sh
+out=""
+url=""
+while [ $# -gt 0 ]; do
+  case "$1" in
+    -o) out="$2"; shift 2 ;;
+    http*) url="$1"; shift ;;
+    *) shift ;;
+  esac
+done
+case "$url" in
+  *installer.sig) printf 'checksum-ok' >"$out" ;;
+  *) printf '<?php echo "installer";' >"$out" ;;
+esac
+EOF
+cat >"$TMP/composer-mock/php" <<'EOF'
+#!/bin/sh
+if [ "$1" = "-r" ]; then
+  printf 'checksum-ok'
+  exit 0
+fi
+if [ "$1" = "--version" ]; then
+  printf 'Composer version 2.8.0\n'
+  exit 0
+fi
+if [ "$1" = "--version" ] || [ "$2" = "--version" ]; then
+  printf 'Composer version 2.8.0\n'
+  exit 0
+fi
+for arg in "$@"; do
+  case "$arg" in
+    --install-dir=*)
+      dir="${arg#--install-dir=}"
+      mkdir -p "$dir"
+      printf '#!/bin/sh\nprintf "Composer version 2.8.0\\n"\n' >"$dir/composer"
+      chmod 0755 "$dir/composer"
+      ;;
+  esac
+done
+EOF
+chmod 0755 "$TMP/composer-mock/curl" "$TMP/composer-mock/php"
+if (
+  export PATH="$TMP/composer-mock:/usr/bin:/bin"
+  TMP_DIR="$TMP/composer-tmp"
+  COMPOSER_BIN_DIR="$TMP/composer-bin"
+  apt_install_missing() { return 0; }
+  install_composer >/dev/null
+  [[ -x "$TMP/composer-bin/composer" ]]
+); then
+  ok "installer Composer memverifikasi checksum dan memasang binary"
+else
+  fail "installer Composer memverifikasi checksum dan memasang binary"
+fi
+if (
+  export PATH="$TMP/composer-mock:/usr/bin:/bin"
+  TMP_DIR="$TMP/composer-tmp"
+  COMPOSER_BIN_DIR="$TMP/composer-bad"
+  apt_install_missing() { return 0; }
+  php() { printf 'checksum-salah'; }
+  install_composer >/dev/null 2>&1
+); then
+  fail "checksum Composer salah harus ditolak"
+else
+  ok "checksum Composer salah harus ditolak"
 fi
 
 printf '\n%s test lulus, %s gagal\n' "$passed" "$failed"

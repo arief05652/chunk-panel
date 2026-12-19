@@ -5,9 +5,9 @@
       <div>
         <div class="flex flex-wrap items-center gap-2">
           <h2 class="text-xl font-bold text-panel-text">Aplikasi</h2>
-          <span class="panel-badge-blue">Node / Python</span>
+          <span class="panel-badge-blue">Node / Python / PHP / Custom</span>
         </div>
-        <p class="mt-1 max-w-3xl text-sm text-panel-muted">Jalankan aplikasi di subdomain <span class="font-mono">&lt;label&gt;.{{.Domain}}</span>. Panel menyiapkan service systemd, port, dan reverse proxy otomatis. Untuk dependency, taruh <span class="font-mono">requirements.txt</span> (Python) atau <span class="font-mono">package.json</span> (Node) di working directory lalu klik <span class="font-medium">Install Dependencies</span>.</p>
+        <p class="mt-1 max-w-3xl text-sm text-panel-muted">Jalankan aplikasi di subdomain <span class="font-mono">&lt;label&gt;.{{.Domain}}</span>. Panel menyiapkan service systemd, port, dan reverse proxy otomatis. Dependency: <span class="font-mono">requirements.txt</span> (Python), <span class="font-mono">package.json</span> (Node), atau <span class="font-mono">composer.json</span> (PHP). Runtime <span class="font-medium">Custom</span> menjalankan command apa pun yang tersedia di server atau binary yang diunggah.</p>
       </div>
       <span class="panel-badge-slate">Subdomain {{.SubdomainUsed}} / {{.SubdomainMax}}</span>
     </div>
@@ -31,6 +31,8 @@
         <select class="panel-input" name="runtime" data-runtime-select>
           <option value="node" {{if eq .FormRuntime "node"}}selected{{end}}>Node.js</option>
           <option value="python" {{if eq .FormRuntime "python"}}selected{{end}}>Python</option>
+          <option value="php" {{if eq .FormRuntime "php"}}selected{{end}}>PHP CLI</option>
+          <option value="custom" {{if eq .FormRuntime "custom"}}selected{{end}}>Custom / System</option>
         </select>
       </label>
       <label class="panel-label sm:col-span-1 lg:col-span-2">
@@ -42,11 +44,15 @@
           {{range .PythonVersions}}
           <option value="{{.}}" data-runtime="python" {{if and (eq $.FormRuntime "python") (eq . $.FormRuntimeVersion)}}selected{{end}}>Python {{.}}</option>
           {{end}}
-          {{if and (not .NodeVersions) (not .PythonVersions)}}
-          <option value="">Belum tersedia</option>
+          {{range .PHPVersions}}
+          <option value="{{.}}" data-runtime="php" {{if and (eq $.FormRuntime "php") (eq . $.FormRuntimeVersion)}}selected{{end}}>PHP {{.}}</option>
+          {{end}}
+          <option value="" data-runtime="custom" {{if eq $.FormRuntime "custom"}}selected{{end}}>Tanpa versi (Custom)</option>
+          {{if and (not .NodeVersions) (not .PythonVersions) (not .PHPVersions)}}
+          <option value="" data-runtime="custom">Belum tersedia</option>
           {{end}}
         </select>
-        <span class="mt-1 block text-xs font-normal text-panel-muted">Node via nvm, Python via uv.</span>
+        <span class="mt-1 block text-xs font-normal text-panel-muted">Node via nvm, Python via uv, PHP CLI dari paket server.</span>
       </label>
       <label class="panel-label sm:col-span-2 lg:col-span-8">
         Start command
@@ -100,7 +106,7 @@
             <td data-label="Aksi" class="text-right">
               <div class="flex flex-wrap items-center justify-end gap-2">
                 <a class="panel-btn-secondary px-3 py-1.5" href="/apps/logs?id={{.ID}}">Log</a>
-                {{if or (eq .Runtime "python") (eq .Runtime "node")}}
+                {{if or (eq .Runtime "python") (eq .Runtime "node") (eq .Runtime "php")}}
                 <form method="post" action="/apps/install-deps" class="inline-flex">
                   <input type="hidden" name="csrf_token" value="{{$.CSRF}}">
                   <input type="hidden" name="id" value="{{.ID}}">

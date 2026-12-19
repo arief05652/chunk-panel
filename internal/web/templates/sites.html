@@ -7,7 +7,7 @@
           <h2 class="text-xl font-bold text-panel-text">Situs Web</h2>
           <span class="panel-badge-blue">Hosting</span>
         </div>
-        <p class="mt-1 max-w-3xl text-sm text-panel-muted">Buat situs static atau PHP dengan subdomain <span class="font-mono">&lt;label&gt;.{{.Domain}}</span>. File situs dikelola lewat File Manager di folder <span class="font-mono">sites/&lt;label&gt;</span>.</p>
+        <p class="mt-1 max-w-3xl text-sm text-panel-muted">Buat situs static, PHP native, Laravel, CodeIgniter, atau framework PHP lain di subdomain <span class="font-mono">&lt;label&gt;.{{.Domain}}</span>. File situs dikelola lewat File Manager di folder <span class="font-mono">sites/&lt;label&gt;</span>.</p>
       </div>
       <span class="panel-badge-slate">Subdomain {{.SubdomainUsed}} / {{.SubdomainMax}}</span>
     </div>
@@ -15,18 +15,20 @@
     {{if .Error}}<p class="panel-alert-error mt-4">{{.Error}}</p>{{end}}
     <form method="post" action="/sites" class="mt-5 grid grid-cols-1 items-start gap-4 sm:grid-cols-2 lg:grid-cols-12" data-subdomain-form>
       <input type="hidden" name="csrf_token" value="{{.CSRF}}">
-      <label class="panel-label sm:col-span-2 lg:col-span-5">
+      <label class="panel-label sm:col-span-2 lg:col-span-4">
         Label subdomain
         <input class="panel-input" type="text" name="label" value="{{.FormLabel}}" placeholder="contoh: blog" autocomplete="off" maxlength="30" required data-subdomain-input data-subdomain-kind="site">
         <span class="mt-1 block text-xs font-normal text-panel-muted">3–30 karakter, huruf kecil, angka, atau strip. Host: &lt;label&gt;.{{.Domain}}</span>
         <span class="mt-2 block" data-subdomain-status hidden></span>
       </label>
-      <label class="panel-label sm:col-span-1 lg:col-span-2">
-        Tipe site
-        <select class="panel-input" name="type" data-site-type-select>
-          <option value="static" {{if eq .FormType "static"}}selected{{end}}>Static (HTML/CSS/JS)</option>
-          <option value="php" {{if eq .FormType "php"}}selected{{end}}>PHP (PHP-FPM)</option>
+      <label class="panel-label sm:col-span-2 lg:col-span-4">
+        Framework / tipe situs
+        <select class="panel-input" name="framework" data-framework-select>
+          {{range .Frameworks}}
+          <option value="{{.Key}}" {{if eq .Key $.FormFramework}}selected{{end}}>{{.Label}}</option>
+          {{end}}
         </select>
+        <span class="mt-1 block text-xs font-normal text-panel-muted">Pilih preset framework atau PHP custom docroot.</span>
       </label>
       <label class="panel-label sm:col-span-1 lg:col-span-2" data-php-version-field>
         Versi PHP
@@ -38,8 +40,13 @@
           {{end}}
         </select>
       </label>
-      <div class="sm:col-span-2 lg:col-span-3 lg:pt-6">
-        <button class="panel-btn-primary h-[38px] w-full" type="submit" data-subdomain-submit>Buat Situs</button>
+      <label class="panel-label sm:col-span-1 lg:col-span-2" data-docroot-field>
+        Subfolder docroot
+        <input class="panel-input font-mono" type="text" name="docroot" value="{{.FormDocRoot}}" placeholder="public" autocomplete="off">
+        <span class="mt-1 block text-xs font-normal text-panel-muted">Hanya untuk PHP custom.</span>
+      </label>
+      <div class="sm:col-span-2 lg:col-span-12">
+        <button class="panel-btn-primary h-[38px] w-full sm:w-auto sm:px-6" type="submit" data-subdomain-submit>Buat Situs</button>
       </div>
     </form>
   </section>
@@ -47,7 +54,7 @@
   <section class="panel-card overflow-hidden">
     <div class="border-b border-panel-border px-4 py-4 sm:px-6">
       <h2 class="text-lg font-semibold text-panel-text">Daftar Situs</h2>
-      <p class="text-sm text-panel-muted">Hapus situs akan menghapus record situs dan folder document root-nya.</p>
+      <p class="text-sm text-panel-muted">Hapus situs akan menghapus record situs dan seluruh folder <span class="font-mono">sites/&lt;label&gt;</span>.</p>
     </div>
     <div class="overflow-x-auto">
       <table class="panel-table">
@@ -69,15 +76,20 @@
             </td>
             <td data-label="Tipe">
               <span class="panel-badge {{if eq .Type "php"}}panel-badge-blue{{else}}panel-badge-slate{{end}}">{{.TypeLabel}}{{if and (eq .Type "php") .PHPVersion}} {{.PHPVersion}}{{end}}</span>
+              {{if .QueueEnabled}}<span class="panel-badge-green ml-1">Queue</span>{{end}}
+              {{if .SchedulerEnabled}}<span class="panel-badge-green ml-1">Scheduler</span>{{end}}
             </td>
             <td data-label="Document Root"><span class="font-mono text-xs text-panel-muted">{{.DocRoot}}</span></td>
             <td data-label="Dibuat"><span class="text-sm text-panel-muted">{{.CreatedAt}}</span></td>
             <td data-label="Aksi" class="text-right">
-              <form method="post" action="/sites/delete" class="inline-flex" data-confirm="Hapus situs {{.Hostname}} beserta foldernya?">
-                <input type="hidden" name="csrf_token" value="{{$.CSRF}}">
-                <input type="hidden" name="id" value="{{.ID}}">
-                <button class="panel-btn-danger px-3 py-1.5" type="submit">Hapus</button>
-              </form>
+              <div class="flex flex-wrap items-center justify-end gap-2">
+                <a class="panel-btn-secondary px-3 py-1.5" href="/sites/detail?id={{.ID}}">Kelola</a>
+                <form method="post" action="/sites/delete" class="inline-flex" data-confirm="Hapus situs {{.Hostname}} beserta seluruh foldernya?">
+                  <input type="hidden" name="csrf_token" value="{{$.CSRF}}">
+                  <input type="hidden" name="id" value="{{.ID}}">
+                  <button class="panel-btn-danger px-3 py-1.5" type="submit">Hapus</button>
+                </form>
+              </div>
             </td>
           </tr>
           {{else}}

@@ -34,6 +34,13 @@ func runtimeLabel(runtime, version string) string {
 			return "Python " + version
 		}
 		return "Python"
+	case "php":
+		if version != "" {
+			return "PHP CLI " + version
+		}
+		return "PHP CLI"
+	case "custom", "":
+		return "Custom / System"
 	default:
 		return ""
 	}
@@ -52,9 +59,9 @@ func (s *Server) adminSiteViews(ctx context.Context, sites []store.Site) []admin
 		}
 		switch site.Type {
 		case "php":
-			view.TypeLabel = "PHP"
+			view.TypeLabel = frameworkLabel(site.Framework, site.Type)
 			if site.PHPVersion != "" {
-				view.TypeLabel = "PHP " + site.PHPVersion
+				view.TypeLabel += " " + site.PHPVersion
 			}
 		case "app":
 			view.TypeLabel = "Aplikasi"

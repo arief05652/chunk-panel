@@ -1,0 +1,168 @@
+{{define "content"}}
+<div class="space-y-5">
+  {{with .SiteDetail}}
+  <section class="panel-card p-4 sm:p-6">
+    <div class="flex flex-wrap items-start justify-between gap-4">
+      <div>
+        <div class="flex flex-wrap items-center gap-2">
+          <h2 class="text-xl font-bold text-panel-text">{{.Hostname}}</h2>
+          <span class="panel-badge-blue">{{.FrameworkLabel}}{{if and .IsPHP .Site.PHPVersion}} {{.Site.PHPVersion}}{{end}}</span>
+          {{if .Site.QueueEnabled}}<span class="panel-badge-green">Queue aktif</span>{{end}}
+          {{if .Site.SchedulerEnabled}}<span class="panel-badge-green">Scheduler aktif</span>{{end}}
+        </div>
+        <p class="mt-1 max-w-3xl text-sm text-panel-muted">Folder proyek <span class="font-mono">{{.BaseRoot}}</span> · document root <span class="font-mono">{{.Site.DocRoot}}</span>. Upload project lewat SFTP atau File Manager, lalu jalankan aksi di bawah.</p>
+      </div>
+      <a class="panel-btn-secondary px-3 py-1.5" href="/sites">Kembali ke Situs</a>
+    </div>
+    {{if $.Notice}}<p class="panel-alert-success mt-4">{{$.Notice}}</p>{{end}}
+    {{if $.Error}}<p class="panel-alert-error mt-4">{{$.Error}}</p>{{end}}
+    <div class="mt-4 flex flex-wrap gap-2">
+      <a class="panel-btn-secondary px-3 py-1.5" href="{{.URL}}" target="_blank" rel="noopener">Buka Situs</a>
+      <a class="panel-btn-secondary px-3 py-1.5" href="/files?path={{.BaseRoot}}">Buka File Manager</a>
+    </div>
+  </section>
+
+  {{if .Job}}
+  <section class="panel-card p-4 sm:p-6" data-site-job="{{.Site.ID}}" data-running="{{.Job.Running}}">
+    <div class="flex flex-wrap items-center justify-between gap-2">
+      <h3 class="text-base font-semibold text-panel-text">Status Proses</h3>
+      <span class="panel-badge {{if .Job.Error}}panel-badge-red{{else if .Job.Running}}panel-badge-blue{{else}}panel-badge-green{{end}}">
+        {{if .Job.Running}}Berjalan{{else if .Job.Error}}Gagal{{else}}Selesai{{end}}
+      </span>
+    </div>
+    <p class="mt-2 text-sm {{if .Job.Error}}text-red-600 dark:text-red-400{{else}}text-panel-muted{{end}}" data-site-job-message>{{.Job.Message}}</p>
+    {{if .Job.Log}}
+    <details class="mt-3" open>
+      <summary class="cursor-pointer text-sm font-medium text-panel-muted">Log proses</summary>
+      <pre class="mt-2 max-h-80 overflow-auto whitespace-pre-wrap break-all rounded-lg bg-slate-950 p-3 text-xs leading-relaxed text-slate-100">{{.Job.Log}}</pre>
+    </details>
+    {{end}}
+  </section>
+  {{end}}
+
+  {{if .IsPHP}}
+  <section class="panel-card p-4 sm:p-6">
+    <h3 class="text-base font-semibold text-panel-text">Composer dan Framework</h3>
+    <p class="mt-1 text-sm text-panel-muted">Perintah dijalankan sebagai <span class="font-mono">web_&lt;user&gt;</span> di folder proyek, memakai PHP {{.Site.PHPVersion}}.</p>
+    <div class="mt-4 flex flex-wrap gap-2">
+      <form method="post" action="/sites/action" class="inline-flex">
+        <input type="hidden" name="csrf_token" value="{{$.CSRF}}">
+        <input type="hidden" name="id" value="{{.Site.ID}}">
+        <input type="hidden" name="action" value="composer">
+        <button class="panel-btn-primary px-3 py-1.5" type="submit">Composer Install</button>
+      </form>
+      {{if .CanPrepare}}
+      <form method="post" action="/sites/action" class="inline-flex">
+        <input type="hidden" name="csrf_token" value="{{$.CSRF}}">
+        <input type="hidden" name="id" value="{{.Site.ID}}">
+        <input type="hidden" name="action" value="prepare">
+        <button class="panel-btn-secondary px-3 py-1.5" type="submit">Siapkan Folder Writable</button>
+      </form>
+      {{end}}
+      {{if .IsLaravel}}
+      <form method="post" action="/sites/action" class="inline-flex">
+        <input type="hidden" name="csrf_token" value="{{$.CSRF}}">
+        <input type="hidden" name="id" value="{{.Site.ID}}">
+        <input type="hidden" name="action" value="artisan">
+        <input type="hidden" name="artisan_action" value="key-generate">
+        <button class="panel-btn-secondary px-3 py-1.5" type="submit">Key Generate</button>
+      </form>
+      <form method="post" action="/sites/action" class="inline-flex">
+        <input type="hidden" name="csrf_token" value="{{$.CSRF}}">
+        <input type="hidden" name="id" value="{{.Site.ID}}">
+        <input type="hidden" name="action" value="artisan">
+        <input type="hidden" name="artisan_action" value="migrate">
+        <button class="panel-btn-secondary px-3 py-1.5" type="submit">Migrate</button>
+      </form>
+      <form method="post" action="/sites/action" class="inline-flex">
+        <input type="hidden" name="csrf_token" value="{{$.CSRF}}">
+        <input type="hidden" name="id" value="{{.Site.ID}}">
+        <input type="hidden" name="action" value="artisan">
+        <input type="hidden" name="artisan_action" value="storage-link">
+        <button class="panel-btn-secondary px-3 py-1.5" type="submit">Storage Link</button>
+      </form>
+      <form method="post" action="/sites/action" class="inline-flex">
+        <input type="hidden" name="csrf_token" value="{{$.CSRF}}">
+        <input type="hidden" name="id" value="{{.Site.ID}}">
+        <input type="hidden" name="action" value="artisan">
+        <input type="hidden" name="artisan_action" value="optimize">
+        <button class="panel-btn-secondary px-3 py-1.5" type="submit">Optimize</button>
+      </form>
+      <form method="post" action="/sites/action" class="inline-flex">
+        <input type="hidden" name="csrf_token" value="{{$.CSRF}}">
+        <input type="hidden" name="id" value="{{.Site.ID}}">
+        <input type="hidden" name="action" value="artisan">
+        <input type="hidden" name="artisan_action" value="optimize-clear">
+        <button class="panel-btn-secondary px-3 py-1.5" type="submit">Optimize Clear</button>
+      </form>
+      {{end}}
+    </div>
+    <form method="post" action="/sites/action" class="mt-4 grid grid-cols-1 gap-2 sm:grid-cols-12">
+      <input type="hidden" name="csrf_token" value="{{$.CSRF}}">
+      <input type="hidden" name="id" value="{{.Site.ID}}">
+      <input type="hidden" name="action" value="command">
+      <label class="panel-label sm:col-span-9">
+        Perintah PHP / framework
+        <input class="panel-input font-mono" type="text" name="command" placeholder="contoh: php artisan route:list" autocomplete="off" maxlength="2048" required>
+        <span class="mt-1 block text-xs font-normal text-panel-muted">Untuk Symfony, CakePHP, Slim, atau perintah PHP lain. Jangan masukkan data rahasia ke log.</span>
+      </label>
+      <div class="sm:col-span-3 sm:pt-6">
+        <button class="panel-btn-secondary h-[38px] w-full" type="submit">Jalankan</button>
+      </div>
+    </form>
+  </section>
+
+  <section class="panel-card p-4 sm:p-6">
+    <h3 class="text-base font-semibold text-panel-text">Layanan Laravel</h3>
+    <p class="mt-1 text-sm text-panel-muted">Queue worker dan scheduler berjalan sebagai service systemd milik user situs.</p>
+    <div class="mt-4 grid grid-cols-1 gap-4 sm:grid-cols-2">
+      <div class="rounded-xl border border-panel-border p-4">
+        <div class="flex flex-wrap items-center justify-between gap-2">
+          <span class="font-medium text-panel-text">Queue Worker</span>
+          <span class="panel-badge {{if .Site.QueueEnabled}}panel-badge-green{{else}}panel-badge-slate{{end}}">{{if .Site.QueueEnabled}}Aktif{{else}}Berhenti{{end}}</span>
+        </div>
+        <p class="mt-1 text-xs text-panel-muted">Menjalankan <span class="font-mono">php artisan queue:work</span>.</p>
+        <div class="mt-3 flex flex-wrap gap-2">
+          <form method="post" action="/sites/services" class="inline-flex">
+            <input type="hidden" name="csrf_token" value="{{$.CSRF}}">
+            <input type="hidden" name="id" value="{{.Site.ID}}">
+            <input type="hidden" name="service" value="queue">
+            <input type="hidden" name="enabled" value="{{if .Site.QueueEnabled}}0{{else}}1{{end}}">
+            <button class="panel-btn-secondary px-3 py-1.5" type="submit">{{if .Site.QueueEnabled}}Matikan{{else}}Aktifkan{{end}}</button>
+          </form>
+          <a class="panel-btn-secondary px-3 py-1.5" href="/sites/detail?id={{.Site.ID}}&log=queue">Log</a>
+        </div>
+      </div>
+      <div class="rounded-xl border border-panel-border p-4">
+        <div class="flex flex-wrap items-center justify-between gap-2">
+          <span class="font-medium text-panel-text">Scheduler</span>
+          <span class="panel-badge {{if .Site.SchedulerEnabled}}panel-badge-green{{else}}panel-badge-slate{{end}}">{{if .Site.SchedulerEnabled}}Aktif{{else}}Berhenti{{end}}</span>
+        </div>
+        <p class="mt-1 text-xs text-panel-muted">Menjalankan <span class="font-mono">php artisan schedule:run</span> tiap menit lewat systemd timer.</p>
+        <div class="mt-3 flex flex-wrap gap-2">
+          <form method="post" action="/sites/services" class="inline-flex">
+            <input type="hidden" name="csrf_token" value="{{$.CSRF}}">
+            <input type="hidden" name="id" value="{{.Site.ID}}">
+            <input type="hidden" name="service" value="scheduler">
+            <input type="hidden" name="enabled" value="{{if .Site.SchedulerEnabled}}0{{else}}1{{end}}">
+            <button class="panel-btn-secondary px-3 py-1.5" type="submit">{{if .Site.SchedulerEnabled}}Matikan{{else}}Aktifkan{{end}}</button>
+          </form>
+          <a class="panel-btn-secondary px-3 py-1.5" href="/sites/detail?id={{.Site.ID}}&log=scheduler">Log</a>
+        </div>
+      </div>
+    </div>
+  </section>
+  {{end}}
+
+  {{if .Logs}}
+  <section class="panel-card p-4 sm:p-6">
+    <div class="flex flex-wrap items-center justify-between gap-2">
+      <h3 class="text-base font-semibold text-panel-text">Log {{if eq .LogKind "queue"}}Queue{{else}}Scheduler{{end}}</h3>
+      <a class="panel-btn-secondary px-3 py-1.5" href="/sites/detail?id={{.Site.ID}}">Tutup Log</a>
+    </div>
+    <pre class="mt-3 max-h-96 overflow-auto whitespace-pre-wrap break-all rounded-lg bg-slate-950 p-3 text-xs leading-relaxed text-slate-100">{{.Logs}}</pre>
+  </section>
+  {{end}}
+  {{end}}
+</div>
+{{end}}

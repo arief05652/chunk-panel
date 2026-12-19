@@ -89,7 +89,7 @@ func (m *Manager) InstallAppDependencies(ctx context.Context, username, workdir,
 	if err := validateAppWorkdir(workdir); err != nil {
 		return "", err
 	}
-	if runtime != "python" && runtime != "node" {
+	if runtime != "python" && runtime != "node" && runtime != "php" {
 		return "", fmt.Errorf("runtime aplikasi tidak dikenal: %q", runtime)
 	}
 	if !validRuntimeVersion(runtimeVersion) {
@@ -144,6 +144,27 @@ func (m *Manager) InstallAppDependencies(ctx context.Context, username, workdir,
 		out, err := m.runAsWebUser(ctx, username, workdir, env, "npm", args...)
 		if err != nil {
 			return out, fmt.Errorf("install dependency Node.js: %w", err)
+		}
+		return out, nil
+	case "php":
+		composerPath := filepath.Join(workdirAbs, "composer.json")
+		if info, err := os.Stat(composerPath); err != nil || info.IsDir() {
+			return "", errors.New("composer.json tidak ditemukan di working directory")
+		}
+		binDir, err := m.ensurePHPWrapperDir(runtimeVersion)
+		if err != nil {
+			return "", err
+		}
+		env := []string{
+			"HOME=" + m.HomeDir(username),
+			"PATH=" + binDir + ":/usr/local/bin:/usr/bin:/bin",
+			"COMPOSER_HOME=" + filepath.Join(m.HomeDir(username), ".composer"),
+			"COMPOSER_CACHE_DIR=" + filepath.Join(m.HomeDir(username), ".cache", "composer"),
+			"COMPOSER_NO_INTERACTION=1",
+		}
+		out, err := m.runAsWebUser(ctx, username, workdir, env, "composer", "install", "--no-interaction", "--prefer-dist", "--optimize-autoloader")
+		if err != nil {
+			return out, fmt.Errorf("install dependency PHP: %w", err)
 		}
 		return out, nil
 	}

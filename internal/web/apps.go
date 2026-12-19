@@ -98,6 +98,10 @@ func (s *Server) renderApps(c *gin.Context, user store.User, sess store.Session,
 			if len(versions.Python) > 0 {
 				formRuntimeVersion = versions.Python[0]
 			}
+		case "php":
+			if len(versions.PHP) > 0 {
+				formRuntimeVersion = versions.PHP[0]
+			}
 		}
 	}
 	s.render(c, status, "apps", pageData{
@@ -155,8 +159,15 @@ func validAppCommand(command string) error {
 }
 
 func runtimeVersionOptions(versions []string, runtime, version string) error {
-	if runtime != "node" && runtime != "python" {
-		return errors.New("Runtime harus Node.js atau Python.")
+	switch runtime {
+	case "custom":
+		if version != "" {
+			return errors.New("Runtime custom tidak memakai versi.")
+		}
+		return nil
+	case "node", "python", "php":
+	default:
+		return errors.New("Runtime harus Node.js, Python, PHP, atau Custom.")
 	}
 	if len(versions) == 0 {
 		return fmt.Errorf("Runtime %s belum tersedia di server.", runtimeLabel(runtime, ""))
@@ -199,12 +210,14 @@ func (s *Server) handleAppCreate(c *gin.Context, user store.User, sess store.Ses
 		available = versions.Node
 	case "python":
 		available = versions.Python
+	case "php":
+		available = versions.PHP
 	}
 	if err := runtimeVersionOptions(available, runtime, runtimeVersion); err != nil {
 		s.renderApps(c, user, sess, http.StatusBadRequest, err.Error(), label, rawWorkdir, command, runtime, runtimeVersion, "")
 		return
 	}
-	if runtimeVersion == "" {
+	if runtime != "custom" && runtimeVersion == "" {
 		runtimeVersion = available[0]
 	}
 
