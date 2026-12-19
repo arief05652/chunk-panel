@@ -20,3 +20,4 @@ coverage.out
 .DS_Store
 .idea/
 .vscode/
+graphify-out/
