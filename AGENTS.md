@@ -43,6 +43,6 @@ Always rebuild assets after editing `internal/web/src/*` or Tailwind classes in 
 
 ## Releases
 
-- Version string appears in `install.sh`, `README.md`, `internal/web/templates/admin_update.html`, and `tests/installer_test.sh`; bump all together. Current framework/runtime work is on branch `feat/framework-runtimes`; version remains `v0.9.8` until a new tag/release.
+- Version string appears in `install.sh`, `README.md`, `internal/web/templates/admin_update.html`, and `tests/installer_test.sh`; bump all together. Current release: `v0.10.0`.
 - Pushing a `v*` tag runs `.github/workflows/release.yml`: tests, builds `linux-amd64`/`linux-arm64`, creates checksums and GitHub release. `just check` must pass before tagging.
 - Installer flags `--check`/`--dry-run` are read-only; `--upgrade` and uninstall touch the live system. Do not run destructive installer commands without explicit confirmation.
