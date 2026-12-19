@@ -265,7 +265,7 @@ DOMAIN_SET=0
 PANEL_HOST_SET=0
 HTTP_ADDR_SET=0
 SFTP_PORT_SET=0
-VERSION="v0.7.0"
+VERSION="v0.7.1"
 NODE_MAJOR="22"
 CF_API_TOKEN_VALUE=""
 resolve_settings
@@ -289,6 +289,29 @@ first_key="$(cat "$TMP/keys/db.key")"
 [[ -n "$first_key" && "$(stat -c %a "$TMP/keys/db.key")" == "600" ]] && ok "secret dibuat mode 0600" || fail "secret dibuat mode 0600"
 ensure_secret_file "$TMP/keys/db.key" "database" >/dev/null
 [[ "$(cat "$TMP/keys/db.key")" == "$first_key" ]] && ok "secret lama dipertahankan" || fail "secret lama dipertahankan"
+
+echo "Permission phpMyAdmin dan unit PHP lama"
+mkdir -p "$TMP/secure/phpmyadmin"
+printf 'key' >"$TMP/secure/db.key"
+printf 'sso' >"$TMP/secure/sso.key"
+printf 'ini' >"$TMP/secure/phpmyadmin/php.ini"
+printf 'fpm' >"$TMP/secure/phpmyadmin/php-fpm.conf"
+chmod 0600 "$TMP/secure/db.key" "$TMP/secure/sso.key"
+chmod 0755 "$TMP/secure" "$TMP/secure/phpmyadmin"
+chmod 0644 "$TMP/secure/phpmyadmin/php.ini" "$TMP/secure/phpmyadmin/php-fpm.conf"
+secure_phpmyadmin_permissions "$TMP/secure" "$TMP/secure/sso.key" "$TMP/secure/phpmyadmin"
+[[ "$(stat -c %a "$TMP/secure")" == "711" ]] && ok "folder config bisa ditraversi service" || fail "folder config bisa ditraversi service"
+[[ "$(stat -c %a "$TMP/secure/sso.key")" == "640" ]] && ok "sso.key bisa dibaca www-data" || fail "sso.key bisa dibaca www-data"
+[[ "$(stat -c %a "$TMP/secure/db.key")" == "600" ]] && ok "db.key tetap 0600" || fail "db.key tetap 0600"
+[[ "$(stat -c %a "$TMP/secure/phpmyadmin")" == "750" ]] && ok "folder phpmyadmin 0750" || fail "folder phpmyadmin 0750"
+[[ "$(stat -c %a "$TMP/secure/phpmyadmin/php-fpm.conf")" == "640" ]] && ok "config phpmyadmin 0640" || fail "config phpmyadmin 0640"
+cat >"$TMP/legacy-php.service" <<'EOF'
+[Service]
+ExecStart=/usr/sbin/php-fpm8.5 --nodaemonize --fpm-config /etc/hosting-panel/%i/php-fpm.conf -c /etc/hosting-panel/%i/php.ini
+EOF
+if fix_legacy_php_unit "$TMP/legacy-php.service"; then ok "unit PHP lama diperbaiki"; else fail "unit PHP lama diperbaiki"; fi
+if grep -q -- '--fpm-config /etc/hosting-panel/php/%i/php-fpm.conf -c /etc/hosting-panel/php/%i/php.ini' "$TMP/legacy-php.service"; then ok "path config PHP benar"; else fail "path config PHP benar"; fi
+if fix_legacy_php_unit "$TMP/legacy-php.service"; then fail "unit PHP idempotent"; else ok "unit PHP idempotent"; fi
 
 printf '\n%s test lulus, %s gagal\n' "$passed" "$failed"
 ((failed == 0))

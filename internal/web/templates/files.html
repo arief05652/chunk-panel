@@ -75,7 +75,7 @@
   </section>
 
   <section class="panel-card overflow-hidden">
-    <div class="hidden grid-cols-[minmax(0,1fr)_6rem_10rem_auto] gap-3 border-b border-panel-border bg-panel-subtle px-4 py-2.5 text-xs font-medium uppercase tracking-wide text-panel-muted md:grid">
+    <div class="hidden grid-cols-[minmax(0,1fr)_6rem_10rem_16rem] gap-3 border-b border-panel-border bg-panel-subtle px-4 py-2.5 text-xs font-medium uppercase tracking-wide text-panel-muted md:grid">
       <span>Nama</span>
       <span>Ukuran</span>
       <span>Diubah</span>
@@ -84,7 +84,7 @@
     {{if .Entries}}
     <div>
       {{range .Entries}}
-      <article class="grid grid-cols-1 gap-3 border-t border-panel-border p-4 first:border-t-0 md:grid-cols-[minmax(0,1fr)_6rem_10rem_auto] md:items-center md:gap-3">
+      <article class="grid grid-cols-1 gap-3 border-t border-panel-border p-4 first:border-t-0 md:grid-cols-[minmax(0,1fr)_6rem_10rem_16rem] md:items-center md:gap-3">
         <div class="flex min-w-0 items-center gap-3">
           {{if eq .Kind "folder"}}
           <span class="panel-icon-box-folder"><svg class="h-5 w-5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true"><path stroke-linecap="round" stroke-linejoin="round" d="M2.25 6.75A2.25 2.25 0 0 1 4.5 4.5h4.19a2.25 2.25 0 0 1 1.59.66l1.31 1.31a2.25 2.25 0 0 0 1.59.66h6.32a2.25 2.25 0 0 1 2.25 2.25v7.87a2.25 2.25 0 0 1-2.25 2.25H4.5a2.25 2.25 0 0 1-2.25-2.25V6.75Z"/></svg></span>

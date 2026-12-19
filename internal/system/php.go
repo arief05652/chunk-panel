@@ -4,11 +4,13 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"net"
 	"os"
 	"os/exec"
 	"path/filepath"
 	"sort"
 	"strings"
+	"time"
 
 	"github.com/arief05652/chunk-panel/internal/validate"
 )
@@ -91,9 +93,16 @@ func (m *Manager) ApplyPHP(ctx context.Context, username string, ramMB int) erro
 		}
 	}
 
-	configDir := filepath.Join(m.configDir, "php", username)
-	if err := os.MkdirAll(configDir, 0o755); err != nil {
+	phpConfigRoot := filepath.Join(m.configDir, "php")
+	if err := os.MkdirAll(phpConfigRoot, 0o755); err != nil {
+		return fmt.Errorf("buat direktori config PHP: %w", err)
+	}
+	configDir := filepath.Join(phpConfigRoot, username)
+	if err := os.MkdirAll(configDir, 0o750); err != nil {
 		return fmt.Errorf("buat config PHP %s: %w", username, err)
+	}
+	if err := m.setConfigOwnerMode(ctx, configDir, osName, 0o750); err != nil {
+		return fmt.Errorf("atur izin config PHP %s: %w", username, err)
 	}
 
 	phpIni := fmt.Sprintf(`; Dibuat otomatis oleh Chunk Panel untuk %s
@@ -107,8 +116,11 @@ log_errors = On
 expose_php = Off
 `, username, ramMB)
 	phpIniPath := filepath.Join(configDir, "php.ini")
-	if err := writeFileAtomic(phpIniPath, []byte(phpIni), 0o644); err != nil {
+	if err := writeFileAtomic(phpIniPath, []byte(phpIni), 0o640); err != nil {
 		return fmt.Errorf("tulis php.ini %s: %w", username, err)
+	}
+	if err := m.setConfigOwnerMode(ctx, phpIniPath, osName, 0o640); err != nil {
+		return fmt.Errorf("atur izin php.ini %s: %w", username, err)
 	}
 
 	socket := filepath.Join(m.phpRunDir, username+".sock")
@@ -142,8 +154,11 @@ php_admin_value[session.save_path] = %s
 `, pid, logPath, username, osName, osName, socket, osName, osName, home, logPath, openBasedir,
 		filepath.Join(home, ".php-tmp"), filepath.Join(home, ".php-tmp"))
 	fpmConfPath := filepath.Join(configDir, "php-fpm.conf")
-	if err := writeFileAtomic(fpmConfPath, []byte(fpmConf), 0o644); err != nil {
+	if err := writeFileAtomic(fpmConfPath, []byte(fpmConf), 0o640); err != nil {
 		return fmt.Errorf("tulis php-fpm.conf %s: %w", username, err)
+	}
+	if err := m.setConfigOwnerMode(ctx, fpmConfPath, osName, 0o640); err != nil {
+		return fmt.Errorf("atur izin php-fpm.conf %s: %w", username, err)
 	}
 
 	unit := fmt.Sprintf(`[Unit]
@@ -158,7 +173,7 @@ Slice=hosting-%%i.slice
 RuntimeDirectory=%s
 RuntimeDirectoryMode=1777
 RuntimeDirectoryPreserve=yes
-ExecStart=%s --nodaemonize --fpm-config %s/%%i/php-fpm.conf -c %s/%%i/php.ini
+ExecStart=%s --nodaemonize --fpm-config %s/php/%%i/php-fpm.conf -c %s/php/%%i/php.ini
 ExecReload=/bin/kill -USR2 $MAINPID
 Restart=on-failure
 RestartSec=2
@@ -197,7 +212,33 @@ WantedBy=multi-user.target
 	if _, err := m.runner.Run(ctx, "systemctl", "reload-or-restart", service); err != nil {
 		return fmt.Errorf("reload PHP-FPM %s: %w", username, err)
 	}
+	if err := m.waitSocket(socket, 5*time.Second); err != nil {
+		return fmt.Errorf("PHP-FPM %s gagal menyiapkan socket: %w", username, err)
+	}
 	return nil
+}
+
+func (m *Manager) setConfigOwnerMode(ctx context.Context, path, group string, mode os.FileMode) error {
+	if err := os.Chmod(path, mode); err != nil {
+		return err
+	}
+	_, err := m.runner.Run(ctx, "chown", "root:"+group, path)
+	return err
+}
+
+func waitUnixSocket(path string, timeout time.Duration) error {
+	deadline := time.Now().Add(timeout)
+	for {
+		conn, err := net.DialTimeout("unix", path, 200*time.Millisecond)
+		if err == nil {
+			_ = conn.Close()
+			return nil
+		}
+		if time.Now().After(deadline) {
+			return fmt.Errorf("socket %s tidak tersedia: %w", path, err)
+		}
+		time.Sleep(100 * time.Millisecond)
+	}
 }
 
 // DisablePHP menghentikan dan menonaktifkan PHP-FPM user.

@@ -3,7 +3,7 @@
 set -Eeuo pipefail
 
 REPO="${CHUNK_PANEL_REPO:-arief05652/chunk-panel}"
-VERSION="${CHUNK_PANEL_VERSION:-v0.7.0}"
+VERSION="${CHUNK_PANEL_VERSION:-v0.7.1}"
 CONFIG_DIR="/etc/hosting-panel"
 CONFIG_FILE="${CONFIG_DIR}/config.env"
 CLOUDFLARE_STATE_FILE="${CONFIG_DIR}/cloudflare.env"
@@ -23,6 +23,7 @@ PHPMYADMIN_SERVICE="hosting-phpmyadmin.service"
 PHPMYADMIN_UNIT="/etc/systemd/system/${PHPMYADMIN_SERVICE}"
 PHPMYADMIN_CONF="/etc/phpmyadmin/conf.d/zz-chunk-panel.php"
 PHPMYADMIN_SIGNON="/usr/share/phpmyadmin/chunk-signon.php"
+PHP_UNIT_FILE="/etc/systemd/system/hosting-php@.service"
 LOG_FILE="/var/log/hosting-panel-install.log"
 DEFAULT_DOMAIN="chunk.my.id"
 DEFAULT_HTTP_ADDR="127.0.0.1:8080"
@@ -88,7 +89,7 @@ Opsi:
   --panel-host <host>        Host panel (default: panel.<domain>)
   --http-addr <host:port>    Alamat HTTP panel (default: 127.0.0.1:8080)
   --sftp-port <port>         Port SFTP (default: 2222)
-  --version <tag>            Tag release yang diunduh (default: v0.7.0)
+  --version <tag>            Tag release yang diunduh (default: v0.7.1)
   --cf-api-token <token>     API token atau tunnel token Cloudflare (atau env CF_API_TOKEN)
                              Jika kosong saat interaktif, installer meminta paste token
                              tersembunyi; Enter kosong = lewati tunnel
@@ -102,7 +103,7 @@ Opsi:
   -h, --help                 Tampilkan bantuan ini
 
 Environment:
-  CHUNK_PANEL_VERSION        Tag release (default: v0.7.0)
+  CHUNK_PANEL_VERSION        Tag release (default: v0.7.1)
   CHUNK_PANEL_REPO           Repo GitHub (default: arief05652/chunk-panel)
   ADMIN_USERNAME             Username admin (default: admin)
   WHATSAPP_NUMBER            Nomor WhatsApp landing page
@@ -1340,6 +1341,48 @@ install_database_secrets() {
   ensure_secret_file "$SSO_KEY_FILE" "SSO"
 }
 
+secure_phpmyadmin_permissions() {
+  local config_dir="${1:-$CONFIG_DIR}"
+  local sso_key="${2:-$SSO_KEY_FILE}"
+  local pma_dir="${3:-$PHPMYADMIN_CONFIG_DIR}"
+  local f
+  chmod 0711 "$config_dir"
+  if [[ "${EUID}" -eq 0 ]]; then chown root:root "$config_dir" 2>/dev/null || true; fi
+  if [[ -f "$sso_key" ]]; then
+    chmod 0640 "$sso_key"
+    if [[ "${EUID}" -eq 0 ]]; then chown root:www-data "$sso_key" 2>/dev/null || true; fi
+  fi
+  if [[ -d "$pma_dir" ]]; then
+    chmod 0750 "$pma_dir"
+    if [[ "${EUID}" -eq 0 ]]; then chown root:www-data "$pma_dir" 2>/dev/null || true; fi
+    for f in "$pma_dir/php.ini" "$pma_dir/php-fpm.conf"; do
+      if [[ -f "$f" ]]; then
+        chmod 0640 "$f"
+        if [[ "${EUID}" -eq 0 ]]; then chown root:www-data "$f" 2>/dev/null || true; fi
+      fi
+    done
+  fi
+}
+
+fix_legacy_php_unit() {
+  local unit="${1:-$PHP_UNIT_FILE}"
+  [[ -f "$unit" ]] || return 1
+  grep -q '/etc/hosting-panel/%i/php' "$unit" || return 1
+  sed -i 's|/etc/hosting-panel/%i/php|/etc/hosting-panel/php/%i/php|g' "$unit"
+  return 0
+}
+
+restart_php_services() {
+  [[ -d /run/systemd/system ]] || return 0
+  systemctl daemon-reload >/dev/null 2>&1 || true
+  local svc
+  while read -r svc _; do
+    [[ -n "$svc" ]] || continue
+    systemctl reset-failed "$svc" >/dev/null 2>&1 || true
+    systemctl restart "$svc" >/dev/null 2>&1 || true
+  done < <(systemctl list-units --type=service --all --no-legend 'hosting-php@*.service' 2>/dev/null || true)
+}
+
 find_php_fpm_bin() {
   local p
   p="$(command -v php-fpm 2>/dev/null || true)"
@@ -1367,7 +1410,8 @@ configure_phpmyadmin() {
   fi
   panel_internal="http://127.0.0.1:${HTTP_PORT_VALUE}"
   panel_public="https://${PANEL_HOST_VALUE}"
-  install -d -m 0755 /etc/phpmyadmin/conf.d "$PHPMYADMIN_CONFIG_DIR"
+  install -d -m 0755 /etc/phpmyadmin/conf.d
+  install -d -m 0750 -o root -g www-data "$PHPMYADMIN_CONFIG_DIR"
   install -d -m 0750 -o www-data -g www-data /var/lib/phpmyadmin /var/lib/phpmyadmin/tmp /var/log/hosting-phpmyadmin
 
   cat >"${TMP_DIR}/phpmyadmin.conf.php" <<EOF
@@ -1470,6 +1514,7 @@ php_admin_value[open_basedir] = /usr/share/phpmyadmin:/etc/phpmyadmin:/var/lib/p
 php_admin_value[session.save_path] = /var/lib/phpmyadmin/tmp
 php_admin_value[upload_tmp_dir] = /var/lib/phpmyadmin/tmp
 EOF
+  secure_phpmyadmin_permissions
   chown -R www-data:www-data /var/lib/phpmyadmin/tmp /var/log/hosting-phpmyadmin 2>/dev/null || true
 
   cat >"${TMP_DIR}/${PHPMYADMIN_SERVICE}" <<EOF
@@ -1879,6 +1924,10 @@ main() {
   install_config
   install_database_secrets
   configure_phpmyadmin
+  if fix_legacy_php_unit; then
+    check_ok "path config PHP-FPM lama diperbaiki"
+  fi
+  restart_php_services
   install -m 0755 -o root -g root "${TMP_DIR}/${asset}" "${BIN}.new"
   mv -f "${BIN}.new" "$BIN"
   check_ok "binary terpasang: ${BIN}"

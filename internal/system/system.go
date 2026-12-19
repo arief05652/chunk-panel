@@ -68,6 +68,7 @@ type Manager struct {
 	phpRunDir   string
 	cgroupRoot  string
 	phpBinary   func() (string, error)
+	waitSocket  func(string, time.Duration) error
 	runner      Runner
 	mu          sync.Mutex
 	samples     map[string]cpuSample
@@ -90,6 +91,7 @@ func NewManager(hostingRoot string, runner Runner) *Manager {
 		phpRunDir:   "/run/hosting-php",
 		cgroupRoot:  "/sys/fs/cgroup",
 		phpBinary:   findPHPFPM,
+		waitSocket:  waitUnixSocket,
 		runner:      runner,
 		samples:     map[string]cpuSample{},
 		now:         time.Now,

@@ -7,6 +7,7 @@ import (
 	"path/filepath"
 	"strings"
 	"testing"
+	"time"
 )
 
 func TestApplyPHPWritesConfigUnitAndSystemd(t *testing.T) {
@@ -17,6 +18,7 @@ func TestApplyPHPWritesConfigUnitAndSystemd(t *testing.T) {
 	m.configDir = t.TempDir()
 	m.phpRunDir = filepath.Join(t.TempDir(), "run")
 	m.phpBinary = func() (string, error) { return "/usr/sbin/php-fpm8.3", nil }
+	m.waitSocket = func(string, time.Duration) error { return nil }
 
 	if err := m.ApplyPHP(context.Background(), "alice", 512); err != nil {
 		t.Fatalf("ApplyPHP: %v", err)
@@ -31,7 +33,7 @@ func TestApplyPHPWritesConfigUnitAndSystemd(t *testing.T) {
 		"User=web_%i",
 		"Group=web_%i",
 		"Slice=hosting-%i.slice",
-		"ExecStart=/usr/sbin/php-fpm8.3 --nodaemonize --fpm-config " + filepath.ToSlash(m.configDir) + "/%i/php-fpm.conf -c " + filepath.ToSlash(m.configDir) + "/%i/php.ini",
+		"ExecStart=/usr/sbin/php-fpm8.3 --nodaemonize --fpm-config " + filepath.ToSlash(m.configDir) + "/php/%i/php-fpm.conf -c " + filepath.ToSlash(m.configDir) + "/php/%i/php.ini",
 		"ExecReload=/bin/kill -USR2 $MAINPID",
 		"Restart=on-failure",
 		"NoNewPrivileges=true",
@@ -77,6 +79,13 @@ func TestApplyPHPWritesConfigUnitAndSystemd(t *testing.T) {
 		}
 	}
 
+	if info, err := os.Stat(filepath.Join(m.configDir, "php", "alice", "php-fpm.conf")); err != nil || info.Mode().Perm() != 0o640 {
+		t.Fatalf("mode php-fpm.conf = %v, %v; mau 0640", info, err)
+	}
+	if info, err := os.Stat(filepath.Join(m.configDir, "php", "alice")); err != nil || info.Mode().Perm() != 0o750 {
+		t.Fatalf("mode folder config PHP = %v, %v; mau 0750", info, err)
+	}
+
 	joined := strings.Join(runner.calls, "\n")
 	for _, want := range []string{
 		"install -d -m 0700 -o web_alice -g web_alice " + filepath.Join(root, "alice", ".php-tmp"),
@@ -119,5 +128,19 @@ func TestApplyPHPNoBinary(t *testing.T) {
 	err := m.ApplyPHP(context.Background(), "alice", 256)
 	if err == nil || !strings.Contains(err.Error(), "php-fpm") {
 		t.Fatalf("error = %v, mau menyebut php-fpm", err)
+	}
+}
+
+func TestApplyPHPFailsWhenSocketMissing(t *testing.T) {
+	runner := &fakeRunner{}
+	m := NewManager(t.TempDir(), runner)
+	m.unitDir = t.TempDir()
+	m.configDir = t.TempDir()
+	m.phpRunDir = filepath.Join(t.TempDir(), "run")
+	m.phpBinary = func() (string, error) { return "/usr/sbin/php-fpm8.3", nil }
+	m.waitSocket = func(string, time.Duration) error { return errors.New("socket tidak muncul") }
+	err := m.ApplyPHP(context.Background(), "alice", 256)
+	if err == nil || !strings.Contains(err.Error(), "socket") {
+		t.Fatalf("error = %v, mau menyebut socket", err)
 	}
 }
