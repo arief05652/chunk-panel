@@ -1,25 +1,30 @@
 {{define "content"}}
-<section class="mx-auto mt-8 max-w-md rounded-xl border border-panel-border bg-panel-surface p-6 shadow-sm sm:mt-12 sm:p-8">
-  <div class="mb-6 flex items-center gap-3">
-    <span class="flex h-10 w-10 items-center justify-center rounded-lg bg-gradient-to-br from-blue-600 to-emerald-500 text-sm font-bold text-white">C</span>
-    <div>
-      <h1 class="text-xl font-semibold text-panel-text">Masuk</h1>
-      <p class="text-sm text-panel-muted">Panel hosting Chunk Panel</p>
+<div class="mx-auto flex min-h-[calc(100vh-9rem)] max-w-5xl items-center justify-center">
+  <section class="w-full max-w-md">
+    <div class="panel-card p-6 sm:p-8">
+      <div class="mb-6 flex items-center gap-3">
+        <span class="flex h-11 w-11 items-center justify-center rounded-xl bg-gradient-to-br from-stone-100 to-stone-400 text-sm font-bold text-stone-950">C</span>
+        <div>
+          <p class="text-xs font-medium uppercase tracking-[0.18em] text-panel-muted">Chunk Panel</p>
+          <h1 class="mt-0.5 text-xl font-semibold text-panel-text">Masuk ke akun</h1>
+        </div>
+      </div>
+      <p class="mb-6 text-sm leading-relaxed text-panel-muted">Kelola situs, aplikasi, database, dan file hosting dari satu tempat.</p>
+      {{if .Error}}<p class="panel-alert-error mb-4">{{.Error}}</p>{{end}}
+      <form method="post" action="/login" class="space-y-4">
+        <input type="hidden" name="csrf_token" value="{{.CSRF}}">
+        <label class="panel-label">
+          Username
+          <input class="panel-input" type="text" name="username" value="{{.Username}}" autocomplete="username" required autofocus>
+        </label>
+        <label class="panel-label">
+          Password
+          <input class="panel-input" type="password" name="password" autocomplete="current-password" required>
+        </label>
+        <button class="panel-btn-primary w-full" type="submit">Masuk</button>
+      </form>
     </div>
-  </div>
-  {{if .Error}}<p class="panel-alert-error mb-4">{{.Error}}</p>{{end}}
-  <form method="post" action="/login" class="space-y-4">
-    <input type="hidden" name="csrf_token" value="{{.CSRF}}">
-    <label class="panel-label">
-      Username
-      <input class="panel-input" type="text" name="username" value="{{.Username}}" autocomplete="username" required autofocus>
-    </label>
-    <label class="panel-label">
-      Password
-      <input class="panel-input" type="password" name="password" autocomplete="current-password" required>
-    </label>
-    <button class="panel-btn-primary w-full" type="submit">Masuk</button>
-  </form>
-  <p class="mt-4 text-center text-sm text-panel-muted">Belum punya akun? <a class="font-medium text-panel-accent hover:underline" href="{{.WhatsAppURL}}" target="_blank" rel="noopener">Hubungi admin via WhatsApp</a>.</p>
-</section>
+    <p class="mt-4 text-center text-sm text-panel-muted">Belum punya akun? <a class="font-medium text-panel-accent hover:underline" href="{{.WhatsAppURL}}" target="_blank" rel="noopener">Hubungi admin via WhatsApp</a>.</p>
+  </section>
+</div>
 {{end}}

@@ -1,11 +1,11 @@
 {{define "content"}}
 <div class="space-y-6" data-usage-root data-usage-url="/api/admin/usage">
   <section class="panel-card overflow-hidden">
-    <div class="flex flex-col gap-4 p-4 sm:flex-row sm:items-center sm:justify-between sm:p-6">
+    <div class="flex flex-col gap-5 p-5 sm:flex-row sm:items-center sm:justify-between sm:p-6">
       <div>
-        <p class="text-xs font-semibold uppercase tracking-wider text-panel-accent">Dashboard Admin</p>
-        <h2 class="mt-1 text-2xl font-bold text-panel-text">Ringkasan Resource Semua User</h2>
-        <p class="mt-2 max-w-2xl text-sm text-panel-muted">Pantau total pemakaian RAM, CPU, disk, dan database seluruh user. Data diperbarui otomatis setiap 5 detik.</p>
+        <p class="text-xs font-semibold uppercase tracking-[0.18em] text-panel-muted">Dashboard Admin</p>
+        <h2 class="mt-2 text-2xl font-semibold tracking-tight text-panel-text">Ringkasan Resource Semua User</h2>
+        <p class="mt-2 max-w-2xl text-sm leading-relaxed text-panel-muted">Pantau total pemakaian RAM, CPU, disk, dan database seluruh user. Data diperbarui otomatis setiap 5 detik.</p>
       </div>
       <div class="flex flex-wrap gap-2">
         <a class="panel-btn-primary" href="/admin/users">Kelola User</a>
@@ -13,14 +13,14 @@
         <a class="panel-btn-secondary" href="/admin/update">Update Panel</a>
       </div>
     </div>
-    <dl class="grid grid-cols-1 gap-4 border-t border-panel-border bg-panel-subtle px-4 py-4 text-sm sm:grid-cols-3 lg:grid-cols-6 sm:px-6">
+    <dl class="grid grid-cols-1 gap-4 border-t border-panel-border bg-panel-subtle px-5 py-4 text-sm sm:grid-cols-3 lg:grid-cols-6 sm:px-6">
       <div>
         <dt class="text-panel-muted">Total User</dt>
         <dd class="mt-0.5 text-lg font-semibold text-panel-text" data-usage-field="total">{{.Summary.Total}}</dd>
       </div>
       <div>
         <dt class="text-panel-muted">User Aktif</dt>
-        <dd class="mt-0.5 text-lg font-semibold text-emerald-600 dark:text-emerald-400" data-usage-field="active">{{.Summary.Active}}</dd>
+        <dd class="mt-0.5 text-lg font-semibold text-panel-text" data-usage-field="active">{{.Summary.Active}}</dd>
       </div>
       <div>
         <dt class="text-panel-muted">User Nonaktif</dt>
@@ -56,7 +56,7 @@
     <p data-usage-error class="panel-alert-error" hidden></p>
 
     <div class="grid grid-cols-1 gap-4 sm:grid-cols-2 xl:grid-cols-4">
-      <article class="panel-card p-5 transition hover:border-panel-accent-border hover:shadow-md">
+      <article class="panel-card p-5 transition hover:border-panel-accent-border">
         <div class="flex items-center gap-4">
           <div class="relative h-24 w-24 shrink-0">
             <svg viewBox="0 0 100 100" class="h-24 w-24 -rotate-90" aria-hidden="true">
@@ -76,7 +76,7 @@
         </div>
       </article>
 
-      <article class="panel-card p-5 transition hover:border-panel-accent-border hover:shadow-md">
+      <article class="panel-card p-5 transition hover:border-panel-accent-border">
         <div class="flex items-center gap-4">
           <div class="relative h-24 w-24 shrink-0">
             <svg viewBox="0 0 100 100" class="h-24 w-24 -rotate-90" aria-hidden="true">
@@ -96,7 +96,7 @@
         </div>
       </article>
 
-      <article class="panel-card p-5 transition hover:border-panel-accent-border hover:shadow-md">
+      <article class="panel-card p-5 transition hover:border-panel-accent-border">
         <div class="flex items-center gap-4">
           <div class="relative h-24 w-24 shrink-0">
             <svg viewBox="0 0 100 100" class="h-24 w-24 -rotate-90" aria-hidden="true">
@@ -116,7 +116,7 @@
         </div>
       </article>
 
-      <article class="panel-card p-5 transition hover:border-panel-accent-border hover:shadow-md">
+      <article class="panel-card p-5 transition hover:border-panel-accent-border">
         <div class="flex items-center gap-4">
           <div class="relative h-24 w-24 shrink-0">
             <svg viewBox="0 0 100 100" class="h-24 w-24 -rotate-90" aria-hidden="true">
