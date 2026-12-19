@@ -189,8 +189,16 @@ func TestApplyAppPythonRuntimePath(t *testing.T) {
 		}
 	}
 	joined := strings.Join(runner.calls, "\n")
-	if !strings.Contains(joined, "runuser -u web_alice") || !strings.Contains(joined, "venv --python /opt/uv/python/cpython-3.12.7/bin/python3") {
-		t.Errorf("venv Python tidak dibuat lewat runuser/uv:\n%s", joined)
+	for _, want := range []string{
+		"systemd-run --quiet --wait --pipe --collect",
+		"--uid=web_alice --gid=web_alice",
+		"--working-directory=" + filepath.Join(m.HomeDir("alice"), "apps", "api"),
+		"--setenv=UV_PYTHON_INSTALL_DIR=/opt/uv/python",
+		"venv --python /opt/uv/python/cpython-3.12.7/bin/python3",
+	} {
+		if !strings.Contains(joined, want) {
+			t.Errorf("venv Python tidak dibuat lewat systemd-run/uv, kurang %q:\n%s", want, joined)
+		}
 	}
 	if err := m.ApplyApp(context.Background(), "alice", "pyapi2", "apps/api", "python3 app.py", 30002, "ruby", "3.12"); err == nil {
 		t.Fatal("runtime tidak dikenal harus ditolak")
@@ -240,14 +248,19 @@ func TestInstallAppDependenciesPythonAndNode(t *testing.T) {
 	}
 	joined := strings.Join(runner.calls, "\n")
 	for _, want := range []string{
-		"runuser -u web_alice -- sh -c",
+		"systemd-run --quiet --wait --pipe --collect",
+		"--uid=web_alice --gid=web_alice",
+		"--working-directory=" + pyDir,
 		"venv --python /opt/uv/python/cpython-3.12/bin/python3",
 		"--no-cache pip install --python " + filepath.Join(pyDir, ".venv", "bin", "python") + " -r " + filepath.Join(pyDir, "requirements.txt"),
 		"npm ci --no-audit --no-fund",
-		"npm_config_cache=",
+		"--setenv=npm_config_cache=",
 	} {
 		if !strings.Contains(joined, want) {
 			t.Errorf("install dependency tidak memuat %q:\n%s", want, joined)
 		}
+	}
+	if strings.Contains(joined, "runuser") {
+		t.Fatalf("install dependency tidak boleh memakai runuser:\n%s", joined)
 	}
 }

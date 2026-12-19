@@ -8,6 +8,7 @@ import (
 	"os/user"
 	"path/filepath"
 	"strconv"
+	"time"
 
 	"github.com/arief05652/chunk-panel/internal/validate"
 )
@@ -18,11 +19,25 @@ func (m *Manager) pythonVenvDir(username, workdir string) string {
 
 func (m *Manager) runAsWebUser(ctx context.Context, username, workdir string, env []string, name string, args ...string) (string, error) {
 	workdirAbs := filepath.Join(m.HomeDir(username), filepath.FromSlash(workdir))
-	cmdArgs := []string{"-u", OSUsername(username), "--", "sh", "-c", `cd "$1" && shift && exec "$@"`, "_", workdirAbs, "env"}
-	cmdArgs = append(cmdArgs, env...)
+	osName := OSUsername(username)
+	unit := fmt.Sprintf("chunk-panel-deps-%d-%d", os.Getpid(), time.Now().UnixNano())
+	cmdArgs := []string{
+		"--quiet",
+		"--wait",
+		"--pipe",
+		"--collect",
+		"--unit=" + unit,
+		"--property=Type=exec",
+		"--uid=" + osName,
+		"--gid=" + osName,
+		"--working-directory=" + workdirAbs,
+	}
+	for _, item := range env {
+		cmdArgs = append(cmdArgs, "--setenv="+item)
+	}
 	cmdArgs = append(cmdArgs, name)
 	cmdArgs = append(cmdArgs, args...)
-	return m.runner.Run(ctx, "runuser", cmdArgs...)
+	return m.runner.Run(ctx, "systemd-run", cmdArgs...)
 }
 
 func (m *Manager) ensurePythonVenv(ctx context.Context, username, workdir, version string) error {
