@@ -433,6 +433,7 @@ func NewWithFiles(cfg config.Config, st *store.Store, hosting HostingManager, fm
 	engine.POST("/apps/install-deps", s.withUser(s.handleAppInstallDeps))
 	engine.GET("/apps/install-deps/status", s.withUser(s.handleAppDepsStatus))
 	engine.GET("/files", s.withUser(s.handleFiles))
+	engine.GET("/api/files/tree", s.withUser(s.handleFilesTree))
 	engine.POST("/files/mkdir", s.withUser(s.handleFilesMkdir))
 	engine.POST("/files/create", s.withUser(s.handleFilesCreate))
 	engine.POST("/files/upload", s.withUser(s.handleFilesUpload))
@@ -487,8 +488,8 @@ func parseTemplates() (map[string]*template.Template, error) {
 		"sites":           {"templates/layout.html", "templates/sites.html"},
 		"apps":            {"templates/layout.html", "templates/apps.html"},
 		"app_logs":        {"templates/layout.html", "templates/app_logs.html"},
-		"files":           {"templates/layout.html", "templates/files.html"},
-		"file_edit":       {"templates/layout.html", "templates/file_edit.html"},
+		"files":           {"templates/layout.html", "templates/files_tree.html", "templates/files.html"},
+		"file_edit":       {"templates/layout.html", "templates/files_tree.html", "templates/file_edit.html"},
 		"databases":       {"templates/layout.html", "templates/databases.html"},
 		"admin_dashboard": {"templates/layout.html", "templates/admin_dashboard.html"},
 		"admin_users":     {"templates/layout.html", "templates/admin_users.html"},
@@ -511,7 +512,7 @@ func parseTemplates() (map[string]*template.Template, error) {
 
 func staticAssetVersion(staticFS fs.FS) (string, error) {
 	h := sha256.New()
-	for _, name := range []string{"style.css", "app.js", "theme.js"} {
+	for _, name := range []string{"style.css", "app.js", "editor.js", "theme.js", "logo.png"} {
 		data, err := fs.ReadFile(staticFS, name)
 		if err != nil {
 			return "", err
@@ -528,7 +529,7 @@ func securityHeaders(c *gin.Context) {
 	c.Header("X-Content-Type-Options", "nosniff")
 	c.Header("X-Frame-Options", "DENY")
 	c.Header("Referrer-Policy", "same-origin")
-	c.Header("Content-Security-Policy", "default-src 'self'; style-src 'self'; img-src 'self' data:; form-action 'self'; frame-ancestors 'none'; base-uri 'self'")
+	c.Header("Content-Security-Policy", "default-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; form-action 'self'; frame-ancestors 'none'; base-uri 'self'")
 	if c.Request.TLS != nil || strings.EqualFold(c.Request.Header.Get("X-Forwarded-Proto"), "https") {
 		c.Header("Strict-Transport-Security", "max-age=31536000; includeSubDomains")
 	}

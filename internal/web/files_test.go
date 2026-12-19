@@ -3,6 +3,7 @@ package web
 import (
 	"archive/zip"
 	"bytes"
+	"encoding/json"
 	"mime/multipart"
 	"net/http"
 	"net/http/httptest"
@@ -202,6 +203,80 @@ func TestFileManagerHTTPFlow(t *testing.T) {
 	rec = doRequest(h, http.MethodGet, "/files/download?path=../admin/site/home.html", nil, []*http.Cookie{cookie})
 	if rec.Code != http.StatusBadRequest {
 		t.Fatalf("download traversal = %d", rec.Code)
+	}
+}
+
+func TestFileManagerTreeAndEditorAssets(t *testing.T) {
+	env := newTestEnv(t)
+	h := env.handler
+
+	rec := doRequest(h, http.MethodGet, "/api/files/tree?path=.", nil, nil)
+	if rec.Code != http.StatusSeeOther || rec.Header().Get("Location") != "/login" {
+		t.Fatalf("tree tanpa login = %d %q", rec.Code, rec.Header().Get("Location"))
+	}
+
+	createSiteUser(t, env, "alice")
+	createSiteUser(t, env, "bob")
+	aliceCookie := loginAs(t, h, "alice", "password123")
+	aliceCSRF := pageCSRF(t, h, "/files", aliceCookie)
+	rec = doRequest(h, http.MethodPost, "/files/mkdir", url.Values{
+		"csrf_token": {aliceCSRF}, "path": {"."}, "name": {"site"},
+	}, []*http.Cookie{aliceCookie})
+	if rec.Code != http.StatusSeeOther {
+		t.Fatalf("mkdir tree = %d", rec.Code)
+	}
+	rec = doMultipartRequest(t, h, "/files/upload", map[string]string{
+		"csrf_token": aliceCSRF, "path": "site",
+	}, "file", "index.html", []byte("<h1>Halo</h1>"), []*http.Cookie{aliceCookie})
+	if rec.Code != http.StatusSeeOther {
+		t.Fatalf("upload tree = %d", rec.Code)
+	}
+
+	tree := func(path string) (int, []fileTreeNode, string) {
+		rec := doRequest(h, http.MethodGet, "/api/files/tree?path="+url.QueryEscape(path), nil, []*http.Cookie{aliceCookie})
+		var payload struct {
+			Entries []fileTreeNode `json:"entries"`
+		}
+		_ = json.Unmarshal(rec.Body.Bytes(), &payload)
+		return rec.Code, payload.Entries, rec.Body.String()
+	}
+	code, entries, raw := tree(".")
+	if code != http.StatusOK || len(entries) != 1 || entries[0].Name != "site" || entries[0].Type != "dir" || entries[0].Path != "site" {
+		t.Fatalf("tree root = %d %+v %s", code, entries, raw)
+	}
+	code, entries, raw = tree("site")
+	if code != http.StatusOK || len(entries) != 1 || entries[0].Name != "index.html" || entries[0].Type != "file" || entries[0].Kind != "code" {
+		t.Fatalf("tree site = %d %+v %s", code, entries, raw)
+	}
+	code, _, _ = tree("..")
+	if code != http.StatusBadRequest {
+		t.Fatalf("tree traversal = %d", code)
+	}
+
+	// User lain tidak melihat isi home alice.
+	bobCookie := loginAs(t, h, "bob", "password123")
+	rec = doRequest(h, http.MethodGet, "/api/files/tree?path=.", nil, []*http.Cookie{bobCookie})
+	if rec.Code != http.StatusOK || strings.Contains(rec.Body.String(), `"site"`) {
+		t.Fatalf("tree isolasi user = %d %s", rec.Code, rec.Body.String())
+	}
+
+	// Halaman files dan editor memuat sidebar tree + form editor.
+	rec = doRequest(h, http.MethodGet, "/files", nil, []*http.Cookie{aliceCookie})
+	if rec.Code != http.StatusOK || !strings.Contains(rec.Body.String(), "data-file-tree") || !strings.Contains(rec.Body.String(), "data-tree-list") {
+		t.Fatalf("files tanpa tree: %d", rec.Code)
+	}
+	rec = doRequest(h, http.MethodGet, "/files/edit?path=site/index.html", nil, []*http.Cookie{aliceCookie})
+	body := rec.Body.String()
+	for _, want := range []string{"data-file-tree", "data-file-edit", "data-editor-input", "data-editor-shell", `name="content"`, `src="/static/editor.js?`} {
+		if !strings.Contains(body, want) {
+			t.Fatalf("halaman edit tidak memuat %q: %d", want, rec.Code)
+		}
+	}
+	for _, asset := range []string{"/static/editor.js", "/static/logo.png"} {
+		rec = doRequest(h, http.MethodGet, asset, nil, nil)
+		if rec.Code != http.StatusOK || rec.Body.Len() < 1000 {
+			t.Fatalf("asset %s = %d %d byte", asset, rec.Code, rec.Body.Len())
+		}
 	}
 }
 

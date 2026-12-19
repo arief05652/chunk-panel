@@ -32,6 +32,15 @@
   --panel-accent-contrast: #ffffff;
   --panel-input: #ffffff;
   --panel-danger: #b91c1c;
+  --code-keyword: #6b5b95;
+  --code-string: #5f7a61;
+  --code-comment: #8a837a;
+  --code-number: #9a6b4f;
+  --code-tag: #7a5c66;
+  --code-attribute: #7b6b4f;
+  --code-property: #4f667a;
+  --code-variable: #3f3f46;
+  --code-operator: #6b7280;
 }
 
 .dark {
@@ -48,6 +57,15 @@
   --panel-accent-contrast: #0c0a09;
   --panel-input: #0f0f11;
   --panel-danger: #fca5a5;
+  --code-keyword: #b8a7d9;
+  --code-string: #a7c4a0;
+  --code-comment: #7c7c86;
+  --code-number: #d0b48a;
+  --code-tag: #d0a6b0;
+  --code-attribute: #cbb88d;
+  --code-property: #9bb7d0;
+  --code-variable: #e4e4e7;
+  --code-operator: #a1a1aa;
 }
 
 @layer components {
@@ -590,4 +608,99 @@ summary::-webkit-details-marker {
       0 24px 60px -34px rgb(0 0 0 / 0.95),
       0 0 40px -30px rgb(255 255 255 / 0.18);
   }
+}
+
+.panel-tree-row {
+  display: flex;
+  align-items: center;
+  gap: 0.25rem;
+  padding-left: calc(var(--tree-depth, 0) * 0.85rem);
+}
+
+.panel-tree-toggle {
+  display: inline-flex;
+  height: 1.5rem;
+  width: 1.5rem;
+  flex-shrink: 0;
+  cursor: pointer;
+  align-items: center;
+  justify-content: center;
+  border-radius: 0.375rem;
+  color: var(--panel-muted);
+  transition: background-color 150ms ease, color 150ms ease;
+}
+
+.panel-tree-toggle:hover {
+  background-color: var(--panel-subtle);
+  color: var(--panel-text);
+}
+
+.panel-tree-toggle.is-open svg {
+  transform: rotate(90deg);
+}
+
+.panel-tree-spacer {
+  display: inline-block;
+  height: 1.5rem;
+  width: 1.5rem;
+  flex-shrink: 0;
+}
+
+.panel-tree-link {
+  display: flex;
+  min-width: 0;
+  flex: 1;
+  align-items: center;
+  gap: 0.4rem;
+  border-radius: 0.375rem;
+  padding: 0.35rem 0.4rem;
+  color: var(--panel-muted);
+  font-size: 0.8125rem;
+  transition: background-color 150ms ease, color 150ms ease;
+}
+
+.panel-tree-link:hover {
+  background-color: var(--panel-subtle);
+  color: var(--panel-text);
+}
+
+.panel-tree-link.is-active {
+  background-color: var(--panel-accent-soft);
+  color: var(--panel-accent);
+  box-shadow: inset 2px 0 0 var(--panel-accent);
+}
+
+.panel-tree-home {
+  margin-bottom: 0.25rem;
+  font-weight: 600;
+  color: var(--panel-text);
+}
+
+.panel-tree-icon {
+  display: inline-flex;
+  flex-shrink: 0;
+  align-items: center;
+}
+
+.panel-tree-empty {
+  padding: 0.4rem 0.6rem 0.4rem 2.25rem;
+  font-size: 0.75rem;
+  color: var(--panel-muted);
+}
+
+.panel-editor-shell .panel-editor-host {
+  height: 100%;
+  min-height: 26rem;
+  width: 100%;
+  overflow: hidden;
+  border-radius: 0.5rem;
+}
+
+.panel-editor-shell .cm-editor {
+  height: 100%;
+  min-height: 26rem;
+}
+
+.panel-editor-shell .cm-scroller {
+  overflow: auto;
 }

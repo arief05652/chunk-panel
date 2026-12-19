@@ -1,0 +1,16 @@
+{{define "files_tree"}}
+<aside class="panel-card overflow-hidden lg:sticky lg:top-24" data-file-tree data-tree-current="{{if .EditPath}}{{.EditPath}}{{else}}{{.FilesPath}}{{end}}" data-tree-mode="{{if .EditPath}}edit{{else}}files{{end}}">
+  <div class="flex items-center justify-between gap-2 border-b border-panel-border px-3 py-3">
+    <div>
+      <p class="text-[11px] font-semibold uppercase tracking-[0.16em] text-panel-muted">Navigasi</p>
+      <p class="mt-0.5 text-sm font-semibold text-panel-text">Folder &amp; File</p>
+    </div>
+    <button type="button" class="panel-btn-secondary px-2.5 py-1.5 text-xs lg:hidden" data-tree-toggle aria-expanded="false">Buka</button>
+  </div>
+  <div class="hidden max-h-[60vh] overflow-y-auto p-2 lg:block lg:max-h-[calc(100vh-13rem)]" data-tree-body>
+    <div class="space-y-0.5 text-sm" data-tree-list>
+      <p class="px-2 py-3 text-xs text-panel-muted">Memuat folder...</p>
+    </div>
+  </div>
+</aside>
+{{end}}
