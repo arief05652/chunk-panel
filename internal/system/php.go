@@ -2,11 +2,9 @@ package system
 
 import (
 	"context"
-	"errors"
 	"fmt"
 	"net"
 	"os"
-	"os/exec"
 	"path/filepath"
 	"sort"
 	"strings"
@@ -15,30 +13,40 @@ import (
 	"github.com/arief05652/chunk-panel/internal/validate"
 )
 
-const phpUnitName = "hosting-php@.service"
-
 // PHPSocketPath mengembalikan path socket FastCGI PHP-FPM milik user.
-func PHPSocketPath(username string) string {
-	return filepath.Join("/run/hosting-php", username+".sock")
+// Versi kosong berarti layout lama (satu service per user).
+func PHPSocketPath(username string, version ...string) string {
+	ver := ""
+	if len(version) > 0 {
+		ver = version[0]
+	}
+	return phpSocketPathIn("/run/hosting-php", username, ver)
 }
 
-func findPHPFPM() (string, error) {
-	for _, name := range []string{"php-fpm", "php-fpm8.4", "php-fpm8.3", "php-fpm8.2", "php-fpm8.1", "php-fpm8.0"} {
-		if path, err := exec.LookPath(name); err == nil {
-			return path, nil
-		}
+func phpSocketPathIn(runDir, username, version string) string {
+	if version == "" {
+		return filepath.Join(runDir, username+".sock")
 	}
-	for _, dir := range []string{"/usr/sbin", "/usr/local/sbin"} {
-		matches, _ := filepath.Glob(filepath.Join(dir, "php-fpm*"))
-		sort.Sort(sort.Reverse(sort.StringSlice(matches)))
-		for _, path := range matches {
-			info, err := os.Stat(path)
-			if err == nil && !info.IsDir() && info.Mode()&0o111 != 0 {
-				return path, nil
-			}
-		}
+	return filepath.Join(runDir, username+"-"+version+".sock")
+}
+
+func phpPIDPathIn(runDir, username, version string) string {
+	if version == "" {
+		return filepath.Join(runDir, username+".pid")
 	}
-	return "", errors.New("binary php-fpm tidak ditemukan; pasang paket php-fpm distro")
+	return filepath.Join(runDir, username+"-"+version+".pid")
+}
+
+func (m *Manager) phpSocketPath(username, version string) string {
+	return phpSocketPathIn(m.phpRunDir, username, version)
+}
+
+// PHPUnitName mengembalikan nama service PHP-FPM user (opsional per versi).
+func PHPUnitName(username, version string) string {
+	if version == "" {
+		return "hosting-php@" + username + ".service"
+	}
+	return "hosting-php-" + username + "-" + version + ".service"
 }
 
 func writeFileAtomic(path string, data []byte, perm os.FileMode) error {
@@ -66,15 +74,43 @@ func writeFileAtomic(path string, data []byte, perm os.FileMode) error {
 	return os.Rename(tmpName, path)
 }
 
-// ApplyPHP menulis konfigurasi PHP-FPM per user, memasang unit template, lalu start/reload service.
-func (m *Manager) ApplyPHP(ctx context.Context, username string, ramMB int) error {
+func (m *Manager) phpBinaryFor(version string) (string, string, error) {
+	binaries := map[string]string{}
+	if m.phpBinaries != nil {
+		binaries = m.phpBinaries()
+	}
+	if version == "" {
+		versions := make([]string, 0, len(binaries))
+		for v := range binaries {
+			versions = append(versions, v)
+		}
+		sort.Slice(versions, func(i, j int) bool {
+			return compareVersions(versions[i], versions[j]) > 0
+		})
+		if len(versions) == 0 {
+			return "", "", fmt.Errorf("binary php-fpm tidak ditemukan; pasang paket php-fpm distro")
+		}
+		version = versions[0]
+	}
+	if !validRuntimeVersion(version) {
+		return "", "", fmt.Errorf("versi PHP tidak valid: %q", version)
+	}
+	binary := binaries[version]
+	if binary == "" {
+		return "", "", fmt.Errorf("binary php-fpm untuk PHP %s tidak ditemukan; pasang paket php%s-fpm", version, version)
+	}
+	return version, binary, nil
+}
+
+// ApplyPHP menulis konfigurasi PHP-FPM per user+versi, memasang unit, lalu start/reload service.
+func (m *Manager) ApplyPHP(ctx context.Context, username string, ramMB int, version string) error {
 	if err := validate.Username(username); err != nil {
 		return err
 	}
 	if ramMB < validate.MinRAMMB || ramMB > validate.MaxRAMMB {
 		return fmt.Errorf("RAM harus %d-%d MB", validate.MinRAMMB, validate.MaxRAMMB)
 	}
-	binary, err := m.phpBinary()
+	resolvedVersion, binary, err := m.phpBinaryFor(version)
 	if err != nil {
 		return err
 	}
@@ -97,15 +133,25 @@ func (m *Manager) ApplyPHP(ctx context.Context, username string, ramMB int) erro
 	if err := os.MkdirAll(phpConfigRoot, 0o755); err != nil {
 		return fmt.Errorf("buat direktori config PHP: %w", err)
 	}
-	configDir := filepath.Join(phpConfigRoot, username)
-	if err := os.MkdirAll(configDir, 0o750); err != nil {
+	if err := os.Chmod(phpConfigRoot, 0o755); err != nil {
+		return fmt.Errorf("atur izin direktori config PHP: %w", err)
+	}
+	userConfigDir := filepath.Join(phpConfigRoot, username)
+	if err := os.MkdirAll(userConfigDir, 0o750); err != nil {
 		return fmt.Errorf("buat config PHP %s: %w", username, err)
+	}
+	if err := m.setConfigOwnerMode(ctx, userConfigDir, osName, 0o750); err != nil {
+		return fmt.Errorf("atur izin config PHP %s: %w", username, err)
+	}
+	configDir := filepath.Join(userConfigDir, resolvedVersion)
+	if err := os.MkdirAll(configDir, 0o750); err != nil {
+		return fmt.Errorf("buat config PHP %s %s: %w", username, resolvedVersion, err)
 	}
 	if err := m.setConfigOwnerMode(ctx, configDir, osName, 0o750); err != nil {
 		return fmt.Errorf("atur izin config PHP %s: %w", username, err)
 	}
 
-	phpIni := fmt.Sprintf(`; Dibuat otomatis oleh Chunk Panel untuk %s
+	phpIni := fmt.Sprintf(`; Dibuat otomatis oleh Chunk Panel untuk %s (PHP %s)
 memory_limit = %dM
 upload_max_filesize = 64M
 post_max_size = 64M
@@ -114,7 +160,7 @@ max_input_time = 60
 display_errors = Off
 log_errors = On
 expose_php = Off
-`, username, ramMB)
+`, username, resolvedVersion, ramMB)
 	phpIniPath := filepath.Join(configDir, "php.ini")
 	if err := writeFileAtomic(phpIniPath, []byte(phpIni), 0o640); err != nil {
 		return fmt.Errorf("tulis php.ini %s: %w", username, err)
@@ -123,8 +169,8 @@ expose_php = Off
 		return fmt.Errorf("atur izin php.ini %s: %w", username, err)
 	}
 
-	socket := filepath.Join(m.phpRunDir, username+".sock")
-	pid := filepath.Join(m.phpRunDir, username+".pid")
+	socket := m.phpSocketPath(username, resolvedVersion)
+	pid := phpPIDPathIn(m.phpRunDir, username, resolvedVersion)
 	logPath := filepath.Join(home, ".php-logs", "fpm.log")
 	openBasedir := strings.Join([]string{home, "/tmp"}, ":")
 	fpmConf := fmt.Sprintf(`[global]
@@ -162,18 +208,18 @@ php_admin_value[session.save_path] = %s
 	}
 
 	unit := fmt.Sprintf(`[Unit]
-Description=Chunk Panel PHP-FPM untuk %%i
+Description=Chunk Panel PHP-FPM untuk %s (PHP %s)
 After=network.target
 
 [Service]
 Type=simple
-User=web_%%i
-Group=web_%%i
-Slice=hosting-%%i.slice
+User=%s
+Group=%s
+Slice=%s
 RuntimeDirectory=%s
 RuntimeDirectoryMode=1777
 RuntimeDirectoryPreserve=yes
-ExecStart=%s --nodaemonize --fpm-config %s/php/%%i/php-fpm.conf -c %s/php/%%i/php.ini
+ExecStart=%s --nodaemonize --fpm-config %s -c %s
 ExecReload=/bin/kill -USR2 $MAINPID
 Restart=on-failure
 RestartSec=2
@@ -196,13 +242,14 @@ UMask=0027
 
 [Install]
 WantedBy=multi-user.target
-`, filepath.Base(m.phpRunDir), binary, filepath.ToSlash(m.configDir), filepath.ToSlash(m.configDir))
-	unitPath := filepath.Join(m.unitDir, phpUnitName)
+`, username, resolvedVersion, osName, osName, SliceName(username), filepath.Base(m.phpRunDir),
+		binary, filepath.ToSlash(fpmConfPath), filepath.ToSlash(phpIniPath))
+	unitPath := filepath.Join(m.unitDir, PHPUnitName(username, resolvedVersion))
 	if err := writeFileAtomic(unitPath, []byte(unit), 0o644); err != nil {
 		return fmt.Errorf("tulis unit PHP: %w", err)
 	}
 
-	service := "hosting-php@" + username + ".service"
+	service := PHPUnitName(username, resolvedVersion)
 	if _, err := m.runner.Run(ctx, "systemctl", "daemon-reload"); err != nil {
 		return fmt.Errorf("systemctl daemon-reload: %w", err)
 	}
@@ -241,13 +288,62 @@ func waitUnixSocket(path string, timeout time.Duration) error {
 	}
 }
 
-// DisablePHP menghentikan dan menonaktifkan PHP-FPM user.
+// DisablePHPVersion menghentikan PHP-FPM user untuk satu versi (versi kosong = layout lama).
+func (m *Manager) DisablePHPVersion(ctx context.Context, username, version string) error {
+	if err := validate.Username(username); err != nil {
+		return err
+	}
+	if version != "" && !validRuntimeVersion(version) {
+		return fmt.Errorf("versi PHP tidak valid: %q", version)
+	}
+	service := PHPUnitName(username, version)
+	if _, err := m.runner.Run(ctx, "systemctl", "disable", "--now", service); err != nil {
+		return fmt.Errorf("stop PHP-FPM %s: %w", username, err)
+	}
+	if version != "" {
+		_ = os.Remove(filepath.Join(m.unitDir, service))
+		_ = os.RemoveAll(filepath.Join(m.configDir, "php", username, version))
+		_ = os.Remove(m.phpSocketPath(username, version))
+		_ = os.Remove(phpPIDPathIn(m.phpRunDir, username, version))
+		_, _ = m.runner.Run(ctx, "systemctl", "daemon-reload")
+	} else {
+		_ = os.Remove(m.phpSocketPath(username, ""))
+		_ = os.Remove(phpPIDPathIn(m.phpRunDir, username, ""))
+	}
+	return nil
+}
+
+// DisablePHP menghentikan dan menonaktifkan semua PHP-FPM milik user.
 func (m *Manager) DisablePHP(ctx context.Context, username string) error {
 	if err := validate.Username(username); err != nil {
 		return err
 	}
-	if _, err := m.runner.Run(ctx, "systemctl", "disable", "--now", "hosting-php@"+username+".service"); err != nil {
-		return fmt.Errorf("stop PHP-FPM %s: %w", username, err)
+	_, _ = m.runner.Run(ctx, "systemctl", "disable", "--now", PHPUnitName(username, ""))
+	entries, _ := os.ReadDir(m.unitDir)
+	prefix := "hosting-php-" + username + "-"
+	removed := false
+	for _, entry := range entries {
+		name := entry.Name()
+		if entry.IsDir() || !strings.HasPrefix(name, prefix) || !strings.HasSuffix(name, ".service") {
+			continue
+		}
+		if _, err := m.runner.Run(ctx, "systemctl", "disable", "--now", name); err != nil {
+			return fmt.Errorf("stop PHP-FPM %s: %w", username, err)
+		}
+		_ = os.Remove(filepath.Join(m.unitDir, name))
+		removed = true
+	}
+	_ = os.RemoveAll(filepath.Join(m.configDir, "php", username))
+	for _, pattern := range []string{username + ".sock", username + ".pid", username + "-*.sock", username + "-*.pid"} {
+		matches, _ := filepath.Glob(filepath.Join(m.phpRunDir, pattern))
+		for _, path := range matches {
+			_ = os.Remove(path)
+		}
+	}
+	if removed {
+		if _, err := m.runner.Run(ctx, "systemctl", "daemon-reload"); err != nil {
+			return fmt.Errorf("systemctl daemon-reload: %w", err)
+		}
 	}
 	return nil
 }

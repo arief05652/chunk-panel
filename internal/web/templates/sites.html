@@ -12,23 +12,33 @@
     </div>
     {{if .Notice}}<p class="panel-alert-success mt-4">{{.Notice}}</p>{{end}}
     {{if .Error}}<p class="panel-alert-error mt-4">{{.Error}}</p>{{end}}
-    <form method="post" action="/sites" class="mt-5 grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-4" data-subdomain-form>
+    <form method="post" action="/sites" class="mt-5 grid grid-cols-1 items-start gap-4 sm:grid-cols-2 lg:grid-cols-12" data-subdomain-form>
       <input type="hidden" name="csrf_token" value="{{.CSRF}}">
-      <label class="panel-label sm:col-span-2">
+      <label class="panel-label sm:col-span-2 lg:col-span-5">
         Label subdomain
         <input class="panel-input" type="text" name="label" value="{{.FormLabel}}" placeholder="contoh: blog" autocomplete="off" maxlength="30" required data-subdomain-input data-subdomain-kind="site">
         <span class="mt-1 block text-xs font-normal text-panel-muted">3–30 karakter, huruf kecil, angka, atau strip. Host: &lt;label&gt;.{{.Domain}}</span>
         <span class="mt-2 block" data-subdomain-status hidden></span>
       </label>
-      <label class="panel-label">
+      <label class="panel-label sm:col-span-1 lg:col-span-2">
         Tipe site
-        <select class="panel-input" name="type">
+        <select class="panel-input" name="type" data-site-type-select>
           <option value="static" {{if eq .FormType "static"}}selected{{end}}>Static (HTML/CSS/JS)</option>
           <option value="php" {{if eq .FormType "php"}}selected{{end}}>PHP (PHP-FPM)</option>
         </select>
       </label>
-      <div class="flex items-end">
-        <button class="panel-btn-primary w-full" type="submit" data-subdomain-submit>Buat Situs</button>
+      <label class="panel-label sm:col-span-1 lg:col-span-2" data-php-version-field>
+        Versi PHP
+        <select class="panel-input" name="php_version" {{if not .PHPVersions}}disabled{{end}}>
+          {{range .PHPVersions}}
+          <option value="{{.}}" {{if eq . $.FormPHPVersion}}selected{{end}}>PHP {{.}}</option>
+          {{else}}
+          <option value="">Belum tersedia</option>
+          {{end}}
+        </select>
+      </label>
+      <div class="sm:col-span-2 lg:col-span-3 lg:pt-6">
+        <button class="panel-btn-primary h-[38px] w-full" type="submit" data-subdomain-submit>Buat Situs</button>
       </div>
     </form>
   </section>
@@ -57,7 +67,7 @@
               <div class="mt-1 text-xs text-panel-muted">{{.Label}}</div>
             </td>
             <td data-label="Tipe">
-              <span class="panel-badge {{if eq .Type "php"}}panel-badge-blue{{else}}panel-badge-slate{{end}}">{{.TypeLabel}}</span>
+              <span class="panel-badge {{if eq .Type "php"}}panel-badge-blue{{else}}panel-badge-slate{{end}}">{{.TypeLabel}}{{if and (eq .Type "php") .PHPVersion}} {{.PHPVersion}}{{end}}</span>
             </td>
             <td data-label="Document Root"><span class="font-mono text-xs text-panel-muted">{{.DocRoot}}</span></td>
             <td data-label="Dibuat"><span class="text-sm text-panel-muted">{{.CreatedAt}}</span></td>

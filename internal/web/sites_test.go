@@ -416,7 +416,12 @@ func TestSitePHPFastCGIAndFallback(t *testing.T) {
 	env := newTestEnv(t)
 	env.server.dnsConflict = func(context.Context, string, string) (bool, error) { return false, nil }
 	sockDir := t.TempDir()
-	env.server.phpSocket = func(username string) string { return filepath.Join(sockDir, username+".sock") }
+	env.server.phpSocket = func(username, version string) string {
+		if version == "" {
+			return filepath.Join(sockDir, username+".sock")
+		}
+		return filepath.Join(sockDir, username+"-"+version+".sock")
+	}
 
 	alice := createSiteUser(t, env, "alice")
 	bob := createSiteUser(t, env, "bob")

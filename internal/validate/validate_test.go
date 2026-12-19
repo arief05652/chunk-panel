@@ -72,3 +72,16 @@ func TestDiskMB(t *testing.T) {
 		}
 	}
 }
+
+func TestMaxTasks(t *testing.T) {
+	for _, valid := range []int{MinMaxTasks, DefaultMaxTasks, MaxMaxTasks} {
+		if err := MaxTasks(valid); err != nil {
+			t.Errorf("MaxTasks(%d) error: %v", valid, err)
+		}
+	}
+	for _, invalid := range []int{0, MinMaxTasks - 1, MaxMaxTasks + 1} {
+		if err := MaxTasks(invalid); err == nil {
+			t.Errorf("MaxTasks(%d) harus error", invalid)
+		}
+	}
+}

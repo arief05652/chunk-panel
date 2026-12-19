@@ -157,7 +157,9 @@
   }
 
   .panel-dialog {
-    @apply w-[calc(100%-2rem)] max-w-md rounded-xl border border-panel-border bg-panel-surface p-5 text-panel-text shadow-xl;
+    @apply m-auto w-[calc(100%-2rem)] max-w-md rounded-xl border border-panel-border bg-panel-surface p-5 text-panel-text shadow-xl;
+    max-height: calc(100dvh - 2rem);
+    overflow-y: auto;
   }
 
   .panel-dialog::backdrop {

@@ -17,23 +17,23 @@ func TestApplyPHPWritesConfigUnitAndSystemd(t *testing.T) {
 	m.unitDir = t.TempDir()
 	m.configDir = t.TempDir()
 	m.phpRunDir = filepath.Join(t.TempDir(), "run")
-	m.phpBinary = func() (string, error) { return "/usr/sbin/php-fpm8.3", nil }
+	m.phpBinaries = func() map[string]string { return map[string]string{"8.3": "/usr/sbin/php-fpm8.3"} }
 	m.waitSocket = func(string, time.Duration) error { return nil }
 
-	if err := m.ApplyPHP(context.Background(), "alice", 512); err != nil {
+	if err := m.ApplyPHP(context.Background(), "alice", 512, "8.3"); err != nil {
 		t.Fatalf("ApplyPHP: %v", err)
 	}
 
-	unitData, err := os.ReadFile(filepath.Join(m.unitDir, phpUnitName))
+	unitData, err := os.ReadFile(filepath.Join(m.unitDir, PHPUnitName("alice", "8.3")))
 	if err != nil {
 		t.Fatal(err)
 	}
 	unit := string(unitData)
 	for _, want := range []string{
-		"User=web_%i",
-		"Group=web_%i",
-		"Slice=hosting-%i.slice",
-		"ExecStart=/usr/sbin/php-fpm8.3 --nodaemonize --fpm-config " + filepath.ToSlash(m.configDir) + "/php/%i/php-fpm.conf -c " + filepath.ToSlash(m.configDir) + "/php/%i/php.ini",
+		"User=web_alice",
+		"Group=web_alice",
+		"Slice=hosting-alice.slice",
+		"ExecStart=/usr/sbin/php-fpm8.3 --nodaemonize --fpm-config " + filepath.ToSlash(m.configDir) + "/php/alice/8.3/php-fpm.conf -c " + filepath.ToSlash(m.configDir) + "/php/alice/8.3/php.ini",
 		"ExecReload=/bin/kill -USR2 $MAINPID",
 		"Restart=on-failure",
 		"NoNewPrivileges=true",
@@ -49,7 +49,7 @@ func TestApplyPHPWritesConfigUnitAndSystemd(t *testing.T) {
 		}
 	}
 
-	confData, err := os.ReadFile(filepath.Join(m.configDir, "php", "alice", "php-fpm.conf"))
+	confData, err := os.ReadFile(filepath.Join(m.configDir, "php", "alice", "8.3", "php-fpm.conf"))
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -57,7 +57,7 @@ func TestApplyPHPWritesConfigUnitAndSystemd(t *testing.T) {
 	for _, want := range []string{
 		"user = web_alice",
 		"group = web_alice",
-		"listen = " + filepath.Join(m.phpRunDir, "alice.sock"),
+		"listen = " + filepath.Join(m.phpRunDir, "alice-8.3.sock"),
 		"pm = ondemand",
 		"chdir = " + filepath.Join(root, "alice"),
 		"php_admin_value[open_basedir] = " + filepath.Join(root, "alice") + ":/tmp",
@@ -68,7 +68,7 @@ func TestApplyPHPWritesConfigUnitAndSystemd(t *testing.T) {
 		}
 	}
 
-	iniData, err := os.ReadFile(filepath.Join(m.configDir, "php", "alice", "php.ini"))
+	iniData, err := os.ReadFile(filepath.Join(m.configDir, "php", "alice", "8.3", "php.ini"))
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -79,19 +79,25 @@ func TestApplyPHPWritesConfigUnitAndSystemd(t *testing.T) {
 		}
 	}
 
-	if info, err := os.Stat(filepath.Join(m.configDir, "php", "alice", "php-fpm.conf")); err != nil || info.Mode().Perm() != 0o640 {
+	if info, err := os.Stat(filepath.Join(m.configDir, "php", "alice", "8.3", "php-fpm.conf")); err != nil || info.Mode().Perm() != 0o640 {
 		t.Fatalf("mode php-fpm.conf = %v, %v; mau 0640", info, err)
+	}
+	if info, err := os.Stat(filepath.Join(m.configDir, "php")); err != nil || info.Mode().Perm() != 0o755 {
+		t.Fatalf("mode parent config PHP = %v, %v; mau 0755", info, err)
 	}
 	if info, err := os.Stat(filepath.Join(m.configDir, "php", "alice")); err != nil || info.Mode().Perm() != 0o750 {
 		t.Fatalf("mode folder config PHP = %v, %v; mau 0750", info, err)
+	}
+	if info, err := os.Stat(filepath.Join(m.configDir, "php", "alice", "8.3")); err != nil || info.Mode().Perm() != 0o750 {
+		t.Fatalf("mode folder versi config PHP = %v, %v; mau 0750", info, err)
 	}
 
 	joined := strings.Join(runner.calls, "\n")
 	for _, want := range []string{
 		"install -d -m 0700 -o web_alice -g web_alice " + filepath.Join(root, "alice", ".php-tmp"),
 		"systemctl daemon-reload",
-		"systemctl enable --now hosting-php@alice.service",
-		"systemctl reload-or-restart hosting-php@alice.service",
+		"systemctl enable --now hosting-php-alice-8.3.service",
+		"systemctl reload-or-restart hosting-php-alice-8.3.service",
 	} {
 		if !strings.Contains(joined, want) {
 			t.Errorf("runner tidak dipanggil %q:\n%s", want, joined)
@@ -101,21 +107,20 @@ func TestApplyPHPWritesConfigUnitAndSystemd(t *testing.T) {
 	if err := m.DisablePHP(context.Background(), "alice"); err != nil {
 		t.Fatalf("DisablePHP: %v", err)
 	}
-	if !strings.Contains(strings.Join(runner.calls, "\n"), "systemctl disable --now hosting-php@alice.service") {
+	joined = strings.Join(runner.calls, "\n")
+	if !strings.Contains(joined, "systemctl disable --now hosting-php-alice-8.3.service") {
 		t.Fatalf("DisablePHP tidak memanggil systemctl disable --now: %v", runner.calls)
+	}
+	if _, err := os.Stat(filepath.Join(m.configDir, "php", "alice")); !os.IsNotExist(err) {
+		t.Fatalf("config PHP user harus dihapus: %v", err)
 	}
 }
 
-func TestFindPHPFPMDetectsPath(t *testing.T) {
-	dir := t.TempDir()
-	bin := filepath.Join(dir, "php-fpm8.3")
-	if err := os.WriteFile(bin, []byte("#!/bin/sh\n"), 0o755); err != nil {
-		t.Fatal(err)
-	}
-	t.Setenv("PATH", dir)
-	got, err := findPHPFPM()
-	if err != nil || got != bin {
-		t.Fatalf("findPHPFPM() = %q, %v; mau %q", got, err, bin)
+func TestRuntimeVersionSort(t *testing.T) {
+	versions := sortedVersionsDesc([]string{"8.2", "8.5", "8.3", "8.4"})
+	want := []string{"8.5", "8.4", "8.3", "8.2"}
+	if strings.Join(versions, ",") != strings.Join(want, ",") {
+		t.Fatalf("urutan versi = %v, mau %v", versions, want)
 	}
 }
 
@@ -124,8 +129,8 @@ func TestApplyPHPNoBinary(t *testing.T) {
 	m.unitDir = t.TempDir()
 	m.configDir = t.TempDir()
 	m.phpRunDir = filepath.Join(t.TempDir(), "run")
-	m.phpBinary = func() (string, error) { return "", errors.New("php-fpm tidak ditemukan") }
-	err := m.ApplyPHP(context.Background(), "alice", 256)
+	m.phpBinaries = func() map[string]string { return map[string]string{} }
+	err := m.ApplyPHP(context.Background(), "alice", 256, "8.3")
 	if err == nil || !strings.Contains(err.Error(), "php-fpm") {
 		t.Fatalf("error = %v, mau menyebut php-fpm", err)
 	}
@@ -137,10 +142,51 @@ func TestApplyPHPFailsWhenSocketMissing(t *testing.T) {
 	m.unitDir = t.TempDir()
 	m.configDir = t.TempDir()
 	m.phpRunDir = filepath.Join(t.TempDir(), "run")
-	m.phpBinary = func() (string, error) { return "/usr/sbin/php-fpm8.3", nil }
+	m.phpBinaries = func() map[string]string { return map[string]string{"8.3": "/usr/sbin/php-fpm8.3"} }
 	m.waitSocket = func(string, time.Duration) error { return errors.New("socket tidak muncul") }
-	err := m.ApplyPHP(context.Background(), "alice", 256)
+	err := m.ApplyPHP(context.Background(), "alice", 256, "8.3")
 	if err == nil || !strings.Contains(err.Error(), "socket") {
 		t.Fatalf("error = %v, mau menyebut socket", err)
+	}
+}
+
+func TestApplyPHPDefaultsHighestVersion(t *testing.T) {
+	runner := &fakeRunner{}
+	m := NewManager(t.TempDir(), runner)
+	m.unitDir = t.TempDir()
+	m.configDir = t.TempDir()
+	m.phpRunDir = filepath.Join(t.TempDir(), "run")
+	m.phpBinaries = func() map[string]string {
+		return map[string]string{
+			"8.2": "/usr/sbin/php-fpm8.2",
+			"8.5": "/usr/sbin/php-fpm8.5",
+		}
+	}
+	m.waitSocket = func(string, time.Duration) error { return nil }
+	if err := m.ApplyPHP(context.Background(), "alice", 256, ""); err != nil {
+		t.Fatalf("ApplyPHP: %v", err)
+	}
+	if _, err := os.Stat(filepath.Join(m.unitDir, PHPUnitName("alice", "8.5"))); err != nil {
+		t.Fatalf("unit versi tertinggi tidak dibuat: %v", err)
+	}
+	if _, err := os.Stat(filepath.Join(m.configDir, "php", "alice", "8.5", "php-fpm.conf")); err != nil {
+		t.Fatalf("config versi tertinggi tidak dibuat: %v", err)
+	}
+	if got := PHPSocketPath("alice", "8.5"); got != filepath.Join("/run/hosting-php", "alice-8.5.sock") {
+		t.Fatalf("socket versi = %q", got)
+	}
+	if got := PHPSocketPath("alice"); got != filepath.Join("/run/hosting-php", "alice.sock") {
+		t.Fatalf("socket legacy = %q", got)
+	}
+}
+
+func TestApplyPHPRejectsUnknownVersion(t *testing.T) {
+	m := NewManager(t.TempDir(), &fakeRunner{})
+	m.unitDir = t.TempDir()
+	m.configDir = t.TempDir()
+	m.phpRunDir = t.TempDir()
+	m.phpBinaries = func() map[string]string { return map[string]string{"8.3": "/usr/sbin/php-fpm8.3"} }
+	if err := m.ApplyPHP(context.Background(), "alice", 256, "8.9"); err == nil || !strings.Contains(err.Error(), "8.9") {
+		t.Fatalf("versi tidak tersedia harus ditolak: %v", err)
 	}
 }

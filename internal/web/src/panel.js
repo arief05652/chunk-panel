@@ -10,7 +10,51 @@ export function initPanel() {
   initConfirmForms();
   initFileDialogs();
   initSubdomainCheck();
+  initRuntimeVersionSelect();
+  initSiteTypeToggle();
   initSecretToggle();
+}
+
+function initSiteTypeToggle() {
+  document.querySelectorAll("[data-site-type-select]").forEach((typeSelect) => {
+    const form = typeSelect.closest("form");
+    const field = form ? form.querySelector("[data-php-version-field]") : null;
+    if (!field) return;
+    const sync = () => {
+      const isPHP = typeSelect.value === "php";
+      field.hidden = !isPHP;
+      field.querySelectorAll("select, input").forEach((control) => {
+        control.disabled = !isPHP;
+      });
+    };
+    typeSelect.addEventListener("change", sync);
+    sync();
+  });
+}
+
+function initRuntimeVersionSelect() {
+  document.querySelectorAll("[data-runtime-select]").forEach((runtimeSelect) => {
+    const form = runtimeSelect.closest("form");
+    const versionSelect = form ? form.querySelector("[data-runtime-version-select]") : null;
+    if (!versionSelect) return;
+    const sync = () => {
+      const runtime = runtimeSelect.value;
+      let firstVisible = null;
+      let selectedVisible = false;
+      Array.from(versionSelect.options).forEach((option) => {
+        const match = !option.dataset.runtime || option.dataset.runtime === runtime;
+        option.hidden = !match;
+        option.disabled = !match;
+        if (match) {
+          if (!firstVisible) firstVisible = option;
+          if (option.selected) selectedVisible = true;
+        }
+      });
+      if (!selectedVisible && firstVisible) firstVisible.selected = true;
+    };
+    runtimeSelect.addEventListener("change", sync);
+    sync();
+  });
 }
 
 function initSidebar() {

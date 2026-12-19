@@ -14,9 +14,12 @@ func TestApplyAppWritesUnitScriptAndControls(t *testing.T) {
 	m := NewManager(root, runner)
 	m.unitDir = t.TempDir()
 	m.configDir = t.TempDir()
+	m.runtimeBinDir = func(runtime, version string) (string, error) {
+		return "/opt/nvm/versions/node/v" + version + ".1.0/bin", nil
+	}
 	ctx := context.Background()
 
-	if err := m.ApplyApp(ctx, "alice", "toko", "apps/toko", "node server.js", 30001); err != nil {
+	if err := m.ApplyApp(ctx, "alice", "toko", "apps/toko", "node server.js", 30001, "node", "22"); err != nil {
 		t.Fatalf("ApplyApp: %v", err)
 	}
 
@@ -54,13 +57,16 @@ func TestApplyAppWritesUnitScriptAndControls(t *testing.T) {
 		t.Fatal(err)
 	}
 	script := string(scriptData)
-	for _, want := range []string{"export PORT=30001", "export HOST=127.0.0.1", "exec node server.js"} {
+	for _, want := range []string{"export PATH='/opt/nvm/versions/node/v22.1.0/bin':$PATH", "export PORT=30001", "export HOST=127.0.0.1", "exec node server.js"} {
 		if !strings.Contains(script, want) {
 			t.Errorf("script app tidak memuat %q:\n%s", want, script)
 		}
 	}
-	if info, err := os.Stat(scriptPath); err != nil || info.Mode()&0o111 == 0 {
-		t.Fatalf("script app harus executable: %v %v", info, err)
+	if info, err := os.Stat(scriptPath); err != nil || info.Mode()&0o111 == 0 || info.Mode().Perm() != 0o750 {
+		t.Fatalf("script app harus executable mode 0750: %v %v", info, err)
+	}
+	if info, err := os.Stat(filepath.Join(m.configDir, "apps")); err != nil || info.Mode().Perm() != 0o755 {
+		t.Fatalf("parent config app harus 0755: %v %v", info, err)
 	}
 
 	joined := strings.Join(runner.calls, "\n")
@@ -145,9 +151,45 @@ func TestApplyAppValidation(t *testing.T) {
 	}
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {
-			if err := m.ApplyApp(ctx, "alice", tc.label, tc.workdir, tc.command, tc.port); err == nil {
+			if err := m.ApplyApp(ctx, "alice", tc.label, tc.workdir, tc.command, tc.port, "", ""); err == nil {
 				t.Fatal("ApplyApp harus menolak input invalid")
 			}
 		})
+	}
+}
+
+func TestApplyAppPythonRuntimePath(t *testing.T) {
+	runner := &fakeRunner{}
+	m := NewManager(t.TempDir(), runner)
+	m.unitDir = t.TempDir()
+	m.configDir = t.TempDir()
+	m.runtimeBinDir = func(runtime, version string) (string, error) {
+		if runtime != "python" || version != "3.12" {
+			return "", os.ErrNotExist
+		}
+		return "/opt/uv/python/cpython-3.12.7/bin", nil
+	}
+	if err := m.ApplyApp(context.Background(), "alice", "pyapi", "apps/api", "python3 app.py", 30002, "python", "3.12"); err != nil {
+		t.Fatalf("ApplyApp: %v", err)
+	}
+	data, err := os.ReadFile(filepath.Join(m.configDir, "apps", "alice", "pyapi.sh"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	script := string(data)
+	for _, want := range []string{
+		"export PATH='/opt/uv/python/cpython-3.12.7/bin':$PATH",
+		"export UV_PYTHON_INSTALL_DIR=/opt/uv/python",
+		"exec python3 app.py",
+	} {
+		if !strings.Contains(script, want) {
+			t.Errorf("script python tidak memuat %q:\n%s", want, script)
+		}
+	}
+	if err := m.ApplyApp(context.Background(), "alice", "pyapi2", "apps/api", "python3 app.py", 30002, "ruby", "3.12"); err == nil {
+		t.Fatal("runtime tidak dikenal harus ditolak")
+	}
+	if err := m.ApplyApp(context.Background(), "alice", "pyapi2", "apps/api", "python3 app.py", 30002, "python", "3.12;rm -rf /"); err == nil {
+		t.Fatal("versi runtime dengan karakter shell harus ditolak")
 	}
 }

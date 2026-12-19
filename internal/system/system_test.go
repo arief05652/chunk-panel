@@ -104,7 +104,7 @@ func TestApplySliceWritesFileAndReloads(t *testing.T) {
 	m := NewManager(t.TempDir(), runner)
 	m.unitDir = t.TempDir()
 
-	if err := m.ApplySlice(context.Background(), "alice", 512, 150); err != nil {
+	if err := m.ApplySlice(context.Background(), "alice", 512, 150, 256); err != nil {
 		t.Fatalf("ApplySlice: %v", err)
 	}
 
@@ -114,7 +114,7 @@ func TestApplySliceWritesFileAndReloads(t *testing.T) {
 		t.Fatal(err)
 	}
 	content := string(data)
-	for _, want := range []string{"[Slice]", "MemoryMax=512M", "CPUQuota=150%", "TasksMax=512"} {
+	for _, want := range []string{"[Slice]", "MemoryMax=512M", "CPUQuota=150%", "TasksMax=256"} {
 		if !strings.Contains(content, want) {
 			t.Errorf("slice tidak memuat %q:\n%s", want, content)
 		}

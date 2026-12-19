@@ -3,6 +3,7 @@ package web
 import (
 	"context"
 	"errors"
+	"fmt"
 	"log"
 	"net"
 	"net/http"
@@ -23,10 +24,11 @@ import (
 
 type appView struct {
 	store.App
-	Hostname    string
-	URL         string
-	Running     bool
-	StatusLabel string
+	Hostname     string
+	URL          string
+	Running      bool
+	StatusLabel  string
+	RuntimeLabel string
 }
 
 func appStatusLabel(status string) (string, bool) {
@@ -53,15 +55,16 @@ func (s *Server) appViewFor(ctx context.Context, app store.App) appView {
 	label, running := appStatusLabel(status)
 	hostname := app.Label + "." + s.cfg.Domain
 	return appView{
-		App:         app,
-		Hostname:    hostname,
-		URL:         "https://" + hostname,
-		Running:     running,
-		StatusLabel: label,
+		App:          app,
+		Hostname:     hostname,
+		URL:          "https://" + hostname,
+		Running:      running,
+		StatusLabel:  label,
+		RuntimeLabel: runtimeLabel(app.Runtime, app.RuntimeVersion),
 	}
 }
 
-func (s *Server) renderApps(c *gin.Context, user store.User, sess store.Session, status int, errMsg, formLabel, formWorkdir, formCommand, notice string) {
+func (s *Server) renderApps(c *gin.Context, user store.User, sess store.Session, status int, errMsg, formLabel, formWorkdir, formCommand, formRuntime, formRuntimeVersion, notice string) {
 	apps, err := s.store.ListAppsByUser(c.Request.Context(), user.ID)
 	if err != nil {
 		log.Printf("list apps %s: %v", user.Username, err)
@@ -73,18 +76,38 @@ func (s *Server) renderApps(c *gin.Context, user store.User, sess store.Session,
 		app.Username = user.Username
 		views = append(views, s.appViewFor(c.Request.Context(), app))
 	}
+	versions := s.hosting.RuntimeVersions()
+	if formRuntime == "" {
+		formRuntime = "node"
+	}
+	if formRuntimeVersion == "" {
+		switch formRuntime {
+		case "node":
+			if len(versions.Node) > 0 {
+				formRuntimeVersion = versions.Node[0]
+			}
+		case "python":
+			if len(versions.Python) > 0 {
+				formRuntimeVersion = versions.Python[0]
+			}
+		}
+	}
 	s.render(c, status, "apps", pageData{
-		Title:       "Aplikasi",
-		User:        &user,
-		CSRF:        sess.CSRF,
-		Active:      "apps",
-		Error:       errMsg,
-		Notice:      notice,
-		Domain:      s.cfg.Domain,
-		Apps:        views,
-		FormLabel:   formLabel,
-		FormWorkdir: formWorkdir,
-		FormCommand: formCommand,
+		Title:              "Aplikasi",
+		User:               &user,
+		CSRF:               sess.CSRF,
+		Active:             "apps",
+		Error:              errMsg,
+		Notice:             notice,
+		Domain:             s.cfg.Domain,
+		Apps:               views,
+		FormLabel:          formLabel,
+		FormWorkdir:        formWorkdir,
+		FormCommand:        formCommand,
+		FormRuntime:        formRuntime,
+		FormRuntimeVersion: formRuntimeVersion,
+		NodeVersions:       versions.Node,
+		PythonVersions:     versions.Python,
 	})
 }
 
@@ -105,7 +128,7 @@ func (s *Server) handleApps(c *gin.Context, user store.User, sess store.Session)
 	if c.Query("restarted") == "1" {
 		notice = "Aplikasi di-restart."
 	}
-	s.renderApps(c, user, sess, http.StatusOK, "", "", "", "", notice)
+	s.renderApps(c, user, sess, http.StatusOK, "", "", "", "", "", "", notice)
 }
 
 func validAppCommand(command string) error {
@@ -118,6 +141,24 @@ func validAppCommand(command string) error {
 	return nil
 }
 
+func runtimeVersionOptions(versions []string, runtime, version string) error {
+	if runtime != "node" && runtime != "python" {
+		return errors.New("Runtime harus Node.js atau Python.")
+	}
+	if len(versions) == 0 {
+		return fmt.Errorf("Runtime %s belum tersedia di server.", runtimeLabel(runtime, ""))
+	}
+	if version == "" {
+		version = versions[0]
+	}
+	for _, available := range versions {
+		if available == version {
+			return nil
+		}
+	}
+	return fmt.Errorf("Versi %s tidak tersedia di server.", runtimeLabel(runtime, ""))
+}
+
 func (s *Server) handleAppCreate(c *gin.Context, user store.User, sess store.Session) {
 	if !s.parsePostForm(c) || !s.checkSessionCSRF(c, sess) {
 		return
@@ -125,13 +166,33 @@ func (s *Server) handleAppCreate(c *gin.Context, user store.User, sess store.Ses
 	label := strings.ToLower(strings.TrimSpace(c.Request.PostFormValue("label")))
 	rawWorkdir := strings.TrimSpace(c.Request.PostFormValue("workdir"))
 	command := strings.TrimSpace(c.Request.PostFormValue("command"))
+	runtime := strings.ToLower(strings.TrimSpace(c.Request.PostFormValue("runtime")))
+	runtimeVersion := strings.TrimSpace(c.Request.PostFormValue("runtime_version"))
+	if runtime == "" {
+		runtime = "node"
+	}
 	if err := validate.SubdomainWithReserved(label, s.cfg.ReservedSubdomains); err != nil {
-		s.renderApps(c, user, sess, http.StatusBadRequest, err.Error(), label, rawWorkdir, command, "")
+		s.renderApps(c, user, sess, http.StatusBadRequest, err.Error(), label, rawWorkdir, command, runtime, runtimeVersion, "")
 		return
 	}
 	if err := validAppCommand(command); err != nil {
-		s.renderApps(c, user, sess, http.StatusBadRequest, err.Error(), label, rawWorkdir, command, "")
+		s.renderApps(c, user, sess, http.StatusBadRequest, err.Error(), label, rawWorkdir, command, runtime, runtimeVersion, "")
 		return
+	}
+	versions := s.hosting.RuntimeVersions()
+	var available []string
+	switch runtime {
+	case "node":
+		available = versions.Node
+	case "python":
+		available = versions.Python
+	}
+	if err := runtimeVersionOptions(available, runtime, runtimeVersion); err != nil {
+		s.renderApps(c, user, sess, http.StatusBadRequest, err.Error(), label, rawWorkdir, command, runtime, runtimeVersion, "")
+		return
+	}
+	if runtimeVersion == "" {
+		runtimeVersion = available[0]
 	}
 
 	useDefaultWorkdir := rawWorkdir == ""
@@ -140,7 +201,7 @@ func (s *Server) handleAppCreate(c *gin.Context, user store.User, sess store.Ses
 	}
 	workdir, err := files.CleanPath(rawWorkdir)
 	if err != nil || workdir == "." || strings.ContainsAny(workdir, "\x00\r\n") {
-		s.renderApps(c, user, sess, http.StatusBadRequest, "Working directory tidak valid.", label, rawWorkdir, command, "")
+		s.renderApps(c, user, sess, http.StatusBadRequest, "Working directory tidak valid.", label, rawWorkdir, command, runtime, runtimeVersion, "")
 		return
 	}
 
@@ -152,7 +213,7 @@ func (s *Server) handleAppCreate(c *gin.Context, user store.User, sess store.Ses
 		log.Printf("cek DNS %s.%s: %v", label, s.cfg.Domain, err)
 	}
 	if conflict {
-		s.renderApps(c, user, sess, http.StatusConflict, "Subdomain sudah memiliki record DNS.", label, rawWorkdir, command, "")
+		s.renderApps(c, user, sess, http.StatusConflict, "Subdomain sudah memiliki record DNS.", label, rawWorkdir, command, runtime, runtimeVersion, "")
 		return
 	}
 
@@ -161,41 +222,41 @@ func (s *Server) handleAppCreate(c *gin.Context, user store.User, sess store.Ses
 	switch {
 	case statErr == nil:
 		if !fi.IsDir() {
-			s.renderApps(c, user, sess, http.StatusBadRequest, "Working directory bukan folder.", label, rawWorkdir, command, "")
+			s.renderApps(c, user, sess, http.StatusBadRequest, "Working directory bukan folder.", label, rawWorkdir, command, runtime, runtimeVersion, "")
 			return
 		}
 	case os.IsNotExist(statErr) && useDefaultWorkdir:
 		if err := s.files.Mkdir(user.Username, "apps"); err != nil && !os.IsExist(err) {
-			s.renderApps(c, user, sess, http.StatusInternalServerError, "Gagal membuat folder aplikasi: "+fileErrorMessage(err), label, rawWorkdir, command, "")
+			s.renderApps(c, user, sess, http.StatusInternalServerError, "Gagal membuat folder aplikasi: "+fileErrorMessage(err), label, rawWorkdir, command, runtime, runtimeVersion, "")
 			return
 		}
 		if err := s.files.Mkdir(user.Username, workdir); err != nil {
 			if !os.IsExist(err) {
-				s.renderApps(c, user, sess, http.StatusInternalServerError, "Gagal membuat working directory: "+fileErrorMessage(err), label, rawWorkdir, command, "")
+				s.renderApps(c, user, sess, http.StatusInternalServerError, "Gagal membuat working directory: "+fileErrorMessage(err), label, rawWorkdir, command, runtime, runtimeVersion, "")
 				return
 			}
 		} else {
 			createdWorkdir = true
 		}
 	case os.IsNotExist(statErr):
-		s.renderApps(c, user, sess, http.StatusBadRequest, "Working directory tidak ditemukan. Buat foldernya dulu lewat File Manager.", label, rawWorkdir, command, "")
+		s.renderApps(c, user, sess, http.StatusBadRequest, "Working directory tidak ditemukan. Buat foldernya dulu lewat File Manager.", label, rawWorkdir, command, runtime, runtimeVersion, "")
 		return
 	default:
 		log.Printf("stat workdir %s %s: %v", user.Username, workdir, statErr)
-		s.renderApps(c, user, sess, http.StatusInternalServerError, "Gagal memeriksa working directory.", label, rawWorkdir, command, "")
+		s.renderApps(c, user, sess, http.StatusInternalServerError, "Gagal memeriksa working directory.", label, rawWorkdir, command, runtime, runtimeVersion, "")
 		return
 	}
 
-	app, err := s.store.CreateApp(ctx, user.ID, label, workdir, command, s.cfg.PortMin, s.cfg.PortMax)
+	app, err := s.store.CreateAppWithRuntime(ctx, user.ID, label, workdir, command, runtime, runtimeVersion, s.cfg.PortMin, s.cfg.PortMax)
 	if err != nil {
 		if createdWorkdir {
 			_ = s.files.Remove(user.Username, workdir, true)
 		}
 		switch {
 		case errors.Is(err, store.ErrConflict):
-			s.renderApps(c, user, sess, http.StatusConflict, "Subdomain sudah dipakai.", label, rawWorkdir, command, "")
+			s.renderApps(c, user, sess, http.StatusConflict, "Subdomain sudah dipakai.", label, rawWorkdir, command, runtime, runtimeVersion, "")
 		case errors.Is(err, store.ErrNoPort):
-			s.renderApps(c, user, sess, http.StatusConflict, "Port aplikasi habis. Hapus aplikasi lain atau ubah PORT_RANGE.", label, rawWorkdir, command, "")
+			s.renderApps(c, user, sess, http.StatusConflict, "Port aplikasi habis. Hapus aplikasi lain atau ubah PORT_RANGE.", label, rawWorkdir, command, runtime, runtimeVersion, "")
 		default:
 			log.Printf("buat app %s: %v", label, err)
 			c.String(http.StatusInternalServerError, "internal error")
@@ -203,14 +264,14 @@ func (s *Server) handleAppCreate(c *gin.Context, user store.User, sess store.Ses
 		return
 	}
 
-	if err := s.hosting.ApplyApp(ctx, user.Username, label, workdir, command, app.Port); err != nil {
+	if err := s.hosting.ApplyApp(ctx, user.Username, label, workdir, command, app.Port, runtime, runtimeVersion); err != nil {
 		_ = s.hosting.DisableApp(ctx, user.Username, label)
 		_ = s.store.DeleteSite(ctx, app.SiteID, user.ID)
 		if createdWorkdir {
 			_ = s.files.Remove(user.Username, workdir, true)
 		}
 		log.Printf("apply app %s/%s: %v", user.Username, label, err)
-		s.renderApps(c, user, sess, http.StatusInternalServerError, "Gagal menyiapkan aplikasi: "+err.Error(), label, rawWorkdir, command, "")
+		s.renderApps(c, user, sess, http.StatusInternalServerError, "Gagal menyiapkan aplikasi: "+err.Error(), label, rawWorkdir, command, runtime, runtimeVersion, "")
 		return
 	}
 	_ = s.store.SetAppStatus(ctx, app.ID, "active")
@@ -235,7 +296,7 @@ func (s *Server) handleAppAction(c *gin.Context, user store.User, sess store.Ses
 	}
 	id, err := strconv.ParseInt(strings.TrimSpace(c.Request.PostFormValue("id")), 10, 64)
 	if err != nil || id <= 0 {
-		s.renderApps(c, user, sess, http.StatusBadRequest, "ID aplikasi tidak valid.", "", "", "", "")
+		s.renderApps(c, user, sess, http.StatusBadRequest, "ID aplikasi tidak valid.", "", "", "", "", "", "")
 		return
 	}
 	ctx := c.Request.Context()
@@ -263,7 +324,7 @@ func (s *Server) handleAppAction(c *gin.Context, user store.User, sess store.Ses
 	if err != nil {
 		log.Printf("%s app %s/%s: %v", action, user.Username, app.Label, err)
 		actionLabel := map[string]string{"start": "menjalankan", "stop": "menghentikan", "restart": "me-restart"}[action]
-		s.renderApps(c, user, sess, http.StatusInternalServerError, "Gagal "+actionLabel+" aplikasi: "+err.Error(), "", "", "", "")
+		s.renderApps(c, user, sess, http.StatusInternalServerError, "Gagal "+actionLabel+" aplikasi: "+err.Error(), "", "", "", "", "", "")
 		return
 	}
 	status := "active"
@@ -283,7 +344,7 @@ func (s *Server) handleAppDelete(c *gin.Context, user store.User, sess store.Ses
 	}
 	id, err := strconv.ParseInt(strings.TrimSpace(c.Request.PostFormValue("id")), 10, 64)
 	if err != nil || id <= 0 {
-		s.renderApps(c, user, sess, http.StatusBadRequest, "ID aplikasi tidak valid.", "", "", "", "")
+		s.renderApps(c, user, sess, http.StatusBadRequest, "ID aplikasi tidak valid.", "", "", "", "", "", "")
 		return
 	}
 	ctx := c.Request.Context()
@@ -299,7 +360,7 @@ func (s *Server) handleAppDelete(c *gin.Context, user store.User, sess store.Ses
 	}
 	if err := s.hosting.DisableApp(ctx, user.Username, app.Label); err != nil {
 		log.Printf("disable app %s/%s: %v", user.Username, app.Label, err)
-		s.renderApps(c, user, sess, http.StatusInternalServerError, "Gagal menghentikan aplikasi: "+err.Error(), "", "", "", "")
+		s.renderApps(c, user, sess, http.StatusInternalServerError, "Gagal menghentikan aplikasi: "+err.Error(), "", "", "", "", "", "")
 		return
 	}
 	if err := s.store.DeleteSite(ctx, app.SiteID, user.ID); err != nil {

@@ -88,6 +88,11 @@
         <span class="mt-1 block text-xs font-normal text-panel-muted">0–50 database.</span>
       </label>
       <label class="panel-label">
+        Maks Tasks
+        <input class="panel-input" type="number" name="max_tasks" value="{{.FormMaxTasks}}" min="32" max="4096" required>
+        <span class="mt-1 block text-xs font-normal text-panel-muted">32–4096 proses.</span>
+      </label>
+      <label class="panel-label">
         RAM (MB)
         <input class="panel-input" type="number" name="ram_mb" value="{{.FormRAM}}" min="64" max="65536" required>
         <span class="mt-1 block text-xs font-normal text-panel-muted">64–65536 MB.</span>
@@ -125,6 +130,7 @@
             <th>RAM</th>
             <th>CPU</th>
             <th>Disk</th>
+            <th>Tasks</th>
             <th>Database</th>
             <th class="text-right">Aksi</th>
           </tr>
@@ -165,6 +171,13 @@
               </div>
               <progress class="panel-progress panel-progress-amber mt-2" max="100" value="{{.Usage.DiskBar}}" aria-label="Pemakaian disk {{.Username}}"></progress>
             </td>
+            <td data-label="Tasks">
+              <div class="flex items-baseline justify-between gap-2">
+                <span class="font-medium text-panel-text">{{.Usage.TasksDisplay}}</span>
+                <span class="text-xs text-panel-muted">/ {{.MaxTasks}}</span>
+              </div>
+              <progress class="panel-progress panel-progress-emerald mt-2" max="100" value="{{.Usage.TasksBar}}" aria-label="Pemakaian tasks {{.Username}}"></progress>
+            </td>
             <td data-label="Database">
               <span class="panel-badge-slate">{{.DatabaseCount}} / {{.MaxDatabases}}</span>
             </td>
@@ -175,7 +188,7 @@
           </tr>
           {{else}}
           <tr>
-            <td class="py-8 text-center text-sm text-panel-muted" colspan="7">Belum ada user.</td>
+            <td class="py-8 text-center text-sm text-panel-muted" colspan="8">Belum ada user.</td>
           </tr>
           {{end}}
         </tbody>

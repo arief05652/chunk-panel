@@ -3,7 +3,7 @@
 set -Eeuo pipefail
 
 REPO="${CHUNK_PANEL_REPO:-arief05652/chunk-panel}"
-VERSION="${CHUNK_PANEL_VERSION:-v0.7.1}"
+VERSION="${CHUNK_PANEL_VERSION:-v0.8.0}"
 CONFIG_DIR="/etc/hosting-panel"
 CONFIG_FILE="${CONFIG_DIR}/config.env"
 CLOUDFLARE_STATE_FILE="${CONFIG_DIR}/cloudflare.env"
@@ -50,6 +50,11 @@ INSTALL_PHP=1
 INSTALL_NODE=1
 INSTALL_PYTHON=1
 NODE_MAJOR="${NODE_MAJOR:-24}"
+PHP_VERSIONS="${PHP_VERSIONS:-8.2 8.3 8.4 8.5}"
+NODE_VERSIONS="${NODE_VERSIONS:-20 22 24}"
+PYTHON_VERSIONS="${PYTHON_VERSIONS:-3.11 3.12 3.13}"
+NVM_DIR="/opt/nvm"
+UV_PYTHON_DIR="/opt/uv/python"
 ARCH=""
 CHECKS_FAILED=0
 LOG_ENABLED=0
@@ -89,7 +94,7 @@ Opsi:
   --panel-host <host>        Host panel (default: panel.<domain>)
   --http-addr <host:port>    Alamat HTTP panel (default: 127.0.0.1:8080)
   --sftp-port <port>         Port SFTP (default: 2222)
-  --version <tag>            Tag release yang diunduh (default: v0.7.1)
+  --version <tag>            Tag release yang diunduh (default: v0.8.0)
   --cf-api-token <token>     API token atau tunnel token Cloudflare (atau env CF_API_TOKEN)
                              Jika kosong saat interaktif, installer meminta paste token
                              tersembunyi; Enter kosong = lewati tunnel
@@ -99,16 +104,19 @@ Opsi:
   --php, --no-php            Pasang / lewati PHP-FPM + ekstensi
   --node, --no-node          Pasang / lewati Node.js LTS
   --python, --no-python      Pasang / lewati Python 3
-  --node-version <major>     Major Node LTS (default: 24 atau env NODE_MAJOR)
+  --node-version <major>     Major Node default/symlink (default: 24 atau env NODE_MAJOR)
   -h, --help                 Tampilkan bantuan ini
 
 Environment:
-  CHUNK_PANEL_VERSION        Tag release (default: v0.7.1)
+  CHUNK_PANEL_VERSION        Tag release (default: v0.8.0)
   CHUNK_PANEL_REPO           Repo GitHub (default: arief05652/chunk-panel)
   ADMIN_USERNAME             Username admin (default: admin)
   WHATSAPP_NUMBER            Nomor WhatsApp landing page
   CF_API_TOKEN               API token atau tunnel token Cloudflare (lebih aman dari argumen CLI)
-  NODE_MAJOR                 Major Node.js LTS (default: 24)
+  NODE_MAJOR                 Major Node.js default/symlink (default: 24)
+  PHP_VERSIONS               Daftar versi PHP dipisah spasi (default: "8.2 8.3 8.4 8.5")
+  NODE_VERSIONS              Daftar major Node via nvm (default: "20 22 24")
+  PYTHON_VERSIONS            Daftar versi Python via uv (default: "3.11 3.12 3.13")
 
 Izin API token Cloudflare:
   Account: Cloudflare Tunnel: Edit
@@ -306,6 +314,10 @@ config_set_reserved() {
   install -m 0600 -o root -g root "$tmp" "$CONFIG_FILE"
 }
 
+normalize_version_list() {
+  printf '%s' "${1//,/ }" | tr -s '[:space:]' ' ' | sed 's/^ //; s/ $//'
+}
+
 resolve_settings() {
   local existing_domain existing_panel existing_http existing_sftp existing_data existing_hosting existing_whatsapp existing_reserved
   existing_domain="$(config_get DOMAIN)"
@@ -362,6 +374,22 @@ resolve_settings() {
 
   [[ "$VERSION" =~ ^v[0-9][A-Za-z0-9._-]*$ ]] || die "versi release tidak valid: $VERSION"
   [[ "$NODE_MAJOR" =~ ^[0-9]+$ ]] || die "NODE_MAJOR tidak valid: $NODE_MAJOR"
+  PHP_VERSIONS="$(normalize_version_list "$PHP_VERSIONS")"
+  NODE_VERSIONS="$(normalize_version_list "$NODE_VERSIONS")"
+  PYTHON_VERSIONS="$(normalize_version_list "$PYTHON_VERSIONS")"
+  [[ -n "$PHP_VERSIONS" ]] || die "PHP_VERSIONS tidak boleh kosong"
+  [[ -n "$NODE_VERSIONS" ]] || die "NODE_VERSIONS tidak boleh kosong"
+  [[ -n "$PYTHON_VERSIONS" ]] || die "PYTHON_VERSIONS tidak boleh kosong"
+  local _v
+  for _v in $PHP_VERSIONS; do
+    [[ "$_v" =~ ^[0-9]+\.[0-9]+$ ]] || die "PHP_VERSIONS tidak valid: $_v"
+  done
+  for _v in $NODE_VERSIONS; do
+    [[ "$_v" =~ ^[0-9]+$ ]] || die "NODE_VERSIONS tidak valid: $_v"
+  done
+  for _v in $PYTHON_VERSIONS; do
+    [[ "$_v" =~ ^[0-9]+\.[0-9]+$ ]] || die "PYTHON_VERSIONS tidak valid: $_v"
+  done
   if [[ -n "$CF_API_TOKEN_VALUE" ]]; then
     CF_API_TOKEN_VALUE="${CF_API_TOKEN_VALUE//[[:space:]]/}"
     CF_TOKEN_KIND="$(cf_token_kind "$CF_API_TOKEN_VALUE")"
@@ -1175,11 +1203,54 @@ node_major_version() {
   node -v 2>/dev/null | sed -E 's/^v([0-9]+).*/\1/'
 }
 
+install_php_repo() {
+  local os_id="" codename=""
+  # shellcheck disable=SC1091
+  os_id="$(. /etc/os-release 2>/dev/null && printf '%s' "${ID:-}")"
+  # shellcheck disable=SC1091
+  codename="$(. /etc/os-release 2>/dev/null && printf '%s' "${VERSION_CODENAME:-}")"
+  case "$os_id" in
+    ubuntu)
+      if ! command -v add-apt-repository >/dev/null 2>&1; then
+        apt-get install -y --no-install-recommends software-properties-common ca-certificates curl || die "gagal memasang software-properties-common"
+      fi
+      if ! compgen -G "/etc/apt/sources.list.d/ondrej-*php*" >/dev/null; then
+        log "Menambahkan PPA Ondrej PHP..."
+        LC_ALL=C.UTF-8 add-apt-repository -y ppa:ondrej/php || die "gagal menambah PPA Ondrej PHP"
+      fi
+      ;;
+    debian)
+      [[ -n "$codename" ]] || die "VERSION_CODENAME Debian tidak terbaca"
+      install -d -m 0755 /usr/share/keyrings
+      if [[ ! -s /usr/share/keyrings/sury-php.gpg ]]; then
+        log "Menambahkan repo deb.sury.org PHP..."
+        curl -fsSL --retry 3 -o /usr/share/keyrings/sury-php.gpg https://packages.sury.org/php/apt.gpg || die "gagal mengunduh key Sury PHP"
+        chmod 0644 /usr/share/keyrings/sury-php.gpg
+      fi
+      printf 'deb [signed-by=/usr/share/keyrings/sury-php.gpg] https://packages.sury.org/php/ %s main\n' "$codename" >/etc/apt/sources.list.d/sury-php.list
+      chmod 0644 /etc/apt/sources.list.d/sury-php.list
+      ;;
+    *)
+      die "repo PHP multi-versi hanya mendukung Ubuntu/Debian (terdeteksi: ${os_id:-unknown})"
+      ;;
+  esac
+  apt-get update || die "apt-get update setelah menambah repo PHP gagal"
+}
+
 install_php_packages() {
-  local packages=(php-fpm php-cli php-mbstring php-xml php-curl php-zip php-gd php-mysql php-sqlite3 php-intl)
-  log "Memastikan package PHP-FPM + ekstensi terpasang..."
+  local packages=() version
+  install_php_repo
+  for version in $PHP_VERSIONS; do
+    packages+=(
+      "php${version}-fpm" "php${version}-cli" "php${version}-mbstring"
+      "php${version}-xml" "php${version}-curl" "php${version}-zip"
+      "php${version}-gd" "php${version}-mysql" "php${version}-sqlite3"
+      "php${version}-intl"
+    )
+  done
+  log "Memastikan package PHP-FPM ${PHP_VERSIONS} + ekstensi terpasang..."
   if apt_install_missing "${packages[@]}"; then
-    check_ok "PHP-FPM + ekstensi terpasang"
+    check_ok "PHP-FPM ${PHP_VERSIONS} + ekstensi terpasang"
   else
     die "gagal memasang package PHP"
   fi
@@ -1215,27 +1286,37 @@ install_database_packages() {
 }
 
 install_node_packages() {
-  local current=""
-  if command -v node >/dev/null 2>&1; then
-    current="$(node_major_version || true)"
+  local version node_bin_dir="" candidate
+  if ! apt_install_missing git curl ca-certificates; then
+    die "gagal memasang dependency nvm (git/curl/ca-certificates)"
   fi
-  if [[ "$current" == "$NODE_MAJOR" ]] && command -v npm >/dev/null 2>&1; then
-    check_ok "Node.js $(node -v) sudah terpasang"
-    return 0
+  install -d -m 0755 "$NVM_DIR"
+  if [[ ! -s "$NVM_DIR/nvm.sh" ]]; then
+    log "Memasang nvm system-wide di ${NVM_DIR}..."
+    curl -fsSL --retry 3 "https://raw.githubusercontent.com/nvm-sh/nvm/v0.40.1/install.sh" | env NVM_DIR="$NVM_DIR" bash || die "gagal memasang nvm"
   fi
-  log "Memasang Node.js ${NODE_MAJOR}.x dari NodeSource..."
-  local setup="${TMP_DIR}/nodesource_setup.sh"
-  curl -fsSL --retry 3 -o "$setup" "https://deb.nodesource.com/setup_${NODE_MAJOR}.x" || die "gagal mengunduh setup NodeSource"
-  bash "$setup" || die "gagal menyiapkan repo NodeSource"
-  apt-get install -y --no-install-recommends nodejs || die "gagal memasang nodejs"
-  if ! command -v npm >/dev/null 2>&1; then
-    apt-get install -y --no-install-recommends npm || die "gagal memasang npm"
+  [[ -s "$NVM_DIR/nvm.sh" ]] || die "nvm.sh tidak ditemukan setelah instalasi"
+  for version in $NODE_VERSIONS; do
+    log "Memasang Node.js ${version}.x via nvm..."
+    env NVM_DIR="$NVM_DIR" bash -c 'set -e; . "$NVM_DIR/nvm.sh"; nvm install "$1" >/dev/null' _ "$version" || die "gagal memasang Node.js ${version}.x via nvm"
+  done
+  chmod -R a+rX "$NVM_DIR" 2>/dev/null || true
+  for candidate in $( { ls -d "$NVM_DIR"/versions/node/v"${NODE_MAJOR}".* 2>/dev/null || true; } | sort -V); do
+    [[ -x "$candidate/bin/node" ]] && node_bin_dir="$candidate"
+  done
+  if [[ -z "$node_bin_dir" ]]; then
+    for candidate in $( { ls -d "$NVM_DIR"/versions/node/v*/bin 2>/dev/null || true; } | sort -V); do
+      [[ -x "$candidate/node" ]] && node_bin_dir="${candidate%/bin}"
+    done
   fi
-  current="$(node_major_version || true)"
-  if [[ "$current" != "$NODE_MAJOR" ]]; then
-    die "Node.js terpasang versi ${current:-?}, diminta major ${NODE_MAJOR}"
+  [[ -n "$node_bin_dir" ]] || die "tidak ada Node.js terpasang di ${NVM_DIR}"
+  install -d -m 0755 /usr/local/bin
+  ln -sfn "$node_bin_dir/bin/node" /usr/local/bin/node
+  ln -sfn "$node_bin_dir/bin/npm" /usr/local/bin/npm
+  if [[ -x "$node_bin_dir/bin/npx" ]]; then
+    ln -sfn "$node_bin_dir/bin/npx" /usr/local/bin/npx
   fi
-  check_ok "Node.js $(node -v) terpasang"
+  check_ok "Node.js via nvm siap: $(node -v) (default symlink ${node_bin_dir})"
 }
 
 install_python_packages() {
@@ -1245,6 +1326,25 @@ install_python_packages() {
   else
     die "gagal memasang package Python"
   fi
+}
+
+install_python_runtimes() {
+  local version
+  if ! apt_install_missing curl ca-certificates; then
+    die "gagal memasang dependency uv (curl/ca-certificates)"
+  fi
+  if ! command -v uv >/dev/null 2>&1; then
+    log "Memasang uv system-wide di /usr/local/bin/uv..."
+    curl -LsSf --retry 3 https://astral.sh/uv/install.sh | env UV_INSTALL_DIR=/usr/local/bin sh || die "gagal memasang uv"
+  fi
+  command -v uv >/dev/null 2>&1 || die "binary uv tidak ditemukan setelah instalasi"
+  install -d -m 0755 /opt/uv "$UV_PYTHON_DIR"
+  for version in $PYTHON_VERSIONS; do
+    log "Memasang Python ${version} via uv..."
+    env UV_PYTHON_INSTALL_DIR="$UV_PYTHON_DIR" uv python install "$version" || die "gagal memasang Python ${version} via uv"
+  done
+  chmod -R a+rX /opt/uv 2>/dev/null || true
+  check_ok "Python via uv siap: ${PYTHON_VERSIONS} (${UV_PYTHON_DIR})"
 }
 
 install_cloudflared_package() {
@@ -1281,6 +1381,9 @@ install_packages() {
   fi
   if ((INSTALL_PYTHON)) || [[ -n "$CF_API_TOKEN_VALUE" ]]; then
     install_python_packages
+  fi
+  if ((INSTALL_PYTHON)); then
+    install_python_runtimes
   fi
   if ((QUOTA_SUPPORTED)); then
     local quota_pkgs=(quota)
@@ -1372,6 +1475,48 @@ fix_legacy_php_unit() {
   return 0
 }
 
+fix_runtime_permissions() {
+  local config_dir="${1:-$CONFIG_DIR}"
+  local base userdir vdir user group f
+  install -d -m 0755 "$config_dir/php" "$config_dir/apps" 2>/dev/null || true
+  chmod 0755 "$config_dir/php" "$config_dir/apps" 2>/dev/null || true
+  for base in php apps; do
+    [[ -d "$config_dir/$base" ]] || continue
+    for userdir in "$config_dir/$base"/*; do
+      [[ -d "$userdir" ]] || continue
+      user="$(basename "$userdir")"
+      group="web_${user}"
+      if getent group "$group" >/dev/null 2>&1; then
+        chown "root:${group}" "$userdir" 2>/dev/null || true
+      fi
+      chmod 0750 "$userdir" 2>/dev/null || true
+      if [[ "$base" == "php" ]]; then
+        for f in "$userdir/php.ini" "$userdir/php-fpm.conf"; do
+          [[ -f "$f" ]] || continue
+          if getent group "$group" >/dev/null 2>&1; then chown "root:${group}" "$f" 2>/dev/null || true; fi
+          chmod 0640 "$f" 2>/dev/null || true
+        done
+        for vdir in "$userdir"/*; do
+          [[ -d "$vdir" ]] || continue
+          if getent group "$group" >/dev/null 2>&1; then chown "root:${group}" "$vdir" 2>/dev/null || true; fi
+          chmod 0750 "$vdir" 2>/dev/null || true
+          for f in "$vdir/php.ini" "$vdir/php-fpm.conf"; do
+            [[ -f "$f" ]] || continue
+            if getent group "$group" >/dev/null 2>&1; then chown "root:${group}" "$f" 2>/dev/null || true; fi
+            chmod 0640 "$f" 2>/dev/null || true
+          done
+        done
+      else
+        for f in "$userdir"/*.sh; do
+          [[ -f "$f" ]] || continue
+          if getent group "$group" >/dev/null 2>&1; then chown "root:${group}" "$f" 2>/dev/null || true; fi
+          chmod 0750 "$f" 2>/dev/null || true
+        done
+      fi
+    done
+  done
+}
+
 restart_php_services() {
   [[ -d /run/systemd/system ]] || return 0
   systemctl daemon-reload >/dev/null 2>&1 || true
@@ -1380,22 +1525,22 @@ restart_php_services() {
     [[ -n "$svc" ]] || continue
     systemctl reset-failed "$svc" >/dev/null 2>&1 || true
     systemctl restart "$svc" >/dev/null 2>&1 || true
-  done < <(systemctl list-units --type=service --all --no-legend 'hosting-php@*.service' 2>/dev/null || true)
+  done < <(systemctl list-units --type=service --all --no-legend 'hosting-php@*.service' 'hosting-php-*.service' 'hosting-app-*.service' 2>/dev/null || true)
 }
 
 find_php_fpm_bin() {
   local p
-  p="$(command -v php-fpm 2>/dev/null || true)"
-  if [[ -n "$p" && -x "$p" ]]; then
-    printf '%s' "$p"
-    return 0
-  fi
-  for p in /usr/sbin/php-fpm* /usr/local/sbin/php-fpm*; do
+  for p in $(ls -1 /usr/sbin/php-fpm* /usr/local/sbin/php-fpm* 2>/dev/null | sort -Vr); do
     if [[ -x "$p" && ! -d "$p" ]]; then
       printf '%s' "$p"
       return 0
     fi
   done
+  p="$(command -v php-fpm 2>/dev/null || true)"
+  if [[ -n "$p" && -x "$p" ]]; then
+    printf '%s' "$p"
+    return 0
+  fi
   return 1
 }
 
@@ -1814,6 +1959,10 @@ confirm_continue() {
 print_summary() {
   local tunnel_status="belum disetup (lihat docs/cloudflare-tunnel.md)"
   local panel_url="http://127.0.0.1:${HTTP_PORT_VALUE}"
+  local php_status="lewati" node_status="lewati" python_status="lewati"
+  ((INSTALL_PHP)) && php_status="aktif"
+  ((INSTALL_NODE)) && node_status="aktif"
+  ((INSTALL_PYTHON)) && python_status="aktif"
   if [[ -f "$CLOUDFLARE_STATE_FILE" && -s "$CLOUDFLARED_TOKEN_FILE" ]]; then
     tunnel_status="aktif (${CLOUDFLARED_SERVICE})"
     if grep -q '^CF_TUNNEL_NAME=tunnel-token$' "$CLOUDFLARE_STATE_FILE" 2>/dev/null; then
@@ -1829,6 +1978,9 @@ print_summary() {
   Domain      : ${DOMAIN_VALUE}
   Panel host  : ${PANEL_HOST_VALUE}
   SFTP        : 0.0.0.0:${SFTP_PORT_VALUE}
+  PHP         : ${PHP_VERSIONS} (${php_status})
+  Node        : ${NODE_VERSIONS} via nvm (${node_status})
+  Python      : ${PYTHON_VERSIONS} via uv (${python_status})
   Database    : MariaDB lokal (akun cp_<username>)
   phpMyAdmin  : https://db.${DOMAIN_VALUE} (auto-login dari menu Database)
   Cloudflare  : ${tunnel_status}
@@ -1927,6 +2079,8 @@ main() {
   if fix_legacy_php_unit; then
     check_ok "path config PHP-FPM lama diperbaiki"
   fi
+  fix_runtime_permissions
+  check_ok "permission config PHP/app diperbaiki"
   restart_php_services
   install -m 0755 -o root -g root "${TMP_DIR}/${asset}" "${BIN}.new"
   mv -f "${BIN}.new" "$BIN"

@@ -15,6 +15,9 @@ const (
 	MaxDiskMB       = 102400
 	MinMaxDatabases = 0
 	MaxMaxDatabases = 50
+	DefaultMaxTasks = 512
+	MinMaxTasks     = 32
+	MaxMaxTasks     = 4096
 )
 
 var usernameRe = regexp.MustCompile(`^[a-z][a-z0-9]{2,15}$`)
@@ -87,6 +90,14 @@ func DatabaseLabel(s string) error {
 func MaxDatabases(n int) error {
 	if n < MinMaxDatabases || n > MaxMaxDatabases {
 		return fmt.Errorf("maks database harus %d-%d", MinMaxDatabases, MaxMaxDatabases)
+	}
+	return nil
+}
+
+// MaxTasks memvalidasi batas proses/tasks per user.
+func MaxTasks(n int) error {
+	if n < MinMaxTasks || n > MaxMaxTasks {
+		return fmt.Errorf("maks tasks harus %d-%d", MinMaxTasks, MaxMaxTasks)
 	}
 	return nil
 }

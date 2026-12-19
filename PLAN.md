@@ -189,7 +189,7 @@ Flag utama:
 2. Preflight: port 8080/2222, IP publik vs CGNAT, filesystem quota, RAM, disk, service bentrok.
 3. Install paket secara idempotent:
    - PHP default distro + PHP-FPM + ekstensi umum (`mbstring`, `xml`, `curl`, `zip`, `gd`, `mysql`, `sqlite3`).
-   - Node LTS dari NodeSource, versi bisa dipin.
+   - Node LTS via nvm system-wide (`/opt/nvm`), multi-versi bisa dipilih per app.
    - `python3`, `python3-venv`, `pip`.
    - `cloudflared` dari repo resmi Cloudflare.
 4. Download binary `hosting-panel-linux-<arch>` dari GitHub Releases, verifikasi SHA-256 dari `checksums.txt`, install atomik ke `/usr/local/bin`.

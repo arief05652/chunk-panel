@@ -265,7 +265,7 @@ DOMAIN_SET=0
 PANEL_HOST_SET=0
 HTTP_ADDR_SET=0
 SFTP_PORT_SET=0
-VERSION="v0.7.1"
+VERSION="v0.8.0"
 NODE_MAJOR="22"
 CF_API_TOKEN_VALUE=""
 resolve_settings
@@ -312,6 +312,24 @@ EOF
 if fix_legacy_php_unit "$TMP/legacy-php.service"; then ok "unit PHP lama diperbaiki"; else fail "unit PHP lama diperbaiki"; fi
 if grep -q -- '--fpm-config /etc/hosting-panel/php/%i/php-fpm.conf -c /etc/hosting-panel/php/%i/php.ini' "$TMP/legacy-php.service"; then ok "path config PHP benar"; else fail "path config PHP benar"; fi
 if fix_legacy_php_unit "$TMP/legacy-php.service"; then fail "unit PHP idempotent"; else ok "unit PHP idempotent"; fi
+
+echo "Runtime version dan permission config PHP/app"
+[[ "$(normalize_version_list '8.2, 8.3  8.4')" == "8.2 8.3 8.4" ]] && ok "normalize daftar versi" || fail "normalize daftar versi"
+( PHP_VERSIONS="8.2 bad"; resolve_settings ) >/dev/null 2>&1 && fail "PHP_VERSIONS invalid ditolak" || ok "PHP_VERSIONS invalid ditolak"
+( NODE_VERSIONS="20 x"; resolve_settings ) >/dev/null 2>&1 && fail "NODE_VERSIONS invalid ditolak" || ok "NODE_VERSIONS invalid ditolak"
+mkdir -p "$TMP/runtime/php/alice/8.3" "$TMP/runtime/apps/alice"
+printf 'ini' >"$TMP/runtime/php/alice/php.ini"
+printf 'fpm' >"$TMP/runtime/php/alice/php-fpm.conf"
+printf 'ini' >"$TMP/runtime/php/alice/8.3/php.ini"
+printf 'fpm' >"$TMP/runtime/php/alice/8.3/php-fpm.conf"
+printf '#!/bin/sh\n' >"$TMP/runtime/apps/alice/toko.sh"
+chmod 0750 "$TMP/runtime/php" "$TMP/runtime/apps" "$TMP/runtime/php/alice" "$TMP/runtime/php/alice/8.3" "$TMP/runtime/apps/alice"
+chmod 0644 "$TMP/runtime/php/alice/php.ini" "$TMP/runtime/php/alice/php-fpm.conf" "$TMP/runtime/php/alice/8.3/php.ini" "$TMP/runtime/php/alice/8.3/php-fpm.conf" "$TMP/runtime/apps/alice/toko.sh"
+fix_runtime_permissions "$TMP/runtime"
+[[ "$(stat -c %a "$TMP/runtime/php")" == "755" && "$(stat -c %a "$TMP/runtime/apps")" == "755" ]] && ok "parent php/apps 0755" || fail "parent php/apps 0755"
+[[ "$(stat -c %a "$TMP/runtime/php/alice")" == "750" && "$(stat -c %a "$TMP/runtime/php/alice/8.3")" == "750" ]] && ok "folder user/versi PHP 0750" || fail "folder user/versi PHP 0750"
+[[ "$(stat -c %a "$TMP/runtime/php/alice/php-fpm.conf")" == "640" && "$(stat -c %a "$TMP/runtime/php/alice/8.3/php.ini")" == "640" ]] && ok "config PHP 0640" || fail "config PHP 0640"
+[[ "$(stat -c %a "$TMP/runtime/apps/alice/toko.sh")" == "750" ]] && ok "script app 0750" || fail "script app 0750"
 
 printf '\n%s test lulus, %s gagal\n' "$passed" "$failed"
 ((failed == 0))

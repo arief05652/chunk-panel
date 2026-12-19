@@ -42,12 +42,16 @@ func (s *Server) handleSites(c *gin.Context, user store.User, sess store.Session
 	case "deleted":
 		notice = "Situs dihapus."
 	}
-	s.renderSites(c, user, sess, http.StatusOK, "", "", "static", notice)
+	s.renderSites(c, user, sess, http.StatusOK, "", "", "static", "", notice)
 }
 
-func (s *Server) renderSites(c *gin.Context, user store.User, sess store.Session, status int, errMsg, formLabel, formType, notice string) {
+func (s *Server) renderSites(c *gin.Context, user store.User, sess store.Session, status int, errMsg, formLabel, formType, formPHPVersion, notice string) {
 	if formType != "php" {
 		formType = "static"
+	}
+	versions := s.hosting.RuntimeVersions()
+	if formPHPVersion == "" && len(versions.PHP) > 0 {
+		formPHPVersion = versions.PHP[0]
 	}
 	sites, err := s.store.ListSitesByUser(c.Request.Context(), user.ID)
 	if err != nil {
@@ -73,16 +77,18 @@ func (s *Server) renderSites(c *gin.Context, user store.User, sess store.Session
 		})
 	}
 	s.render(c, status, "sites", pageData{
-		Title:     "Situs Web",
-		User:      &user,
-		CSRF:      sess.CSRF,
-		Active:    "sites",
-		Error:     errMsg,
-		Notice:    notice,
-		Domain:    s.cfg.Domain,
-		FormLabel: formLabel,
-		FormType:  formType,
-		Sites:     views,
+		Title:          "Situs Web",
+		User:           &user,
+		CSRF:           sess.CSRF,
+		Active:         "sites",
+		Error:          errMsg,
+		Notice:         notice,
+		Domain:         s.cfg.Domain,
+		FormLabel:      formLabel,
+		FormType:       formType,
+		FormPHPVersion: formPHPVersion,
+		PHPVersions:    versions.PHP,
+		Sites:          views,
 	})
 }
 
@@ -92,16 +98,33 @@ func (s *Server) handleSiteCreate(c *gin.Context, user store.User, sess store.Se
 	}
 	label := strings.ToLower(strings.TrimSpace(c.Request.PostFormValue("label")))
 	siteType := strings.ToLower(strings.TrimSpace(c.Request.PostFormValue("type")))
+	phpVersion := strings.TrimSpace(c.Request.PostFormValue("php_version"))
 	if siteType == "" {
 		siteType = "static"
 	}
 	if err := validate.SubdomainWithReserved(label, s.cfg.ReservedSubdomains); err != nil {
-		s.renderSites(c, user, sess, http.StatusBadRequest, err.Error(), label, "static", "")
+		s.renderSites(c, user, sess, http.StatusBadRequest, err.Error(), label, "static", phpVersion, "")
 		return
 	}
 	if siteType != "static" && siteType != "php" {
-		s.renderSites(c, user, sess, http.StatusBadRequest, "Tipe site harus static atau php.", label, "static", "")
+		s.renderSites(c, user, sess, http.StatusBadRequest, "Tipe site harus static atau php.", label, "static", phpVersion, "")
 		return
+	}
+	if siteType == "php" {
+		versions := s.hosting.RuntimeVersions().PHP
+		if len(versions) == 0 {
+			s.renderSites(c, user, sess, http.StatusBadRequest, "PHP-FPM belum tersedia di server.", label, siteType, phpVersion, "")
+			return
+		}
+		if phpVersion == "" {
+			phpVersion = versions[0]
+		}
+		if !slices.Contains(versions, phpVersion) {
+			s.renderSites(c, user, sess, http.StatusBadRequest, "Versi PHP tidak tersedia di server.", label, siteType, phpVersion, "")
+			return
+		}
+	} else {
+		phpVersion = ""
 	}
 
 	ctx := c.Request.Context()
@@ -112,15 +135,15 @@ func (s *Server) handleSiteCreate(c *gin.Context, user store.User, sess store.Se
 		log.Printf("cek DNS %s.%s: %v", label, s.cfg.Domain, err)
 	}
 	if conflict {
-		s.renderSites(c, user, sess, http.StatusConflict, "Subdomain sudah memiliki record DNS.", label, siteType, "")
+		s.renderSites(c, user, sess, http.StatusConflict, "Subdomain sudah memiliki record DNS.", label, siteType, phpVersion, "")
 		return
 	}
 
 	docRoot := path.Join("sites", label)
-	site, err := s.store.CreateSite(ctx, user.ID, label, siteType, docRoot)
+	site, err := s.store.CreateSiteWithPHP(ctx, user.ID, label, siteType, docRoot, phpVersion)
 	if err != nil {
 		if errors.Is(err, store.ErrConflict) {
-			s.renderSites(c, user, sess, http.StatusConflict, "Subdomain sudah dipakai.", label, siteType, "")
+			s.renderSites(c, user, sess, http.StatusConflict, "Subdomain sudah dipakai.", label, siteType, phpVersion, "")
 			return
 		}
 		log.Printf("buat site %s: %v", label, err)
@@ -136,20 +159,20 @@ func (s *Server) handleSiteCreate(c *gin.Context, user store.User, sess store.Se
 	}
 	if err := s.files.Mkdir(user.Username, "sites"); err != nil && !os.IsExist(err) {
 		cleanup(false)
-		s.renderSites(c, user, sess, http.StatusInternalServerError, "Gagal membuat folder situs: "+fileErrorMessage(err), label, siteType, "")
+		s.renderSites(c, user, sess, http.StatusInternalServerError, "Gagal membuat folder situs: "+fileErrorMessage(err), label, siteType, phpVersion, "")
 		return
 	}
 	if err := s.files.Mkdir(user.Username, docRoot); err != nil {
 		cleanup(false)
-		s.renderSites(c, user, sess, http.StatusInternalServerError, "Gagal membuat document root: "+fileErrorMessage(err), label, siteType, "")
+		s.renderSites(c, user, sess, http.StatusInternalServerError, "Gagal membuat document root: "+fileErrorMessage(err), label, siteType, phpVersion, "")
 		return
 	}
 	createdDocRoot = true
 	if siteType == "php" {
-		if err := s.hosting.ApplyPHP(ctx, user.Username, user.RAMMB); err != nil {
+		if err := s.hosting.ApplyPHP(ctx, user.Username, user.RAMMB, phpVersion); err != nil {
 			cleanup(true)
 			log.Printf("apply php %s: %v", user.Username, err)
-			s.renderSites(c, user, sess, http.StatusInternalServerError, "Gagal menyiapkan PHP-FPM: "+err.Error(), label, siteType, "")
+			s.renderSites(c, user, sess, http.StatusInternalServerError, "Gagal menyiapkan PHP-FPM: "+err.Error(), label, siteType, phpVersion, "")
 			return
 		}
 	}
@@ -162,7 +185,7 @@ func (s *Server) handleSiteDelete(c *gin.Context, user store.User, sess store.Se
 	}
 	id, err := strconv.ParseInt(strings.TrimSpace(c.Request.PostFormValue("id")), 10, 64)
 	if err != nil || id <= 0 {
-		s.renderSites(c, user, sess, http.StatusBadRequest, "ID situs tidak valid.", "", "static", "")
+		s.renderSites(c, user, sess, http.StatusBadRequest, "ID situs tidak valid.", "", "static", "", "")
 		return
 	}
 	ctx := c.Request.Context()
@@ -189,10 +212,21 @@ func (s *Server) handleSiteDelete(c *gin.Context, user store.User, sess store.Se
 		log.Printf("hapus docroot %s %s: %v", user.Username, site.DocRoot, err)
 	}
 	if site.Type == "php" {
-		remaining, err := s.store.CountSitesByUserAndType(ctx, user.ID, "php")
-		if err == nil && remaining == 0 {
-			if err := s.hosting.DisablePHP(ctx, user.Username); err != nil {
-				log.Printf("disable php %s: %v", user.Username, err)
+		sites, listErr := s.store.ListSitesByUser(ctx, user.ID)
+		if listErr != nil {
+			log.Printf("cek php tersisa %s: %v", user.Username, listErr)
+		} else {
+			stillUsed := false
+			for _, remaining := range sites {
+				if remaining.Type == "php" && remaining.PHPVersion == site.PHPVersion {
+					stillUsed = true
+					break
+				}
+			}
+			if !stillUsed {
+				if err := s.hosting.DisablePHPVersion(ctx, user.Username, site.PHPVersion); err != nil {
+					log.Printf("disable php %s %s: %v", user.Username, site.PHPVersion, err)
+				}
 			}
 		}
 	}
@@ -394,7 +428,7 @@ func (s *Server) serveSitePHP(w http.ResponseWriter, r *http.Request, site store
 		params["CONTENT_LENGTH"] = strconv.FormatInt(contentLength, 10)
 	}
 	tw := &trackingWriter{ResponseWriter: w}
-	err := fastcgi.Serve(r.Context(), s.phpSocket(site.Username), tw, fastcgi.Request{Params: params, Body: body})
+	err := fastcgi.Serve(r.Context(), s.phpSocket(site.Username, site.PHPVersion), tw, fastcgi.Request{Params: params, Body: body})
 	if err != nil {
 		log.Printf("php site %s: %v", site.Label, err)
 		if !tw.wroteHeader {

@@ -10,29 +10,35 @@ import (
 var ErrNoPort = errors.New("port aplikasi habis")
 
 type App struct {
-	ID            int64
-	SiteID        int64
-	UserID        int64
-	Label         string
-	Workdir       string
-	Command       string
-	Port          int
-	Status        string
-	CreatedAt     string
-	Username      string
-	OwnerDisabled bool
+	ID             int64
+	SiteID         int64
+	UserID         int64
+	Label          string
+	Workdir        string
+	Command        string
+	Port           int
+	Status         string
+	Runtime        string
+	RuntimeVersion string
+	CreatedAt      string
+	Username       string
+	OwnerDisabled  bool
 }
 
-const appColumns = `a.id, a.site_id, s.user_id, s.label, a.workdir, a.command, a.port, a.status, a.created_at`
+const appColumns = `a.id, a.site_id, s.user_id, s.label, a.workdir, a.command, a.port, a.status, a.runtime, a.runtime_version, a.created_at`
 
 func scanApp(row rowScanner) (App, error) {
 	var app App
-	err := row.Scan(&app.ID, &app.SiteID, &app.UserID, &app.Label, &app.Workdir, &app.Command, &app.Port, &app.Status, &app.CreatedAt)
+	err := row.Scan(&app.ID, &app.SiteID, &app.UserID, &app.Label, &app.Workdir, &app.Command, &app.Port, &app.Status, &app.Runtime, &app.RuntimeVersion, &app.CreatedAt)
 	return app, err
 }
 
-// CreateApp memilih port bebas dalam range lalu menyimpan site dan app dalam satu transaksi.
 func (s *Store) CreateApp(ctx context.Context, userID int64, label, workdir, command string, portMin, portMax int) (App, error) {
+	return s.CreateAppWithRuntime(ctx, userID, label, workdir, command, "", "", portMin, portMax)
+}
+
+// CreateAppWithRuntime memilih port bebas dalam range lalu menyimpan site dan app dalam satu transaksi.
+func (s *Store) CreateAppWithRuntime(ctx context.Context, userID int64, label, workdir, command, runtime, runtimeVersion string, portMin, portMax int) (App, error) {
 	if portMin < 1 || portMax > 65535 || portMin > portMax {
 		return App{}, ErrNoPort
 	}
@@ -87,8 +93,8 @@ func (s *Store) CreateApp(ctx context.Context, userID int64, label, workdir, com
 		return App{}, err
 	}
 	res, err = tx.ExecContext(ctx,
-		`INSERT INTO apps (site_id, workdir, command, port, status) VALUES (?, ?, ?, ?, 'stopped')`,
-		siteID, workdir, command, port,
+		`INSERT INTO apps (site_id, workdir, command, port, status, runtime, runtime_version) VALUES (?, ?, ?, ?, 'stopped', ?, ?)`,
+		siteID, workdir, command, port, runtime, runtimeVersion,
 	)
 	if err != nil {
 		if strings.Contains(err.Error(), "UNIQUE constraint failed") {
@@ -110,13 +116,13 @@ func (s *Store) AppByID(ctx context.Context, id int64) (App, error) {
 	var app App
 	var disabled int
 	err := s.db.QueryRowContext(ctx, `
-		SELECT a.id, a.site_id, s.user_id, s.label, a.workdir, a.command, a.port, a.status, a.created_at,
+		SELECT a.id, a.site_id, s.user_id, s.label, a.workdir, a.command, a.port, a.status, a.runtime, a.runtime_version, a.created_at,
 		       u.username, u.disabled
 		FROM apps a
 		JOIN sites s ON s.id = a.site_id
 		JOIN users u ON u.id = s.user_id
 		WHERE a.id = ?`, id,
-	).Scan(&app.ID, &app.SiteID, &app.UserID, &app.Label, &app.Workdir, &app.Command, &app.Port, &app.Status, &app.CreatedAt, &app.Username, &disabled)
+	).Scan(&app.ID, &app.SiteID, &app.UserID, &app.Label, &app.Workdir, &app.Command, &app.Port, &app.Status, &app.Runtime, &app.RuntimeVersion, &app.CreatedAt, &app.Username, &disabled)
 	if errors.Is(err, sql.ErrNoRows) {
 		return App{}, ErrNotFound
 	}
@@ -145,13 +151,13 @@ func (s *Store) AppBySiteID(ctx context.Context, siteID int64) (App, error) {
 	var app App
 	var disabled int
 	err := s.db.QueryRowContext(ctx, `
-		SELECT a.id, a.site_id, s.user_id, s.label, a.workdir, a.command, a.port, a.status, a.created_at,
+		SELECT a.id, a.site_id, s.user_id, s.label, a.workdir, a.command, a.port, a.status, a.runtime, a.runtime_version, a.created_at,
 		       u.username, u.disabled
 		FROM apps a
 		JOIN sites s ON s.id = a.site_id
 		JOIN users u ON u.id = s.user_id
 		WHERE a.site_id = ?`, siteID,
-	).Scan(&app.ID, &app.SiteID, &app.UserID, &app.Label, &app.Workdir, &app.Command, &app.Port, &app.Status, &app.CreatedAt, &app.Username, &disabled)
+	).Scan(&app.ID, &app.SiteID, &app.UserID, &app.Label, &app.Workdir, &app.Command, &app.Port, &app.Status, &app.Runtime, &app.RuntimeVersion, &app.CreatedAt, &app.Username, &disabled)
 	if errors.Is(err, sql.ErrNoRows) {
 		return App{}, ErrNotFound
 	}
@@ -164,7 +170,7 @@ func (s *Store) AppBySiteID(ctx context.Context, siteID int64) (App, error) {
 
 func (s *Store) ListAppsByUser(ctx context.Context, userID int64) ([]App, error) {
 	rows, err := s.db.QueryContext(ctx, `
-		SELECT a.id, a.site_id, s.user_id, s.label, a.workdir, a.command, a.port, a.status, a.created_at
+		SELECT a.id, a.site_id, s.user_id, s.label, a.workdir, a.command, a.port, a.status, a.runtime, a.runtime_version, a.created_at
 		FROM apps a
 		JOIN sites s ON s.id = a.site_id
 		WHERE s.user_id = ?

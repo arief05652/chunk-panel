@@ -1,0 +1,67 @@
+{{define "content"}}
+<div class="space-y-5">
+  <section class="panel-card p-4 sm:p-6">
+    <div class="flex flex-wrap items-start justify-between gap-3">
+      <div>
+        <p class="text-xs font-semibold uppercase tracking-wider text-panel-accent">Monitoring Admin</p>
+        <h2 class="mt-1 text-xl font-bold text-panel-text">Domain &amp; Situs Semua User</h2>
+        <p class="mt-1 max-w-3xl text-sm text-panel-muted">Daftar seluruh situs web, PHP, dan aplikasi yang terdaftar di panel. Status aplikasi diambil langsung dari service systemd.</p>
+      </div>
+      <span class="panel-badge-slate">{{len .AdminSites}} domain</span>
+    </div>
+  </section>
+
+  <section class="panel-card overflow-hidden">
+    <div class="overflow-x-auto">
+      <table class="panel-table">
+        <thead>
+          <tr>
+            <th>Domain</th>
+            <th>Pemilik</th>
+            <th>Tipe</th>
+            <th>Lokasi</th>
+            <th>Port / Runtime</th>
+            <th>Status</th>
+            <th>Dibuat</th>
+            <th class="text-right">Aksi</th>
+          </tr>
+        </thead>
+        <tbody>
+          {{range .AdminSites}}
+          <tr>
+            <td data-label="Domain">
+              <a class="font-medium text-panel-accent hover:underline" href="{{.URL}}" target="_blank" rel="noopener">{{.Hostname}}</a>
+              <div class="mt-1 text-xs text-panel-muted">{{.Label}}</div>
+            </td>
+            <td data-label="Pemilik">
+              <a class="font-medium text-panel-accent hover:underline" href="/admin/users/{{.Username}}">{{.Username}}</a>
+              {{if .OwnerDisabled}}<div class="mt-1"><span class="panel-badge-red">Nonaktif</span></div>{{end}}
+            </td>
+            <td data-label="Tipe">
+              <span class="panel-badge {{if eq .Type "php"}}panel-badge-blue{{else if eq .Type "app"}}panel-badge-amber{{else}}panel-badge-slate{{end}}">{{.TypeLabel}}</span>
+            </td>
+            <td data-label="Lokasi"><span class="font-mono text-xs text-panel-muted">{{.Location}}</span></td>
+            <td data-label="Port / Runtime">
+              {{if .Port}}<span class="font-mono text-xs text-panel-text">:{{.Port}}</span>{{end}}
+              {{if .RuntimeLabel}}<div class="mt-1 text-xs text-panel-muted">{{.RuntimeLabel}}</div>{{end}}
+              {{if and (not .Port) (not .RuntimeLabel)}}<span class="text-xs text-panel-muted">—</span>{{end}}
+            </td>
+            <td data-label="Status">
+              <span class="panel-badge {{if .Running}}panel-badge-green{{else if eq .StatusLabel "Aktif"}}panel-badge-green{{else}}panel-badge-slate{{end}}">{{.StatusLabel}}</span>
+            </td>
+            <td data-label="Dibuat"><span class="text-sm text-panel-muted">{{.CreatedAt}}</span></td>
+            <td data-label="Aksi" class="text-right">
+              <a class="panel-btn-secondary px-3 py-1.5" href="{{.URL}}" target="_blank" rel="noopener">Buka</a>
+            </td>
+          </tr>
+          {{else}}
+          <tr>
+            <td class="py-8 text-center text-sm text-panel-muted" colspan="8">Belum ada domain yang dibuat user.</td>
+          </tr>
+          {{end}}
+        </tbody>
+      </table>
+    </div>
+  </section>
+</div>
+{{end}}

@@ -42,6 +42,7 @@ const (
 	defaultCPUPercent    = 50
 	defaultDiskMB        = 1024
 	defaultMaxDatabases  = 1
+	defaultMaxTasks      = 512
 	ssoTokenTTL          = 60 * time.Second
 	phpMyAdminHostPrefix = "db."
 )
@@ -51,12 +52,14 @@ var assets embed.FS
 
 type HostingManager interface {
 	ProvisionUser(ctx context.Context, username string) error
-	ApplySlice(ctx context.Context, username string, ramMB, cpuPercent int) error
+	ApplySlice(ctx context.Context, username string, ramMB, cpuPercent, maxTasks int) error
 	ApplyDiskQuota(ctx context.Context, username string, diskMB int) error
 	Usage(ctx context.Context, username string) (system.Usage, error)
-	ApplyPHP(ctx context.Context, username string, ramMB int) error
+	ApplyPHP(ctx context.Context, username string, ramMB int, version string) error
 	DisablePHP(ctx context.Context, username string) error
-	ApplyApp(ctx context.Context, username, label, workdir, command string, port int) error
+	DisablePHPVersion(ctx context.Context, username, version string) error
+	ApplyApp(ctx context.Context, username, label, workdir, command string, port int, runtime, runtimeVersion string) error
+	RuntimeVersions() system.RuntimeVersions
 	StartApp(ctx context.Context, username, label string) error
 	StopApp(ctx context.Context, username, label string) error
 	RestartApp(ctx context.Context, username, label string) error
@@ -85,7 +88,7 @@ type Server struct {
 	checkLatest      func(context.Context) (releaseInfo, error)
 	startUpdate      func(bin, configPath, logPath string) error
 	dnsConflict      func(ctx context.Context, domain, label string) (bool, error)
-	phpSocket        func(username string) string
+	phpSocket        func(username, version string) string
 	loginLimiter     *loginLimiter
 	dbKey            []byte
 	ssoSecret        string
@@ -180,60 +183,69 @@ func requestIP(r *http.Request) string {
 }
 
 type pageData struct {
-	Title         string
-	User          *store.User
-	CSRF          string
-	Error         string
-	Username      string
-	Domain        string
-	PanelHost     string
-	SFTPAddr      string
-	SFTPHost      string
-	SFTPPort      string
-	WhatsAppURL   string
-	IsLanding     bool
-	DevMode       bool
-	Active        string
-	Version       string
-	AssetVersion  string
-	Update        updateView
-	Users         []adminUserView
-	Summary       adminSummary
-	Target        *store.User
-	UsageView     usageView
-	FormRAM       int
-	FormCPU       int
-	FormDisk      int
-	FormMaxDB     int
-	FilesPath     string
-	DiskBar       int
-	Databases     []databaseView
-	DBUsername    string
-	DBPassword    string
-	DBUsage       int
-	DBMax         int
-	DBBar         int
-	PHPMYAdminURL string
-	TargetDBCount int
-	HasParent     bool
-	ParentQuery   string
-	Breadcrumbs   []breadcrumb
-	Entries       []fileEntryView
-	Usage         string
-	Quota         string
-	EditPath      string
-	EditQuery     string
-	EditContent   string
-	BackQuery     string
-	Notice        string
-	Sites         []siteView
-	FormLabel     string
-	FormType      string
-	Apps          []appView
-	FormWorkdir   string
-	FormCommand   string
-	LogApp        *appView
-	Logs          string
+	Title              string
+	User               *store.User
+	CSRF               string
+	Error              string
+	Username           string
+	Domain             string
+	PanelHost          string
+	SFTPAddr           string
+	SFTPHost           string
+	SFTPPort           string
+	WhatsAppURL        string
+	IsLanding          bool
+	DevMode            bool
+	Active             string
+	Version            string
+	AssetVersion       string
+	Update             updateView
+	Users              []adminUserView
+	Summary            adminSummary
+	Target             *store.User
+	UsageView          usageView
+	FormRAM            int
+	FormCPU            int
+	FormDisk           int
+	FormMaxDB          int
+	FormMaxTasks       int
+	PHPVersions        []string
+	NodeVersions       []string
+	PythonVersions     []string
+	FormPHPVersion     string
+	FormRuntime        string
+	FormRuntimeVersion string
+	AdminSites         []adminSiteView
+	TargetSites        []adminSiteView
+	FilesPath          string
+	DiskBar            int
+	Databases          []databaseView
+	DBUsername         string
+	DBPassword         string
+	DBUsage            int
+	DBMax              int
+	DBBar              int
+	PHPMYAdminURL      string
+	TargetDBCount      int
+	HasParent          bool
+	ParentQuery        string
+	Breadcrumbs        []breadcrumb
+	Entries            []fileEntryView
+	Usage              string
+	Quota              string
+	EditPath           string
+	EditQuery          string
+	EditContent        string
+	BackQuery          string
+	Notice             string
+	Sites              []siteView
+	FormLabel          string
+	FormType           string
+	Apps               []appView
+	FormWorkdir        string
+	FormCommand        string
+	LogApp             *appView
+	Logs               string
 }
 
 type usageView struct {
@@ -251,6 +263,7 @@ type usageView struct {
 	DiskLimit     string `json:"disk_limit"`
 	TasksDisplay  string `json:"tasks_display"`
 	TasksBar      int    `json:"tasks_bar"`
+	TasksLimit    int    `json:"tasks_limit"`
 	Error         string `json:"error,omitempty"`
 }
 
@@ -280,6 +293,9 @@ type adminSummary struct {
 	DBBar        int    `json:"db_bar"`
 	DatabaseUsed int    `json:"database_used"`
 	DatabaseMax  int    `json:"database_max"`
+	TotalSites   int    `json:"total_sites"`
+	PHPSites     int    `json:"php_sites"`
+	AppSites     int    `json:"app_sites"`
 }
 
 type usageRaw struct {
@@ -335,7 +351,7 @@ func NewWithFiles(cfg config.Config, st *store.Store, hosting HostingManager, fm
 		checkLatest:      fetchLatestRelease,
 		startUpdate:      startUpdateScript,
 		dnsConflict:      defaultDNSConflict,
-		phpSocket:        system.PHPSocketPath,
+		phpSocket:        func(username, version string) string { return system.PHPSocketPath(username, version) },
 		loginLimiter:     newLoginLimiter(),
 		dbKey:            dbKey,
 		ssoSecret:        ssoSecret,
@@ -395,6 +411,7 @@ func NewWithFiles(cfg config.Config, st *store.Store, hosting HostingManager, fm
 	engine.GET("/api/admin/usage", s.handleAdminAPIUsage)
 	engine.GET("/admin", s.withAdmin(s.handleAdminHome))
 	engine.GET("/admin/users", s.withAdmin(s.handleAdminUsers))
+	engine.GET("/admin/sites", s.withAdmin(s.handleAdminSites))
 	engine.POST("/admin/users", s.withAdmin(s.handleAdminUserCreate))
 	engine.GET("/admin/users/:username", s.withAdmin(s.handleAdminUserDetail))
 	engine.POST("/admin/users/:username/limits", s.withAdmin(s.handleAdminUserLimits))
@@ -428,6 +445,7 @@ func parseTemplates() (map[string]*template.Template, error) {
 		"admin_dashboard": {"templates/layout.html", "templates/admin_dashboard.html"},
 		"admin_users":     {"templates/layout.html", "templates/admin_users.html"},
 		"admin_user":      {"templates/layout.html", "templates/admin_user.html"},
+		"admin_sites":     {"templates/layout.html", "templates/admin_sites.html"},
 		"admin_update":    {"templates/layout.html", "templates/admin_update.html"},
 	}
 	out := make(map[string]*template.Template, len(pages))
@@ -859,10 +877,10 @@ func (s *Server) handleAdminAPIUsage(c *gin.Context) {
 }
 
 func (s *Server) handleAdminUsers(c *gin.Context, current store.User, sess store.Session) {
-	s.renderAdminUsers(c, current, sess, http.StatusOK, "", "", defaultRAMMB, defaultCPUPercent, defaultDiskMB, defaultMaxDatabases)
+	s.renderAdminUsers(c, current, sess, http.StatusOK, "", "", defaultRAMMB, defaultCPUPercent, defaultDiskMB, defaultMaxDatabases, defaultMaxTasks)
 }
 
-func (s *Server) renderAdminUsers(c *gin.Context, current store.User, sess store.Session, status int, errMsg, formUsername string, formRAM, formCPU, formDisk, formMaxDB int) {
+func (s *Server) renderAdminUsers(c *gin.Context, current store.User, sess store.Session, status int, errMsg, formUsername string, formRAM, formCPU, formDisk, formMaxDB, formMaxTasks int) {
 	views, summary, err := s.collectAdminData(c.Request.Context())
 	if err != nil {
 		log.Printf("list users: %v", err)
@@ -874,19 +892,20 @@ func (s *Server) renderAdminUsers(c *gin.Context, current store.User, sess store
 		notice = "User berhasil dihapus."
 	}
 	s.render(c, status, "admin_users", pageData{
-		Title:     "Kelola User",
-		User:      &current,
-		CSRF:      sess.CSRF,
-		Active:    "admin_users",
-		Notice:    notice,
-		Error:     errMsg,
-		Username:  formUsername,
-		FormRAM:   formRAM,
-		FormCPU:   formCPU,
-		FormDisk:  formDisk,
-		FormMaxDB: formMaxDB,
-		Users:     views,
-		Summary:   summary,
+		Title:        "Kelola User",
+		User:         &current,
+		CSRF:         sess.CSRF,
+		Active:       "admin_users",
+		Notice:       notice,
+		Error:        errMsg,
+		Username:     formUsername,
+		FormRAM:      formRAM,
+		FormCPU:      formCPU,
+		FormDisk:     formDisk,
+		FormMaxDB:    formMaxDB,
+		FormMaxTasks: formMaxTasks,
+		Users:        views,
+		Summary:      summary,
 	})
 }
 
@@ -915,6 +934,19 @@ func (s *Server) collectAdminData(ctx context.Context) ([]adminUserView, adminSu
 		return nil, adminSummary{}, err
 	}
 	summary := summarizeUsers(users)
+	sites, err := s.store.ListAllSites(ctx)
+	if err != nil {
+		return nil, adminSummary{}, err
+	}
+	summary.TotalSites = len(sites)
+	for _, site := range sites {
+		switch site.Type {
+		case "php":
+			summary.PHPSites++
+		case "app":
+			summary.AppSites++
+		}
+	}
 	views := make([]adminUserView, 0, len(users))
 	var ramUsed, diskUsed int64
 	var ramLimit, diskLimit int64
@@ -985,6 +1017,7 @@ func (s *Server) buildUsageViewRaw(ctx context.Context, u store.User) (usageView
 		DiskDisplay:   "—",
 		DiskLimit:     formatBytes(int64(u.DiskMB) << 20),
 		TasksDisplay:  "—",
+		TasksLimit:    u.MaxTasks,
 	}
 	diskUsed, err := s.files.Usage(u.Username)
 	if err != nil {
@@ -1029,7 +1062,7 @@ func (s *Server) buildUsageViewRaw(ctx context.Context, u store.User) (usageView
 	}
 	if usage.TasksKnown {
 		view.TasksDisplay = strconv.Itoa(usage.Tasks)
-		view.TasksBar = usageBar(int64(usage.Tasks), 512)
+		view.TasksBar = usageBar(int64(usage.Tasks), int64(u.MaxTasks))
 	}
 	return view, raw
 }
@@ -1043,33 +1076,34 @@ func (s *Server) handleAdminUserCreate(c *gin.Context, current store.User, sess 
 	formCPU := formInt(c, "cpu_percent", defaultCPUPercent)
 	formDisk := formInt(c, "disk_mb", defaultDiskMB)
 	formMaxDB := formInt(c, "max_databases", defaultMaxDatabases)
+	formMaxTasks := formInt(c, "max_tasks", defaultMaxTasks)
 
 	if err := validate.Username(username); err != nil {
-		s.renderAdminUsers(c, current, sess, http.StatusBadRequest, err.Error(), username, formRAM, formCPU, formDisk, formMaxDB)
+		s.renderAdminUsers(c, current, sess, http.StatusBadRequest, err.Error(), username, formRAM, formCPU, formDisk, formMaxDB, formMaxTasks)
 		return
 	}
-	ramMB, cpuPercent, diskMB, maxDatabases, err := parseLimits(c)
+	ramMB, cpuPercent, diskMB, maxDatabases, maxTasks, err := parseLimits(c)
 	if err != nil {
-		s.renderAdminUsers(c, current, sess, http.StatusBadRequest, err.Error(), username, formRAM, formCPU, formDisk, formMaxDB)
+		s.renderAdminUsers(c, current, sess, http.StatusBadRequest, err.Error(), username, formRAM, formCPU, formDisk, formMaxDB, formMaxTasks)
 		return
 	}
 	hash, err := auth.HashPassword(c.Request.PostFormValue("password"))
 	if err != nil {
-		s.renderAdminUsers(c, current, sess, http.StatusBadRequest, err.Error(), username, formRAM, formCPU, formDisk, formMaxDB)
+		s.renderAdminUsers(c, current, sess, http.StatusBadRequest, err.Error(), username, formRAM, formCPU, formDisk, formMaxDB, formMaxTasks)
 		return
 	}
 
 	ctx := c.Request.Context()
 	if _, err := s.store.CreateUser(ctx, username, hash, "user"); err != nil {
 		if errors.Is(err, store.ErrConflict) {
-			s.renderAdminUsers(c, current, sess, http.StatusConflict, "Username sudah dipakai.", username, formRAM, formCPU, formDisk, formMaxDB)
+			s.renderAdminUsers(c, current, sess, http.StatusConflict, "Username sudah dipakai.", username, formRAM, formCPU, formDisk, formMaxDB, formMaxTasks)
 			return
 		}
 		log.Printf("buat user %s: %v", username, err)
 		c.String(http.StatusInternalServerError, "internal error")
 		return
 	}
-	if err := s.store.UpdateLimits(ctx, username, ramMB, cpuPercent, diskMB, maxDatabases); err != nil {
+	if err := s.store.UpdateLimits(ctx, username, ramMB, cpuPercent, diskMB, maxDatabases, maxTasks); err != nil {
 		_ = s.store.DeleteUser(ctx, username)
 		log.Printf("set limit user %s: %v", username, err)
 		c.String(http.StatusInternalServerError, "internal error")
@@ -1079,19 +1113,19 @@ func (s *Server) handleAdminUserCreate(c *gin.Context, current store.User, sess 
 	if err := s.hosting.ProvisionUser(ctx, username); err != nil {
 		_ = s.store.DeleteUser(ctx, username)
 		log.Printf("provision user %s: %v", username, err)
-		s.renderAdminUsers(c, current, sess, http.StatusInternalServerError, "Gagal membuat OS user: "+err.Error(), username, formRAM, formCPU, formDisk, formMaxDB)
+		s.renderAdminUsers(c, current, sess, http.StatusInternalServerError, "Gagal membuat OS user: "+err.Error(), username, formRAM, formCPU, formDisk, formMaxDB, formMaxTasks)
 		return
 	}
-	if err := s.hosting.ApplySlice(ctx, username, ramMB, cpuPercent); err != nil {
+	if err := s.hosting.ApplySlice(ctx, username, ramMB, cpuPercent, maxTasks); err != nil {
 		_ = s.store.DeleteUser(ctx, username)
 		log.Printf("apply slice %s: %v", username, err)
-		s.renderAdminUsers(c, current, sess, http.StatusInternalServerError, "Gagal menerapkan limit: "+err.Error(), username, formRAM, formCPU, formDisk, formMaxDB)
+		s.renderAdminUsers(c, current, sess, http.StatusInternalServerError, "Gagal menerapkan limit: "+err.Error(), username, formRAM, formCPU, formDisk, formMaxDB, formMaxTasks)
 		return
 	}
 	if err := s.hosting.ApplyDiskQuota(ctx, username, diskMB); err != nil {
 		_ = s.store.DeleteUser(ctx, username)
 		log.Printf("apply quota %s: %v", username, err)
-		s.renderAdminUsers(c, current, sess, http.StatusInternalServerError, "Gagal menerapkan kuota disk: "+err.Error(), username, formRAM, formCPU, formDisk, formMaxDB)
+		s.renderAdminUsers(c, current, sess, http.StatusInternalServerError, "Gagal menerapkan kuota disk: "+err.Error(), username, formRAM, formCPU, formDisk, formMaxDB, formMaxTasks)
 		return
 	}
 
@@ -1114,12 +1148,12 @@ func (s *Server) handleAdminUserLimits(c *gin.Context, current store.User, sess 
 	if !ok {
 		return
 	}
-	ramMB, cpuPercent, diskMB, maxDatabases, err := parseLimits(c)
+	ramMB, cpuPercent, diskMB, maxDatabases, maxTasks, err := parseLimits(c)
 	if err != nil {
 		s.renderAdminUser(c, current, sess, target, http.StatusBadRequest, err.Error())
 		return
 	}
-	if err := s.hosting.ApplySlice(c.Request.Context(), target.Username, ramMB, cpuPercent); err != nil {
+	if err := s.hosting.ApplySlice(c.Request.Context(), target.Username, ramMB, cpuPercent, maxTasks); err != nil {
 		log.Printf("apply slice %s: %v", target.Username, err)
 		s.renderAdminUser(c, current, sess, target, http.StatusInternalServerError, "Gagal menerapkan limit: "+err.Error())
 		return
@@ -1129,7 +1163,7 @@ func (s *Server) handleAdminUserLimits(c *gin.Context, current store.User, sess 
 		s.renderAdminUser(c, current, sess, target, http.StatusInternalServerError, "Gagal menerapkan kuota disk: "+err.Error())
 		return
 	}
-	if err := s.store.UpdateLimits(c.Request.Context(), target.Username, ramMB, cpuPercent, diskMB, maxDatabases); err != nil {
+	if err := s.store.UpdateLimits(c.Request.Context(), target.Username, ramMB, cpuPercent, diskMB, maxDatabases, maxTasks); err != nil {
 		log.Printf("update limits %s: %v", target.Username, err)
 		c.String(http.StatusInternalServerError, "internal error")
 		return
@@ -1277,6 +1311,10 @@ func (s *Server) renderAdminUser(c *gin.Context, current store.User, sess store.
 		log.Printf("hitung database %s: %v", target.Username, err)
 		dbCount = 0
 	}
+	sites, err := s.store.ListSitesByUser(c.Request.Context(), target.ID)
+	if err != nil {
+		log.Printf("list situs %s: %v", target.Username, err)
+	}
 	s.render(c, status, "admin_user", pageData{
 		Title:         "User " + target.Username,
 		User:          &current,
@@ -1286,40 +1324,52 @@ func (s *Server) renderAdminUser(c *gin.Context, current store.User, sess store.
 		Target:        &target,
 		UsageView:     s.buildUsageView(c.Request.Context(), target),
 		TargetDBCount: dbCount,
+		TargetSites:   s.adminSiteViews(c.Request.Context(), sites),
 	})
 }
 
-func parseLimits(c *gin.Context) (int, int, int, int, error) {
+func parseLimits(c *gin.Context) (int, int, int, int, int, error) {
 	ramMB, err := strconv.Atoi(strings.TrimSpace(c.Request.PostFormValue("ram_mb")))
 	if err != nil {
-		return 0, 0, 0, 0, errors.New("RAM harus berupa angka")
+		return 0, 0, 0, 0, 0, errors.New("RAM harus berupa angka")
 	}
 	cpuPercent, err := strconv.Atoi(strings.TrimSpace(c.Request.PostFormValue("cpu_percent")))
 	if err != nil {
-		return 0, 0, 0, 0, errors.New("CPU harus berupa angka")
+		return 0, 0, 0, 0, 0, errors.New("CPU harus berupa angka")
 	}
 	diskMB, err := strconv.Atoi(strings.TrimSpace(c.Request.PostFormValue("disk_mb")))
 	if err != nil {
-		return 0, 0, 0, 0, errors.New("Disk harus berupa angka")
+		return 0, 0, 0, 0, 0, errors.New("Disk harus berupa angka")
 	}
 	maxDBRaw := strings.TrimSpace(c.Request.PostFormValue("max_databases"))
 	maxDatabases := defaultMaxDatabases
 	if maxDBRaw != "" {
 		maxDatabases, err = strconv.Atoi(maxDBRaw)
 		if err != nil {
-			return 0, 0, 0, 0, errors.New("Maks database harus berupa angka")
+			return 0, 0, 0, 0, 0, errors.New("Maks database harus berupa angka")
+		}
+	}
+	maxTasksRaw := strings.TrimSpace(c.Request.PostFormValue("max_tasks"))
+	maxTasks := defaultMaxTasks
+	if maxTasksRaw != "" {
+		maxTasks, err = strconv.Atoi(maxTasksRaw)
+		if err != nil {
+			return 0, 0, 0, 0, 0, errors.New("Maks tasks harus berupa angka")
 		}
 	}
 	if err := validate.Limits(ramMB, cpuPercent); err != nil {
-		return 0, 0, 0, 0, err
+		return 0, 0, 0, 0, 0, err
 	}
 	if err := validate.DiskMB(diskMB); err != nil {
-		return 0, 0, 0, 0, err
+		return 0, 0, 0, 0, 0, err
 	}
 	if err := validate.MaxDatabases(maxDatabases); err != nil {
-		return 0, 0, 0, 0, err
+		return 0, 0, 0, 0, 0, err
 	}
-	return ramMB, cpuPercent, diskMB, maxDatabases, nil
+	if err := validate.MaxTasks(maxTasks); err != nil {
+		return 0, 0, 0, 0, 0, err
+	}
+	return ramMB, cpuPercent, diskMB, maxDatabases, maxTasks, nil
 }
 
 func formInt(c *gin.Context, key string, fallback int) int {

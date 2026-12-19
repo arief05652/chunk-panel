@@ -62,17 +62,19 @@ func (ExecRunner) RunSQL(ctx context.Context, name, input string, args ...string
 }
 
 type Manager struct {
-	hostingRoot string
-	unitDir     string
-	configDir   string
-	phpRunDir   string
-	cgroupRoot  string
-	phpBinary   func() (string, error)
-	waitSocket  func(string, time.Duration) error
-	runner      Runner
-	mu          sync.Mutex
-	samples     map[string]cpuSample
-	now         func() time.Time
+	hostingRoot     string
+	unitDir         string
+	configDir       string
+	phpRunDir       string
+	cgroupRoot      string
+	phpBinaries     func() map[string]string
+	runtimeVersions func() RuntimeVersions
+	runtimeBinDir   func(runtime, version string) (string, error)
+	waitSocket      func(string, time.Duration) error
+	runner          Runner
+	mu              sync.Mutex
+	samples         map[string]cpuSample
+	now             func() time.Time
 }
 
 type cpuSample struct {
@@ -85,16 +87,18 @@ func NewManager(hostingRoot string, runner Runner) *Manager {
 		runner = ExecRunner{}
 	}
 	return &Manager{
-		hostingRoot: hostingRoot,
-		unitDir:     "/etc/systemd/system",
-		configDir:   "/etc/hosting-panel",
-		phpRunDir:   "/run/hosting-php",
-		cgroupRoot:  "/sys/fs/cgroup",
-		phpBinary:   findPHPFPM,
-		waitSocket:  waitUnixSocket,
-		runner:      runner,
-		samples:     map[string]cpuSample{},
-		now:         time.Now,
+		hostingRoot:     hostingRoot,
+		unitDir:         "/etc/systemd/system",
+		configDir:       "/etc/hosting-panel",
+		phpRunDir:       "/run/hosting-php",
+		cgroupRoot:      "/sys/fs/cgroup",
+		phpBinaries:     discoverPHPBinaries,
+		runtimeVersions: discoverRuntimeVersions,
+		runtimeBinDir:   resolveRuntimeBinDir,
+		waitSocket:      waitUnixSocket,
+		runner:          runner,
+		samples:         map[string]cpuSample{},
+		now:             time.Now,
 	}
 }
 
@@ -311,7 +315,7 @@ func (m *Manager) RemoveUser(ctx context.Context, username string) error {
 	osName := OSUsername(username)
 	slice := SliceName(username)
 	_, _ = m.runner.Run(ctx, "systemctl", "stop", slice)
-	_, _ = m.runner.Run(ctx, "systemctl", "disable", "--now", "hosting-php@"+username+".service")
+	_ = m.DisablePHP(ctx, username)
 	_ = os.Remove(filepath.Join(m.unitDir, slice))
 	_ = os.RemoveAll(filepath.Join(m.configDir, "php", username))
 	_ = os.RemoveAll(filepath.Join(m.configDir, "apps", username))
@@ -379,9 +383,20 @@ func hasAnyOption(opts string, want ...string) bool {
 	return false
 }
 
+// RuntimeVersions mengembalikan daftar versi PHP, Node, dan Python yang terdeteksi.
+func (m *Manager) RuntimeVersions() RuntimeVersions {
+	if m.runtimeVersions != nil {
+		return m.runtimeVersions()
+	}
+	return discoverRuntimeVersions()
+}
+
 // ApplySlice menulis systemd slice user dan menjalankan daemon-reload.
-func (m *Manager) ApplySlice(ctx context.Context, username string, ramMB, cpuPercent int) error {
+func (m *Manager) ApplySlice(ctx context.Context, username string, ramMB, cpuPercent, maxTasks int) error {
 	if err := validate.Limits(ramMB, cpuPercent); err != nil {
+		return err
+	}
+	if err := validate.MaxTasks(maxTasks); err != nil {
 		return err
 	}
 	if err := os.MkdirAll(m.unitDir, 0o755); err != nil {
@@ -396,8 +411,8 @@ MemoryAccounting=yes
 CPUAccounting=yes
 MemoryMax=%dM
 CPUQuota=%d%%
-TasksMax=512
-`, username, ramMB, cpuPercent)
+TasksMax=%d
+`, username, ramMB, cpuPercent, maxTasks)
 
 	path := filepath.Join(m.unitDir, SliceName(username))
 	tmp, err := os.CreateTemp(m.unitDir, ".hosting-slice-*")

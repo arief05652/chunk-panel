@@ -12,26 +12,48 @@
     </div>
     {{if .Notice}}<p class="panel-alert-success mt-4">{{.Notice}}</p>{{end}}
     {{if .Error}}<p class="panel-alert-error mt-4">{{.Error}}</p>{{end}}
-    <form method="post" action="/apps" class="mt-5 grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-4" data-subdomain-form>
+    <form method="post" action="/apps" class="mt-5 grid grid-cols-1 items-start gap-4 sm:grid-cols-2 lg:grid-cols-12" data-subdomain-form>
       <input type="hidden" name="csrf_token" value="{{.CSRF}}">
-      <label class="panel-label">
+      <label class="panel-label sm:col-span-1 lg:col-span-3">
         Label subdomain
         <input class="panel-input" type="text" name="label" value="{{.FormLabel}}" placeholder="contoh: api" autocomplete="off" maxlength="30" required data-subdomain-input data-subdomain-kind="app">
         <span class="mt-1 block text-xs font-normal text-panel-muted">Host: &lt;label&gt;.{{.Domain}}</span>
         <span class="mt-2 block" data-subdomain-status hidden></span>
       </label>
-      <label class="panel-label">
+      <label class="panel-label sm:col-span-1 lg:col-span-3">
         Working directory
         <input class="panel-input" type="text" name="workdir" value="{{.FormWorkdir}}" placeholder="apps/nama-app" autocomplete="off">
         <span class="mt-1 block text-xs font-normal text-panel-muted">Kosongkan untuk <span class="font-mono">apps/&lt;label&gt;</span>.</span>
       </label>
-      <label class="panel-label lg:col-span-2">
+      <label class="panel-label sm:col-span-1 lg:col-span-2">
+        Runtime
+        <select class="panel-input" name="runtime" data-runtime-select>
+          <option value="node" {{if eq .FormRuntime "node"}}selected{{end}}>Node.js</option>
+          <option value="python" {{if eq .FormRuntime "python"}}selected{{end}}>Python</option>
+        </select>
+      </label>
+      <label class="panel-label sm:col-span-1 lg:col-span-2">
+        Versi runtime
+        <select class="panel-input" name="runtime_version" data-runtime-version-select>
+          {{range .NodeVersions}}
+          <option value="{{.}}" data-runtime="node" {{if and (eq $.FormRuntime "node") (eq . $.FormRuntimeVersion)}}selected{{end}}>Node {{.}}</option>
+          {{end}}
+          {{range .PythonVersions}}
+          <option value="{{.}}" data-runtime="python" {{if and (eq $.FormRuntime "python") (eq . $.FormRuntimeVersion)}}selected{{end}}>Python {{.}}</option>
+          {{end}}
+          {{if and (not .NodeVersions) (not .PythonVersions)}}
+          <option value="">Belum tersedia</option>
+          {{end}}
+        </select>
+        <span class="mt-1 block text-xs font-normal text-panel-muted">Node via nvm, Python via uv.</span>
+      </label>
+      <label class="panel-label sm:col-span-2 lg:col-span-8">
         Start command
         <input class="panel-input font-mono" type="text" name="command" value="{{.FormCommand}}" placeholder="contoh: node server.js" autocomplete="off" required>
         <span class="mt-1 block text-xs font-normal text-panel-muted">Dijalankan dari working directory. Port tersedia di env <span class="font-mono">PORT</span>.</span>
       </label>
-      <div class="sm:col-span-2 lg:col-span-4">
-        <button class="panel-btn-primary" type="submit" data-subdomain-submit>Buat Aplikasi</button>
+      <div class="sm:col-span-2 lg:col-span-4 lg:pt-6">
+        <button class="panel-btn-primary h-[38px] w-full" type="submit" data-subdomain-submit>Buat Aplikasi</button>
       </div>
     </form>
   </section>
@@ -57,6 +79,7 @@
             <td data-label="Aplikasi">
               <a class="font-medium text-panel-accent hover:underline" href="{{.URL}}" target="_blank" rel="noopener">{{.Hostname}}</a>
               <div class="mt-1 font-mono text-xs text-panel-muted">{{.Workdir}} · port {{.Port}}</div>
+              {{if .RuntimeLabel}}<div class="mt-1 text-xs text-panel-muted">{{.RuntimeLabel}}</div>{{end}}
             </td>
             <td data-label="Status">
               <span class="panel-badge {{if .Running}}panel-badge-green{{else}}panel-badge-slate{{end}}">{{.StatusLabel}}</span>

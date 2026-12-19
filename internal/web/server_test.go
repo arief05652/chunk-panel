@@ -24,45 +24,50 @@ import (
 )
 
 type fakeAppCall struct {
-	username string
-	label    string
-	workdir  string
-	command  string
-	port     int
+	username       string
+	label          string
+	workdir        string
+	command        string
+	port           int
+	runtime        string
+	runtimeVersion string
 }
 
 type fakeHosting struct {
-	provisioned   []string
-	slices        map[string][2]int
-	diskQuotas    map[string]int
-	failProvision error
-	failSlice     error
-	failQuota     error
-	usage         map[string]system.Usage
-	usageErr      error
-	phpApplied    map[string]int
-	phpDisabled   []string
-	failPHP       error
-	appsApplied   map[string]fakeAppCall
-	appActions    []string
-	appStatus     map[string]string
-	appLogs       map[string]string
-	failApp       error
-	failAppAction error
-	dbUsers       map[string]string
-	databases     []string
-	dropped       []string
-	droppedUsers  []string
-	removedUsers  []string
-	failDB        error
-	failRemove    error
+	provisioned     []string
+	slices          map[string][3]int
+	diskQuotas      map[string]int
+	failProvision   error
+	failSlice       error
+	failQuota       error
+	usage           map[string]system.Usage
+	usageErr        error
+	phpApplied      map[string]int
+	phpVersions     map[string]string
+	phpDisabled     []string
+	phpVersionOff   []string
+	failPHP         error
+	runtimeVersions system.RuntimeVersions
+	appsApplied     map[string]fakeAppCall
+	appActions      []string
+	appStatus       map[string]string
+	appLogs         map[string]string
+	failApp         error
+	failAppAction   error
+	dbUsers         map[string]string
+	databases       []string
+	dropped         []string
+	droppedUsers    []string
+	removedUsers    []string
+	failDB          error
+	failRemove      error
 }
 
 func appKey(username, label string) string {
 	return username + "/" + label
 }
 
-func (f *fakeHosting) ApplyApp(_ context.Context, username, label, workdir, command string, port int) error {
+func (f *fakeHosting) ApplyApp(_ context.Context, username, label, workdir, command string, port int, runtime, runtimeVersion string) error {
 	if f.failApp != nil {
 		return f.failApp
 	}
@@ -72,7 +77,7 @@ func (f *fakeHosting) ApplyApp(_ context.Context, username, label, workdir, comm
 	if f.appStatus == nil {
 		f.appStatus = map[string]string{}
 	}
-	f.appsApplied[appKey(username, label)] = fakeAppCall{username: username, label: label, workdir: workdir, command: command, port: port}
+	f.appsApplied[appKey(username, label)] = fakeAppCall{username: username, label: label, workdir: workdir, command: command, port: port, runtime: runtime, runtimeVersion: runtimeVersion}
 	f.appStatus[appKey(username, label)] = "active"
 	return nil
 }
@@ -132,15 +137,36 @@ func (f *fakeHosting) AppLogs(_ context.Context, username, label string, _ int) 
 	return f.appLogs[appKey(username, label)], nil
 }
 
-func (f *fakeHosting) ApplyPHP(_ context.Context, username string, ramMB int) error {
+func (f *fakeHosting) ApplyPHP(_ context.Context, username string, ramMB int, version string) error {
 	if f.failPHP != nil {
 		return f.failPHP
 	}
 	if f.phpApplied == nil {
 		f.phpApplied = map[string]int{}
 	}
+	if f.phpVersions == nil {
+		f.phpVersions = map[string]string{}
+	}
 	f.phpApplied[username] = ramMB
+	f.phpVersions[username] = version
 	return nil
+}
+
+func (f *fakeHosting) DisablePHPVersion(_ context.Context, username, version string) error {
+	f.phpDisabled = append(f.phpDisabled, username)
+	f.phpVersionOff = append(f.phpVersionOff, username+":"+version)
+	return nil
+}
+
+func (f *fakeHosting) RuntimeVersions() system.RuntimeVersions {
+	if len(f.runtimeVersions.PHP) == 0 && len(f.runtimeVersions.Node) == 0 && len(f.runtimeVersions.Python) == 0 {
+		return system.RuntimeVersions{
+			PHP:    []string{"8.3", "8.2"},
+			Node:   []string{"22", "20"},
+			Python: []string{"3.12", "3.11"},
+		}
+	}
+	return f.runtimeVersions
 }
 
 func (f *fakeHosting) DisablePHP(_ context.Context, username string) error {
@@ -166,14 +192,14 @@ func (f *fakeHosting) ProvisionUser(_ context.Context, username string) error {
 	return nil
 }
 
-func (f *fakeHosting) ApplySlice(_ context.Context, username string, ramMB, cpuPercent int) error {
+func (f *fakeHosting) ApplySlice(_ context.Context, username string, ramMB, cpuPercent, maxTasks int) error {
 	if f.failSlice != nil {
 		return f.failSlice
 	}
 	if f.slices == nil {
-		f.slices = map[string][2]int{}
+		f.slices = map[string][3]int{}
 	}
-	f.slices[username] = [2]int{ramMB, cpuPercent}
+	f.slices[username] = [3]int{ramMB, cpuPercent, maxTasks}
 	return nil
 }
 
@@ -286,7 +312,7 @@ func newTestEnvWithConfig(t *testing.T, mutate func(*config.Config)) testEnv {
 	if _, err := st.CreateUser(context.Background(), "admin", hash, "admin"); err != nil {
 		t.Fatal(err)
 	}
-	hosting := &fakeHosting{slices: map[string][2]int{}, usage: map[string]system.Usage{}}
+	hosting := &fakeHosting{slices: map[string][3]int{}, usage: map[string]system.Usage{}}
 	fm := files.NewManager(cfg.HostingRoot, func(string) (int, int, error) {
 		return os.Getuid(), os.Getgid(), nil
 	})
@@ -658,7 +684,7 @@ func TestAdminUserLifecycle(t *testing.T) {
 	if len(env.hosting.provisioned) != 1 || env.hosting.provisioned[0] != "alice" {
 		t.Fatalf("provision tidak dipanggil: %v", env.hosting.provisioned)
 	}
-	if env.hosting.slices["alice"] != [2]int{512, 150} {
+	if env.hosting.slices["alice"] != [3]int{512, 150, 512} {
 		t.Fatalf("slice salah: %v", env.hosting.slices)
 	}
 	if env.hosting.diskQuotas["alice"] != 2048 {
@@ -689,7 +715,7 @@ func TestAdminUserLifecycle(t *testing.T) {
 	if rec.Code != http.StatusSeeOther {
 		t.Fatalf("update limits = %d", rec.Code)
 	}
-	if env.hosting.slices["alice"] != [2]int{1024, 200} {
+	if env.hosting.slices["alice"] != [3]int{1024, 200, 512} {
 		t.Fatalf("slice tidak update: %v", env.hosting.slices)
 	}
 	if env.hosting.diskQuotas["alice"] != 4096 {
@@ -1040,7 +1066,7 @@ func TestAdminDiskQuotaUpdateValidation(t *testing.T) {
 	if bob.DiskMB != 512 || bob.RAMMB != 256 {
 		t.Fatalf("limit tidak boleh berubah saat validasi gagal: %+v", bob)
 	}
-	if env.hosting.slices["bob"] != [2]int{256, 50} {
+	if env.hosting.slices["bob"] != [3]int{256, 50, 512} {
 		t.Fatalf("slice tidak boleh berubah saat validasi gagal: %v", env.hosting.slices)
 	}
 }

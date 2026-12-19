@@ -53,7 +53,7 @@ func (m *Manager) appUnitPath(username, label string) string {
 }
 
 // ApplyApp menulis script env/run dan unit systemd app, lalu enable dan start.
-func (m *Manager) ApplyApp(ctx context.Context, username, label, workdir, command string, port int) error {
+func (m *Manager) ApplyApp(ctx context.Context, username, label, workdir, command string, port int, runtime, runtimeVersion string) error {
 	if err := validate.Username(username); err != nil {
 		return err
 	}
@@ -69,11 +69,55 @@ func (m *Manager) ApplyApp(ctx context.Context, username, label, workdir, comman
 	if port < 1 || port > 65535 {
 		return fmt.Errorf("port aplikasi tidak valid: %d", port)
 	}
+	if runtime != "" && runtime != "node" && runtime != "python" {
+		return fmt.Errorf("runtime aplikasi tidak dikenal: %q", runtime)
+	}
+	if (runtime == "") != (runtimeVersion == "") {
+		return errors.New("runtime dan versi harus diisi bersamaan")
+	}
+	var binDir string
+	if runtime != "" {
+		if !validRuntimeVersion(runtimeVersion) {
+			return fmt.Errorf("versi runtime tidak valid: %q", runtimeVersion)
+		}
+		var err error
+		binDir, err = m.runtimeBinDir(runtime, runtimeVersion)
+		if err != nil {
+			return err
+		}
+	}
+
+	osName := OSUsername(username)
+	appsRoot := filepath.Join(m.configDir, "apps")
+	if err := os.MkdirAll(appsRoot, 0o755); err != nil {
+		return fmt.Errorf("buat direktori config app: %w", err)
+	}
+	if err := os.Chmod(appsRoot, 0o755); err != nil {
+		return fmt.Errorf("atur izin direktori config app: %w", err)
+	}
+	userAppDir := filepath.Join(appsRoot, username)
+	if err := os.MkdirAll(userAppDir, 0o750); err != nil {
+		return fmt.Errorf("buat direktori script app %s: %w", username, err)
+	}
+	if err := m.setConfigOwnerMode(ctx, userAppDir, osName, 0o750); err != nil {
+		return fmt.Errorf("atur izin direktori script app %s: %w", username, err)
+	}
 
 	scriptPath := m.appScriptPath(username, label)
-	script := fmt.Sprintf("#!/bin/sh\nset -eu\nexport PORT=%d\nexport HOST=127.0.0.1\nexec %s\n", port, strings.TrimSpace(command))
-	if err := writeFileAtomic(scriptPath, []byte(script), 0o755); err != nil {
+	var script strings.Builder
+	script.WriteString("#!/bin/sh\nset -eu\n")
+	if runtime != "" {
+		fmt.Fprintf(&script, "export PATH=%s:$PATH\n", shellQuote(binDir))
+		if runtime == "python" {
+			script.WriteString("export UV_PYTHON_INSTALL_DIR=/opt/uv/python\n")
+		}
+	}
+	fmt.Fprintf(&script, "export PORT=%d\nexport HOST=127.0.0.1\nexec %s\n", port, strings.TrimSpace(command))
+	if err := writeFileAtomic(scriptPath, []byte(script.String()), 0o750); err != nil {
 		return fmt.Errorf("tulis script app %s: %w", label, err)
+	}
+	if err := m.setConfigOwnerMode(ctx, scriptPath, osName, 0o750); err != nil {
+		return fmt.Errorf("atur izin script app %s: %w", label, err)
 	}
 
 	home := m.HomeDir(username)
@@ -110,7 +154,7 @@ UMask=0027
 
 [Install]
 WantedBy=multi-user.target
-`, username, label, OSUsername(username), OSUsername(username), SliceName(username),
+`, username, label, osName, osName, SliceName(username),
 		systemdEscape(workdirAbs), systemdEscape(scriptPath))
 	unitPath := m.appUnitPath(username, label)
 	if err := writeFileAtomic(unitPath, []byte(unit), 0o644); err != nil {
