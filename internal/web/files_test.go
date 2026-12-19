@@ -3,15 +3,12 @@ package web
 import (
 	"archive/zip"
 	"bytes"
-	"context"
 	"mime/multipart"
 	"net/http"
 	"net/http/httptest"
 	"net/url"
 	"strings"
 	"testing"
-
-	"github.com/arief05652/chunk-panel/internal/auth"
 )
 
 func doMultipartRequest(t *testing.T, h http.Handler, target string, fields map[string]string, fileField, fileName string, content []byte, cookies []*http.Cookie) *httptest.ResponseRecorder {
@@ -68,10 +65,11 @@ func zipBytes(t *testing.T, entries map[string]string) []byte {
 func TestFileManagerHTTPFlow(t *testing.T) {
 	env := newTestEnv(t)
 	h := env.handler
-	cookie := loginAs(t, h, "admin", "password123")
+	createSiteUser(t, env, "alice")
+	cookie := loginAs(t, h, "alice", "password123")
 
 	rec := doRequest(h, http.MethodGet, "/files", nil, []*http.Cookie{cookie})
-	if rec.Code != http.StatusOK || !strings.Contains(rec.Body.String(), "File Manager") || !strings.Contains(rec.Body.String(), "Folder kosong") {
+	if rec.Code != http.StatusOK || !strings.Contains(rec.Body.String(), "File Manager") || !strings.Contains(rec.Body.String(), "masih kosong") {
 		t.Fatalf("GET /files = %d %s", rec.Code, rec.Body.String())
 	}
 	csrf := extractCSRF(t, rec.Body.String())
@@ -202,38 +200,33 @@ func TestFileManagerHTTPFlow(t *testing.T) {
 func TestFileManagerCrossUserIsolation(t *testing.T) {
 	env := newTestEnv(t)
 	h := env.handler
-	adminCookie := loginAs(t, h, "admin", "password123")
-	csrf := pageCSRF(t, h, "/files", adminCookie)
+	createSiteUser(t, env, "bob")
+	createSiteUser(t, env, "alice")
+	bobCookie := loginAs(t, h, "bob", "password123")
+	csrf := pageCSRF(t, h, "/files", bobCookie)
 	rec := doRequest(h, http.MethodPost, "/files/mkdir", url.Values{
 		"csrf_token": {csrf},
 		"path":       {"."},
 		"name":       {"rahasia"},
-	}, []*http.Cookie{adminCookie})
+	}, []*http.Cookie{bobCookie})
 	if rec.Code != http.StatusSeeOther {
-		t.Fatalf("mkdir admin = %d", rec.Code)
+		t.Fatalf("mkdir bob = %d", rec.Code)
 	}
 	rec = doMultipartRequest(t, h, "/files/upload", map[string]string{
 		"csrf_token": csrf,
 		"path":       "rahasia",
-	}, "file", "admin.txt", []byte("punya admin"), []*http.Cookie{adminCookie})
+	}, "file", "bob.txt", []byte("punya bob"), []*http.Cookie{bobCookie})
 	if rec.Code != http.StatusSeeOther {
-		t.Fatalf("upload admin = %d", rec.Code)
+		t.Fatalf("upload bob = %d", rec.Code)
 	}
 
-	hash, err := auth.HashPassword("password123")
-	if err != nil {
-		t.Fatal(err)
-	}
-	if _, err := env.store.CreateUser(context.Background(), "alice", hash, "user"); err != nil {
-		t.Fatal(err)
-	}
 	aliceCookie := loginAs(t, h, "alice", "password123")
 	rec = doRequest(h, http.MethodGet, "/files", nil, []*http.Cookie{aliceCookie})
 	if rec.Code != http.StatusOK || strings.Contains(rec.Body.String(), "rahasia") {
-		t.Fatalf("alice melihat file admin: %d %s", rec.Code, rec.Body.String())
+		t.Fatalf("alice melihat file bob: %d %s", rec.Code, rec.Body.String())
 	}
-	rec = doRequest(h, http.MethodGet, "/files/download?path=../admin/rahasia/admin.txt", nil, []*http.Cookie{aliceCookie})
+	rec = doRequest(h, http.MethodGet, "/files/download?path=../bob/rahasia/bob.txt", nil, []*http.Cookie{aliceCookie})
 	if rec.Code != http.StatusBadRequest {
-		t.Fatalf("alice download file admin = %d", rec.Code)
+		t.Fatalf("alice download file bob = %d", rec.Code)
 	}
 }

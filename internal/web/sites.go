@@ -226,6 +226,10 @@ func (s *Server) routeHost(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	label := strings.TrimSuffix(host, suffix)
+	if label == "db" {
+		s.servePHPMYAdmin(w, r)
+		return
+	}
 	if label == "" || strings.Contains(label, ".") || validate.IsReservedSubdomain(label, s.cfg.ReservedSubdomains) {
 		http.NotFound(w, r)
 		return

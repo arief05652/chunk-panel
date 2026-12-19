@@ -22,7 +22,8 @@ import (
 )
 
 const (
-	defaultUpdateScript = "/usr/local/bin/chunk-panel-update"
+	defaultUpdateBin    = "/usr/local/bin/chunk-panel"
+	defaultUpdateConfig = "/etc/hosting-panel/config.env"
 	latestReleaseURL    = "https://api.github.com/repos/arief05652/chunk-panel/releases/latest"
 	maxUpdateLogBytes   = 4096
 )
@@ -40,7 +41,7 @@ type updateView struct {
 	Error          string
 	Log            string
 	Started        bool
-	ScriptReady    bool
+	UpdateReady    bool
 }
 
 func fetchLatestRelease(ctx context.Context) (releaseInfo, error) {
@@ -117,9 +118,9 @@ func isNewerVersion(latest, current string) bool {
 	return false
 }
 
-func (s *Server) updateScriptReady() bool {
-	info, err := os.Stat(s.updateScript)
-	return err == nil && info.Mode().IsRegular()
+func (s *Server) updateReady() bool {
+	info, err := os.Stat(s.updateBin)
+	return err == nil && info.Mode().IsRegular() && info.Mode()&0o111 != 0
 }
 
 func (s *Server) readUpdateLog() string {
@@ -146,7 +147,7 @@ func (s *Server) readUpdateLog() string {
 	return strings.TrimSpace(string(data))
 }
 
-func startUpdateScript(script, logPath string) error {
+func startUpdateScript(bin, configPath, logPath string) error {
 	logFile, err := os.OpenFile(logPath, os.O_CREATE|os.O_WRONLY|os.O_APPEND, 0o600)
 	if err != nil {
 		return err
@@ -157,7 +158,7 @@ func startUpdateScript(script, logPath string) error {
 	if systemdRun, err := exec.LookPath("systemd-run"); err == nil {
 		// sleep 2 memberi waktu response HTTP selesai sebelum updater mulai bekerja.
 		cmd := exec.Command(systemdRun, "--unit=chunk-panel-updater", "--collect", "--quiet",
-			"/bin/bash", "-c", `sleep 2; exec "$1" --yes >> "$2" 2>&1`, "_", script, logPath)
+			"/bin/sh", "-c", `sleep 2; exec "$1" update --yes --config "$2" >> "$3" 2>&1`, "_", bin, configPath, logPath)
 		if out, err := cmd.CombinedOutput(); err != nil {
 			if msg := strings.TrimSpace(string(out)); msg != "" {
 				return fmt.Errorf("systemd-run: %w: %s", err, msg)
@@ -172,7 +173,7 @@ func startUpdateScript(script, logPath string) error {
 	if err != nil {
 		return err
 	}
-	cmd := exec.Command("bash", "-c", `sleep 2; exec bash "$1" --yes`, "_", script)
+	cmd := exec.Command(bin, "update", "--yes", "--config", configPath)
 	cmd.Stdin = nil
 	cmd.Stdout = logFile
 	cmd.Stderr = logFile
@@ -192,7 +193,7 @@ func (s *Server) renderUpdatePage(c *gin.Context, current store.User, sess store
 	view := updateView{
 		CurrentVersion: s.version,
 		Started:        started,
-		ScriptReady:    s.updateScriptReady(),
+		UpdateReady:    s.updateReady(),
 		Log:            s.readUpdateLog(),
 		Error:          errMsg,
 	}
@@ -230,13 +231,13 @@ func (s *Server) handleAdminUpdatePost(c *gin.Context, current store.User, sess 
 	if !s.parsePostForm(c) || !s.checkSessionCSRF(c, sess) {
 		return
 	}
-	if !s.updateScriptReady() {
+	if !s.updateReady() {
 		s.renderUpdatePage(c, current, sess, http.StatusBadRequest,
-			"Script update belum terpasang di "+s.updateScript+". Jalankan install.sh --upgrade atau update manual lewat SSH.", false)
+			"Binary update belum terpasang di "+s.updateBin+". Jalankan install.sh --upgrade atau update manual lewat SSH.", false)
 		return
 	}
 	logPath := filepath.Join(s.cfg.DataDir, "update.log")
-	if err := s.startUpdate(s.updateScript, logPath); err != nil {
+	if err := s.startUpdate(s.updateBin, s.updateConfig, logPath); err != nil {
 		log.Printf("mulai update panel: %v", err)
 		s.renderUpdatePage(c, current, sess, http.StatusInternalServerError, "Gagal memulai update: "+err.Error(), false)
 		return

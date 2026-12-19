@@ -128,8 +128,8 @@ Target: `curl` installer di server Ubuntu/Debian yang didukung memasang semuanya
 - [x] GitHub Actions: test, build `amd64`/`arm64`, `checksums.txt`, upload release saat tag
 - [ ] Test installer di VM fresh: Ubuntu 22.04, 24.04, 26.04, Debian 12, 13
 - [x] Test kegagalan: token salah, port terpakai, CGNAT, tanpa quota, rerun idempotent (unit/mock di `tests/installer_test.sh`; VM fresh belum)
-- [x] Update panel: `update.sh` (`chunk-panel-update`) + halaman admin `/admin/update` + helper terpasang oleh installer
-- [x] Uninstaller: `uninstall.sh` (`chunk-panel-uninstall`) default aman, `--purge`, `--yes`, `--dry-run`
+- [x] Update panel: `chunk-panel update` + halaman admin `/admin/update`
+- [x] Uninstaller: `chunk-panel uninstall` default aman, `--purge`, `--yes`, `--dry-run`; alias `install.sh --uninstall`
 
 ## Fase 8 — Kuota, hardening, dokumentasi
 
@@ -177,17 +177,17 @@ Target: batas resource dan keamanan siap, dokumentasi deploy dan backup lengkap.
 - [ ] Jalankan `install.sh` di server testing: `--check`, install fresh, login panel, cek service + port 8080/2222, `--upgrade`.
 - [ ] Cek halaman panel di browser: sidebar mobile, monitoring user update tiap 5 detik, form disk admin.
 - [ ] Cek menu **Update Panel** di UI admin: cek versi, tombol update, service restart, halaman reload ke versi baru.
-- [ ] Cek `sudo chunk-panel-update --check` dan `sudo chunk-panel-update --yes`; pastikan config, DB, home, dan OS user tetap.
-- [ ] Cek `sudo chunk-panel-uninstall --dry-run`, uninstall default, lalu install ulang; uji `--purge` di VM/server khusus testing.
+- [ ] Cek `sudo chunk-panel update --check` dan `sudo chunk-panel update --yes`; pastikan config, DB, home, dan OS user tetap.
+- [ ] Cek `sudo chunk-panel uninstall --dry-run`, uninstall default, lalu install ulang; uji `--purge` di VM/server khusus testing.
 - [ ] Pasang paket `php-fpm` di server testing, buat user + site PHP lewat `/sites`, cek file di `sites/<label>`, akses `curl -H 'Host: <label>.chunk.my.id' http://127.0.0.1:8080/`.
 - [ ] Cek `systemctl status hosting-php@<user>.service`, socket `/run/hosting-php/<user>.sock`, config `/etc/hosting-panel/php/<user>/`, dan slice `hosting-<user>.slice` tetap membatasi PHP.
 - [ ] Cek isolasi PHP: user lain tidak bisa membaca home user lain lewat site/traversal/symlink; user disabled mendapat 404.
 - [ ] Cek fallback `index.php` untuk route yang tidak ada, static file dilayani Go, dan site PHP tanpa `php-fpm` menampilkan error/502 yang jelas.
-- [ ] Cek `uninstall.sh --dry-run` ikut menampilkan stop service PHP-FPM, hapus unit `hosting-php@.service`, dan config `/etc/hosting-panel/php`.
+- [ ] Cek `chunk-panel uninstall --dry-run` ikut menampilkan stop service PHP-FPM, hapus unit `hosting-php@.service`, dan config `/etc/hosting-panel/php`.
 - [ ] Pasang `node`/`python3` di server testing, buat app lewat `/apps`, cek `systemctl status hosting-app-<user>-<label>.service`, unit di `/etc/systemd/system/`, script di `/etc/hosting-panel/apps/<user>/<label>.sh`, dan `Slice=hosting-<user>.slice`.
 - [ ] Cek app Node dan Python tampil lewat `curl -H 'Host: <label>.chunk.my.id' http://127.0.0.1:8080/`, env `PORT`/`HOST` terisi, log journald tampil, start/stop/restart bekerja, dan app mati menghasilkan 502.
 - [ ] Cek WebSocket melewati reverse proxy app (misalnya endpoint WS Node/Python) dan isolasi user: app user lain tidak bisa diakses/dikontrol, user disabled mendapat 404.
-- [ ] Cek `uninstall.sh --dry-run` ikut menampilkan stop service app `hosting-app-*.service`, hapus unit app, dan config `/etc/hosting-panel/apps`.
+- [ ] Cek `chunk-panel uninstall --dry-run` ikut menampilkan stop service app `hosting-app-*.service`, hapus unit app, dan config `/etc/hosting-panel/apps`.
 - [ ] Jalankan installer Fase 7 di server/VM: `sudo CF_API_TOKEN="$CF_API_TOKEN" bash install.sh --check`, lalu install dengan token; cek package PHP/Node/Python/cloudflared, tunnel otomatis, ingress, DNS CNAME `panel`/`*`, A record `sftp` hanya jika bukan CGNAT, dan `RESERVED_SUBDOMAINS` terisi dari DNS existing.
 - [ ] Pasang config cloudflared manual di server (fallback tanpa token): tunnel `panel.chunk.my.id` + `*.chunk.my.id` ke `http://127.0.0.1:8080`, fallback `http_status:404`; validasi dengan `cloudflared ingress validate` dan cek service cloudflared aktif.
 - [ ] Buat DNS CNAME `panel` dan `*` ke `<TUNNEL_ID>.cfargotunnel.com` proxied; pastikan record eksplisit `portofolio` dan `wirelab` tidak berubah dan tetap melayani layanan lamanya.

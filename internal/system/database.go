@@ -1,0 +1,104 @@
+package system
+
+import (
+	"context"
+	"errors"
+	"fmt"
+	"strings"
+
+	"github.com/arief05652/chunk-panel/internal/validate"
+)
+
+// DBUsername mengembalikan nama akun MariaDB milik user panel.
+func DBUsername(username string) string {
+	return "cp_" + username
+}
+
+// DBName mengembalikan nama database user panel.
+func DBName(username, label string) string {
+	return "cp_" + username + "_" + label
+}
+
+func validDBPassword(password string) bool {
+	if len(password) < 12 || len(password) > 128 {
+		return false
+	}
+	return !strings.ContainsAny(password, "'\\\x00\r\n")
+}
+
+func quoteIdent(s string) string {
+	return "`" + strings.ReplaceAll(s, "`", "``") + "`"
+}
+
+func quoteSQLString(s string) string {
+	return "'" + strings.ReplaceAll(strings.ReplaceAll(s, "\\", "\\\\"), "'", "''") + "'"
+}
+
+func (m *Manager) runMariaDB(ctx context.Context, sql string) error {
+	sr, ok := m.runner.(SQLRunner)
+	if !ok {
+		return errors.New("runner tidak mendukung SQL stdin")
+	}
+	if _, err := sr.RunSQL(ctx, "mariadb", sql, "--batch", "--skip-column-names"); err != nil {
+		return fmt.Errorf("mariadb: %w", err)
+	}
+	return nil
+}
+
+// EnsureDatabaseUser membuat atau memperbarui akun MariaDB user.
+func (m *Manager) EnsureDatabaseUser(ctx context.Context, username, password string) error {
+	if err := validate.Username(username); err != nil {
+		return err
+	}
+	if !validDBPassword(password) {
+		return errors.New("password database tidak valid")
+	}
+	account := quoteSQLString(DBUsername(username))
+	sql := fmt.Sprintf("CREATE USER IF NOT EXISTS %s@'localhost' IDENTIFIED BY %s;\nALTER USER %s@'localhost' IDENTIFIED BY %s;\nFLUSH PRIVILEGES;\n",
+		account, quoteSQLString(password), account, quoteSQLString(password))
+	return m.runMariaDB(ctx, sql)
+}
+
+// SetDatabasePassword mengganti password akun MariaDB user.
+func (m *Manager) SetDatabasePassword(ctx context.Context, username, password string) error {
+	if err := validate.Username(username); err != nil {
+		return err
+	}
+	if !validDBPassword(password) {
+		return errors.New("password database tidak valid")
+	}
+	account := quoteSQLString(DBUsername(username))
+	sql := fmt.Sprintf("ALTER USER %s@'localhost' IDENTIFIED BY %s;\nFLUSH PRIVILEGES;\n", account, quoteSQLString(password))
+	return m.runMariaDB(ctx, sql)
+}
+
+// CreateDatabase membuat database user dan grant hanya ke database tersebut.
+func (m *Manager) CreateDatabase(ctx context.Context, username, label, password string) error {
+	if err := validate.Username(username); err != nil {
+		return err
+	}
+	if err := validate.DatabaseLabel(label); err != nil {
+		return err
+	}
+	if err := m.EnsureDatabaseUser(ctx, username, password); err != nil {
+		return err
+	}
+	account := quoteSQLString(DBUsername(username))
+	db := quoteIdent(DBName(username, label))
+	sql := fmt.Sprintf("CREATE DATABASE IF NOT EXISTS %s CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci;\nGRANT ALL PRIVILEGES ON %s.* TO %s@'localhost';\nFLUSH PRIVILEGES;\n",
+		db, db, account)
+	return m.runMariaDB(ctx, sql)
+}
+
+// DropDatabase menghapus database user.
+func (m *Manager) DropDatabase(ctx context.Context, username, label string) error {
+	if err := validate.Username(username); err != nil {
+		return err
+	}
+	if err := validate.DatabaseLabel(label); err != nil {
+		return err
+	}
+	db := quoteIdent(DBName(username, label))
+	sql := fmt.Sprintf("DROP DATABASE IF EXISTS %s;\nFLUSH PRIVILEGES;\n", db)
+	return m.runMariaDB(ctx, sql)
+}

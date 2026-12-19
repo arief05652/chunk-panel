@@ -12,12 +12,22 @@ import (
 
 type fakeRunner struct {
 	calls         []string
+	sqlCalls      []string
 	userExists    bool
 	failPrefix    string
 	showOutput    string
 	journalOutput string
 	findmntOutput string
 	findmntErr    error
+}
+
+func (f *fakeRunner) RunSQL(_ context.Context, name, input string, args ...string) (string, error) {
+	call := name + " " + strings.Join(args, " ")
+	f.sqlCalls = append(f.sqlCalls, call+"\n"+input)
+	if f.failPrefix != "" && strings.HasPrefix(call, f.failPrefix) {
+		return "", errors.New("gagal disengaja")
+	}
+	return "", nil
 }
 
 func (f *fakeRunner) Run(_ context.Context, name string, args ...string) (string, error) {
@@ -214,8 +224,94 @@ func TestUsageMissingSliceAndNotSetValues(t *testing.T) {
 	if err != nil {
 		t.Fatalf("Usage: %v", err)
 	}
-	if !usage.Available || usage.MemoryKnown || usage.TasksKnown || usage.CPUKnown {
-		t.Fatalf("nilai [not set] harus aman: %+v", usage)
+	if !usage.Available || !usage.MemoryKnown || usage.MemoryBytes != 0 || !usage.TasksKnown || usage.Tasks != 0 || !usage.CPUKnown || usage.CPUPercent != 0 {
+		t.Fatalf("slice idle [not set] harus dianggap nol: %+v", usage)
+	}
+}
+
+func TestUsageFallsBackToCgroupV2(t *testing.T) {
+	runner := &fakeRunner{showOutput: "LoadState=loaded\nActiveState=active\nCPUUsageNSec=[not set]\nMemoryCurrent=[not set]\nTasksCurrent=[not set]\nControlGroup=/hosting-alice.slice\n"}
+	m := NewManager(t.TempDir(), runner)
+	m.cgroupRoot = t.TempDir()
+	cgDir := filepath.Join(m.cgroupRoot, "hosting-alice.slice")
+	if err := os.MkdirAll(cgDir, 0o755); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join(cgDir, "memory.current"), []byte("1048576\n"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join(cgDir, "pids.current"), []byte("3\n"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join(cgDir, "cpu.stat"), []byte("usage_usec 5000000\n"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	now := time.Unix(2000, 0)
+	m.now = func() time.Time { return now }
+
+	first, err := m.Usage(context.Background(), "alice")
+	if err != nil {
+		t.Fatalf("Usage pertama: %v", err)
+	}
+	if !first.MemoryKnown || first.MemoryBytes != 1048576 || !first.TasksKnown || first.Tasks != 3 {
+		t.Fatalf("fallback cgroup salah: %+v", first)
+	}
+	if first.CPUKnown {
+		t.Fatalf("sampel pertama CPU belum diketahui: %+v", first)
+	}
+	if err := os.WriteFile(filepath.Join(cgDir, "cpu.stat"), []byte("usage_usec 7000000\n"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	now = now.Add(time.Second)
+	second, err := m.Usage(context.Background(), "alice")
+	if err != nil {
+		t.Fatalf("Usage kedua: %v", err)
+	}
+	if !second.CPUKnown || second.CPUPercent != 200 {
+		t.Fatalf("CPU fallback cgroup = %+v, mau 200%%", second)
+	}
+}
+
+func TestDatabaseSQLWrapper(t *testing.T) {
+	runner := &fakeRunner{}
+	m := NewManager(t.TempDir(), runner)
+	ctx := context.Background()
+
+	if err := m.EnsureDatabaseUser(ctx, "alice", "password-rahasia-123"); err != nil {
+		t.Fatalf("EnsureDatabaseUser: %v", err)
+	}
+	if err := m.CreateDatabase(ctx, "alice", "toko", "password-rahasia-123"); err != nil {
+		t.Fatalf("CreateDatabase: %v", err)
+	}
+	if err := m.DropDatabase(ctx, "alice", "toko"); err != nil {
+		t.Fatalf("DropDatabase: %v", err)
+	}
+	if len(runner.sqlCalls) != 4 {
+		t.Fatalf("jumlah panggilan SQL = %d", len(runner.sqlCalls))
+	}
+	joined := strings.Join(runner.sqlCalls, "\n")
+	for _, want := range []string{
+		"mariadb --batch --skip-column-names",
+		"CREATE USER IF NOT EXISTS 'cp_alice'@'localhost'",
+		"CREATE DATABASE IF NOT EXISTS `cp_alice_toko`",
+		"GRANT ALL PRIVILEGES ON `cp_alice_toko`.* TO 'cp_alice'@'localhost'",
+		"DROP DATABASE IF EXISTS `cp_alice_toko`",
+	} {
+		if !strings.Contains(joined, want) {
+			t.Errorf("SQL tidak memuat %q:\n%s", want, joined)
+		}
+	}
+	if err := m.CreateDatabase(ctx, "alice", "Bad-Label", "password-rahasia-123"); err == nil {
+		t.Fatal("label invalid harus ditolak")
+	}
+	if err := m.EnsureDatabaseUser(ctx, "alice", "x' OR 1=1 --"); err == nil {
+		t.Fatal("password dengan kutip harus ditolak")
+	}
+	if err := m.SetDatabasePassword(ctx, "alice", "password-baru-123"); err != nil {
+		t.Fatalf("SetDatabasePassword: %v", err)
+	}
+	if !strings.Contains(runner.sqlCalls[len(runner.sqlCalls)-1], "ALTER USER 'cp_alice'@'localhost' IDENTIFIED BY 'password-baru-123'") {
+		t.Fatalf("SQL ganti password salah: %s", runner.sqlCalls[len(runner.sqlCalls)-1])
 	}
 }
 

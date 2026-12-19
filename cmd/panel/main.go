@@ -23,6 +23,7 @@ import (
 	"github.com/arief05652/chunk-panel/internal/config"
 	"github.com/arief05652/chunk-panel/internal/db"
 	"github.com/arief05652/chunk-panel/internal/files"
+	"github.com/arief05652/chunk-panel/internal/maintenance"
 	"github.com/arief05652/chunk-panel/internal/sftpserver"
 	"github.com/arief05652/chunk-panel/internal/store"
 	"github.com/arief05652/chunk-panel/internal/system"
@@ -55,6 +56,10 @@ func run(args []string) error {
 		return runServe(args[1:])
 	case "admin":
 		return runAdmin(args[1:])
+	case "update":
+		return maintenance.Update(args[1:], os.Stdin, os.Stdout, os.Stderr)
+	case "uninstall":
+		return maintenance.Uninstall(args[1:], os.Stdin, os.Stdout, os.Stderr)
 	default:
 		usage()
 		return fmt.Errorf("unknown command %q", args[0])
@@ -68,6 +73,8 @@ commands:
   serve                          jalankan panel HTTP
   admin create                   buat admin pertama
   admin reset-password           reset password user
+  update                         update panel ke release terbaru
+  uninstall                      uninstall panel (opsi --purge)
   version                        tampilkan versi
 
 flag umum:

@@ -102,6 +102,8 @@ Di Cloudflare DNS untuk zona `chunk.my.id`, buat/perbarui hanya record berikut:
 | `*` | CNAME | `<TUNNEL_ID>.cfargotunnel.com` | Proxied | Semua subdomain user |
 | `sftp` (opsional) | A | IP publik server | DNS-only | SFTP langsung port 2222, bukan lewat tunnel |
 
+Subdomain `db.chunk.my.id` (phpMyAdmin) ikut wildcard `*` ke `http://127.0.0.1:8080`; panel Go yang merutekan host `db` ke phpMyAdmin. Label `db` direservasi dan tidak bisa dipakai situs/aplikasi user. Tidak perlu record terpisah; jika ingin eksplisit, buat CNAME `db` ke `<TUNNEL_ID>.cfargotunnel.com` proxied.
+
 Aturan penting:
 
 - Jangan membuat atau mengubah record eksplisit `portofolio` dan `wirelab`. Keduanya harus tetap mengarah ke layanan yang sudah ada.

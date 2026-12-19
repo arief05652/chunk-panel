@@ -12,12 +12,14 @@ Fase 1–6 dan Fase 8 selesai; Fase 7 hampir lengkap: installer otomatis package
 
 Fitur utama:
 
-- Login admin/user, session + CSRF, monitoring RAM/CPU/disk/tasks per user (auto-refresh 5 detik di dashboard).
+- Login admin/user, session + CSRF, monitoring RAM/CPU/disk/tasks per user (auto-refresh 5 detik di dashboard, fallback cgroup v2).
+- Admin hanya mengelola user, kuota, monitoring, dan update panel; fitur hosting hanya untuk role user.
 - OS user `web_<username>`, home `/home/hosting/<username>`, systemd slice `hosting-<username>.slice`.
-- File manager `/files` dan SFTP embedded port `2222`.
-- Site static/PHP di `/sites` dengan label `<label>.chunk.my.id`.
+- File manager `/files` responsive + dark mode, dan SFTP embedded port `2222`.
+- Site static/PHP di `/sites` dengan label `<label>.chunk.my.id`; cek ketersediaan subdomain real-time.
 - App Node/Python di `/apps`: port `30000–39999`, systemd unit per app, start/stop/restart/log, reverse proxy + WebSocket.
-- Host router: `panel.chunk.my.id` ke panel; `<label>.chunk.my.id` ke site/app; host asing/reserved/tak terdaftar 404.
+- Database MariaDB di `/databases`: kuota per user dari admin, akun `cp_<username>`, database `cp_<username>_<label>`, dan phpMyAdmin auto-login di `db.chunk.my.id`.
+- Host router: `panel.chunk.my.id` ke panel; `<label>.chunk.my.id` ke site/app; `db.chunk.my.id` ke phpMyAdmin; host asing/reserved/tak terdaftar 404.
 - Installer otomatis: preflight, package PHP-FPM/Node/Python/cloudflared, Cloudflare Tunnel/DNS via API token, updater CLI + UI admin `/admin/update`, uninstaller, release GitHub Actions.
 
 Belum tersedia: uji installer di VM fresh dan kuota disk level kernel.
@@ -126,6 +128,10 @@ Urutan: default -> file config (`--config <path>` atau `/etc/hosting-panel/confi
 | `DEV_MODE` | `false` | Live reload development. Jangan aktifkan di production. |
 | `PORT_RANGE` | `30000-39999` | Range port app user. |
 | `RESERVED_SUBDOMAINS` | kosong | Daftar label dipisah koma yang direservasi tambahan (diisi installer dari record DNS existing). |
+| `DB_KEY_PATH` | `/etc/hosting-panel/db.key` | Key AES-GCM untuk enkripsi password MariaDB user. |
+| `SSO_KEY_PATH` | `/etc/hosting-panel/sso.key` | Shared secret exchange token SSO phpMyAdmin. |
+| `PHPMYADMIN_ROOT` | `/usr/share/phpmyadmin` | Root file phpMyAdmin. |
+| `PHPMYADMIN_SOCKET` | `/run/hosting-phpmyadmin/phpmyadmin.sock` | Socket PHP-FPM khusus phpMyAdmin. |
 
 Contoh:
 
@@ -191,7 +197,7 @@ Installer sekarang otomatis:
 - Setup Cloudflare API: zone/account, tunnel, token, ingress `panel` + `*` + fallback 404, DNS CNAME proxied, reserved label dari DNS existing, dan A record `sftp` jika IP publik langsung (bukan CGNAT/NAT).
 - Jika tunnel gagal, panel tetap jalan di localhost dan installer mencetak cara mengulang.
 
-Opsi utama: `--check`, `--upgrade`, `--yes`, `--domain`, `--panel-host`, `--http-addr`, `--sftp-port`, `--version`, `--cf-api-token`, `--reconfigure-tunnel`, `--force-dns`, `--admin-user`, `--php/--no-php`, `--node/--no-node`, `--python/--no-python`, `--node-version`.
+Opsi utama: `--check`, `--upgrade`, `--uninstall`, `--yes`, `--domain`, `--panel-host`, `--http-addr`, `--sftp-port`, `--version`, `--cf-api-token`, `--reconfigure-tunnel`, `--force-dns`, `--admin-user`, `--php/--no-php`, `--node/--no-node`, `--python/--no-python`, `--node-version`.
 
 Env: `CHUNK_PANEL_VERSION` (default `v0.5.0`), `CF_API_TOKEN`, `ADMIN_USERNAME`, `WHATSAPP_NUMBER`, `NODE_MAJOR`, `CHUNK_PANEL_REPO`.
 
@@ -218,38 +224,39 @@ Dari UI: menu **Update Panel** (`/admin/update`) -> **Cek Update** -> **Update**
 Dari SSH:
 
 ```bash
-sudo chunk-panel-update --check
-sudo chunk-panel-update --yes
-sudo chunk-panel-update --version v0.5.0 --yes
-sudo chunk-panel-update --dry-run
+sudo chunk-panel update --check
+sudo chunk-panel update --yes
+sudo chunk-panel update --version v0.6.0 --yes
+sudo chunk-panel update --dry-run
 ```
 
-Jika helper update belum ada (server lama):
+Update manual tanpa helper (server lama): jalankan installer mode upgrade sekali.
 
 ```bash
-curl -fsSL -o /tmp/chunk-panel-update.sh https://raw.githubusercontent.com/arief05652/chunk-panel/main/update.sh
-sudo bash /tmp/chunk-panel-update.sh --yes
+curl -fsSL -o install.sh https://raw.githubusercontent.com/arief05652/chunk-panel/main/install.sh
+sudo bash install.sh --upgrade --yes
 ```
 
 ### Uninstall
 
 ```bash
-curl -fsSL -o uninstall.sh https://raw.githubusercontent.com/arief05652/chunk-panel/main/uninstall.sh
-sudo bash uninstall.sh --dry-run
-sudo bash uninstall.sh
+sudo chunk-panel uninstall --dry-run
+sudo chunk-panel uninstall
+# alias dari installer:
+sudo bash install.sh --uninstall --dry-run
 ```
 
-Default: hapus service/unit/slice/PHP/app service+config/binary/helper/config, dan cloudflared yang dikelola panel (`cloudflared.service`, `/etc/cloudflared/tunnel.env`, `cloudflare.env`); data, home, dan OS user `web_*` tetap. Tunnel/DNS remote di Cloudflare tidak dihapus otomatis.
+Default: hapus service/unit/slice/PHP/app service+config/binary/config, dan cloudflared yang dikelola panel (`cloudflared.service`, `/etc/cloudflared/tunnel.env`, `cloudflare.env`); database MariaDB, data, home, OS user `web_*`, dan key `db.key`/`sso.key` tetap. Tunnel/DNS remote di Cloudflare tidak dihapus otomatis.
 
 ### Backup dan Restore
 
 Panduan lengkap: [docs/backup-restore.md](docs/backup-restore.md). Backup mencakup config, database, home user, unit systemd, dan token tunnel; restore wajib memperbaiki ownership `web_<username>` dan mode file rahasia `0600`.
 
 ```bash
-sudo bash uninstall.sh --purge
+sudo chunk-panel uninstall --purge
 ```
 
-`--purge` menghapus data, home, dan OS user `web_*`. Konfirmasi ketik `PURGE`; non-interaktif: `--purge --yes`.
+`--purge` menghapus data, home, dan OS user `web_*` (database MariaDB tetap tidak dihapus otomatis). Konfirmasi ketik `PURGE`; non-interaktif: `--purge --yes`.
 
 ## Cloudflare Tunnel
 
@@ -302,7 +309,7 @@ Test race + cek script + test logika installer:
 
 ```bash
 go test -race ./internal/web ./internal/fastcgi ./internal/system ./internal/files ./internal/sftpserver
-bash -n install.sh update.sh uninstall.sh run-local.sh
+bash -n install.sh run-local.sh
 bash tests/installer_test.sh
 ```
 
@@ -403,7 +410,7 @@ ss -ltnp | grep ':8080'   # harus 127.0.0.1:8080
 Cek uninstaller:
 
 ```bash
-sudo chunk-panel-uninstall --dry-run
+sudo chunk-panel uninstall --dry-run
 ```
 
 ## Troubleshooting
@@ -466,7 +473,7 @@ Cek `systemctl status cloudflared`, `journalctl -u cloudflared -n 100`, ingress 
 Pastikan service listen di port `2222` (`ss -ltnp | grep ':2222'`), firewall/security group membuka port tersebut, dan user tidak disabled. Login memakai kredensial panel.
 
 **Menu Update Panel tidak aktif**
-Helper `/usr/local/bin/chunk-panel-update` belum terpasang. Update manual sekali dengan `update.sh`, lalu menu UI aktif.
+Binary `/usr/local/bin/chunk-panel` belum terpasang atau tidak executable. Jalankan installer mode upgrade (`install.sh --upgrade --yes`), lalu menu UI aktif.
 
 ## Roadmap
 

@@ -49,6 +49,10 @@ type fakeHosting struct {
 	appLogs       map[string]string
 	failApp       error
 	failAppAction error
+	dbUsers       map[string]string
+	databases     []string
+	dropped       []string
+	failDB        error
 }
 
 func appKey(username, label string) string {
@@ -181,6 +185,44 @@ func (f *fakeHosting) ApplyDiskQuota(_ context.Context, username string, diskMB 
 	return nil
 }
 
+func (f *fakeHosting) EnsureDatabaseUser(_ context.Context, username, password string) error {
+	if f.failDB != nil {
+		return f.failDB
+	}
+	if f.dbUsers == nil {
+		f.dbUsers = map[string]string{}
+	}
+	f.dbUsers[username] = password
+	return nil
+}
+
+func (f *fakeHosting) SetDatabasePassword(_ context.Context, username, password string) error {
+	if f.failDB != nil {
+		return f.failDB
+	}
+	if f.dbUsers == nil {
+		f.dbUsers = map[string]string{}
+	}
+	f.dbUsers[username] = password
+	return nil
+}
+
+func (f *fakeHosting) CreateDatabase(_ context.Context, username, label, _ string) error {
+	if f.failDB != nil {
+		return f.failDB
+	}
+	f.databases = append(f.databases, username+"/"+label)
+	return nil
+}
+
+func (f *fakeHosting) DropDatabase(_ context.Context, username, label string) error {
+	if f.failDB != nil {
+		return f.failDB
+	}
+	f.dropped = append(f.dropped, username+"/"+label)
+	return nil
+}
+
 type testEnv struct {
 	handler http.Handler
 	store   *store.Store
@@ -201,6 +243,10 @@ func newTestEnvWithConfig(t *testing.T, mutate func(*config.Config)) testEnv {
 	cfg := config.Default()
 	cfg.DataDir = filepath.Join(dir, "data")
 	cfg.HostingRoot = filepath.Join(dir, "hosting")
+	cfg.DBKeyPath = filepath.Join(dir, "keys", "db.key")
+	cfg.SSOKeyPath = filepath.Join(dir, "keys", "sso.key")
+	cfg.PHPMYAdminRoot = filepath.Join(dir, "phpmyadmin")
+	cfg.PHPMYAdminSocket = filepath.Join(dir, "phpmyadmin.sock")
 	if mutate != nil {
 		mutate(&cfg)
 	}
@@ -424,8 +470,12 @@ func TestLoginFlowAndLogout(t *testing.T) {
 	}
 
 	rec = doRequest(h, http.MethodGet, "/dashboard", nil, []*http.Cookie{sessionCookie})
+	if rec.Code != http.StatusSeeOther || rec.Header().Get("Location") != "/admin/users" {
+		t.Fatalf("dashboard admin harus redirect ke kelola user: %d %q", rec.Code, rec.Header().Get("Location"))
+	}
+	rec = doRequest(h, http.MethodGet, "/admin/users", nil, []*http.Cookie{sessionCookie})
 	if rec.Code != http.StatusOK || !strings.Contains(rec.Body.String(), "admin") {
-		t.Fatalf("dashboard = %d, body tidak memuat admin", rec.Code)
+		t.Fatalf("halaman admin = %d, body tidak memuat admin", rec.Code)
 	}
 	logoutCSRF := extractCSRF(t, rec.Body.String())
 
@@ -551,13 +601,14 @@ func TestLoginWrongPassword(t *testing.T) {
 
 func TestAccountPageShowsSFTPInfo(t *testing.T) {
 	env := newTestEnv(t)
-	adminCookie := loginAs(t, env.handler, "admin", "password123")
-	rec := doRequest(env.handler, http.MethodGet, "/account", nil, []*http.Cookie{adminCookie})
+	createSiteUser(t, env, "alice")
+	userCookie := loginAs(t, env.handler, "alice", "password123")
+	rec := doRequest(env.handler, http.MethodGet, "/account", nil, []*http.Cookie{userCookie})
 	if rec.Code != http.StatusOK {
 		t.Fatalf("GET /account = %d", rec.Code)
 	}
 	body := rec.Body.String()
-	for _, want := range []string{"sftp.chunk.my.id", "2222", "admin", "256 MB", "50%", "1.0 GB"} {
+	for _, want := range []string{"sftp.chunk.my.id", "2222", "alice", "256 MB", "50%", "1.0 GB"} {
 		if !strings.Contains(body, want) {
 			t.Errorf("halaman akun tidak memuat %q", want)
 		}

@@ -21,10 +21,32 @@ type Runner interface {
 	Run(ctx context.Context, name string, args ...string) (string, error)
 }
 
+// SQLRunner menjalankan SQL lewat stdin agar password tidak muncul di argumen proses.
+type SQLRunner interface {
+	RunSQL(ctx context.Context, name, input string, args ...string) (string, error)
+}
+
 type ExecRunner struct{}
 
 func (ExecRunner) Run(ctx context.Context, name string, args ...string) (string, error) {
 	cmd := exec.CommandContext(ctx, name, args...)
+	var out bytes.Buffer
+	cmd.Stdout = &out
+	cmd.Stderr = &out
+	err := cmd.Run()
+	if err != nil {
+		msg := strings.TrimSpace(out.String())
+		if msg != "" {
+			return msg, fmt.Errorf("%s %s: %w: %s", name, strings.Join(args, " "), err, msg)
+		}
+		return "", fmt.Errorf("%s %s: %w", name, strings.Join(args, " "), err)
+	}
+	return out.String(), nil
+}
+
+func (ExecRunner) RunSQL(ctx context.Context, name, input string, args ...string) (string, error) {
+	cmd := exec.CommandContext(ctx, name, args...)
+	cmd.Stdin = strings.NewReader(input)
 	var out bytes.Buffer
 	cmd.Stdout = &out
 	cmd.Stderr = &out
@@ -44,6 +66,7 @@ type Manager struct {
 	unitDir     string
 	configDir   string
 	phpRunDir   string
+	cgroupRoot  string
 	phpBinary   func() (string, error)
 	runner      Runner
 	mu          sync.Mutex
@@ -65,6 +88,7 @@ func NewManager(hostingRoot string, runner Runner) *Manager {
 		unitDir:     "/etc/systemd/system",
 		configDir:   "/etc/hosting-panel",
 		phpRunDir:   "/run/hosting-php",
+		cgroupRoot:  "/sys/fs/cgroup",
 		phpBinary:   findPHPFPM,
 		runner:      runner,
 		samples:     map[string]cpuSample{},
@@ -84,15 +108,16 @@ type Usage struct {
 	Tasks       int
 }
 
-// Usage membaca metrik slice systemd. CPU persen dihitung dari selisih dua sampel CPUUsageNSec.
+// Usage membaca metrik slice systemd dengan fallback cgroup v2.
+// CPU persen dihitung dari selisih dua sampel CPUUsageNSec.
 func (m *Manager) Usage(ctx context.Context, username string) (Usage, error) {
 	out, err := m.runner.Run(ctx, "systemctl", "show", SliceName(username),
 		"-p", "LoadState", "-p", "ActiveState", "-p", "CPUUsageNSec",
-		"-p", "MemoryCurrent", "-p", "TasksCurrent", "--no-pager")
+		"-p", "MemoryCurrent", "-p", "TasksCurrent", "-p", "ControlGroup", "--no-pager")
 	if err != nil {
 		return Usage{}, fmt.Errorf("baca usage %s: %w", username, err)
 	}
-	usage, cpuNSec, cpuOK, err := parseUsage(out)
+	usage, cpuNSec, cpuOK, cgroup, err := parseUsage(out)
 	if err != nil {
 		return Usage{}, err
 	}
@@ -100,11 +125,49 @@ func (m *Manager) Usage(ctx context.Context, username string) (Usage, error) {
 		return usage, nil
 	}
 
+	idle := usage.ActiveState != "" && usage.ActiveState != "active" && usage.ActiveState != "activating" && usage.ActiveState != "reloading"
+	if !usage.MemoryKnown || !usage.TasksKnown || !cpuOK {
+		cg := cgroup
+		if cg == "" {
+			cg = "/" + SliceName(username)
+		}
+		mem, memOK, tasks, tasksOK, nsec, nsecOK := m.readCgroupUsage(cg)
+		if !usage.MemoryKnown && memOK {
+			usage.MemoryKnown = true
+			usage.MemoryBytes = mem
+		}
+		if !usage.TasksKnown && tasksOK {
+			usage.TasksKnown = true
+			usage.Tasks = tasks
+		}
+		if !cpuOK && nsecOK {
+			cpuNSec, cpuOK = nsec, true
+		}
+	}
+	if idle && !usage.MemoryKnown {
+		usage.MemoryKnown = true
+		usage.MemoryBytes = 0
+	}
+	if idle && !usage.TasksKnown {
+		usage.TasksKnown = true
+		usage.Tasks = 0
+	}
+	zeroIdleCPU := idle && (!cpuOK || cpuNSec == 0)
+	if idle && !cpuOK {
+		cpuNSec, cpuOK = 0, true
+	}
+
 	now := m.now()
 	m.mu.Lock()
 	defer m.mu.Unlock()
 	if m.samples == nil {
 		m.samples = map[string]cpuSample{}
+	}
+	if zeroIdleCPU {
+		delete(m.samples, username)
+		usage.CPUKnown = true
+		usage.CPUPercent = 0
+		return usage, nil
 	}
 	prev, hasPrev := m.samples[username]
 	if !cpuOK {
@@ -119,10 +182,48 @@ func (m *Manager) Usage(ctx context.Context, username string) (Usage, error) {
 			usage.CPUPercent = float64(cpuNSec-prev.nsec) / float64(elapsed) * 100
 		}
 	}
+	if idle && !usage.CPUKnown {
+		usage.CPUKnown = true
+		usage.CPUPercent = 0
+	}
 	return usage, nil
 }
 
-func parseUsage(output string) (Usage, uint64, bool, error) {
+func (m *Manager) readCgroupUsage(cgroup string) (memBytes int64, memOK bool, tasks int, tasksOK bool, cpuNSec uint64, cpuOK bool) {
+	root := m.cgroupRoot
+	if root == "" {
+		root = "/sys/fs/cgroup"
+	}
+	clean := strings.TrimPrefix(filepath.Clean("/"+cgroup), "/")
+	dir := filepath.Join(root, filepath.FromSlash(clean))
+	if clean == "" || strings.Contains(clean, "..") {
+		return 0, false, 0, false, 0, false
+	}
+	if data, err := os.ReadFile(filepath.Join(dir, "memory.current")); err == nil {
+		if v, err := strconv.ParseUint(strings.TrimSpace(string(data)), 10, 64); err == nil && v <= math.MaxInt64 {
+			memBytes, memOK = int64(v), true
+		}
+	}
+	if data, err := os.ReadFile(filepath.Join(dir, "pids.current")); err == nil {
+		if v, err := strconv.Atoi(strings.TrimSpace(string(data))); err == nil && v >= 0 {
+			tasks, tasksOK = v, true
+		}
+	}
+	if data, err := os.ReadFile(filepath.Join(dir, "cpu.stat")); err == nil {
+		for _, line := range strings.Split(string(data), "\n") {
+			fields := strings.Fields(line)
+			if len(fields) != 2 || fields[0] != "usage_usec" {
+				continue
+			}
+			if usec, err := strconv.ParseUint(fields[1], 10, 64); err == nil && usec <= math.MaxUint64/1000 {
+				cpuNSec, cpuOK = usec*1000, true
+			}
+		}
+	}
+	return memBytes, memOK, tasks, tasksOK, cpuNSec, cpuOK
+}
+
+func parseUsage(output string) (Usage, uint64, bool, string, error) {
 	fields := map[string]string{}
 	for _, line := range strings.Split(output, "\n") {
 		key, value, ok := strings.Cut(line, "=")
@@ -133,7 +234,7 @@ func parseUsage(output string) (Usage, uint64, bool, error) {
 	}
 	usage := Usage{ActiveState: fields["ActiveState"]}
 	if fields["LoadState"] != "loaded" {
-		return usage, 0, false, nil
+		return usage, 0, false, fields["ControlGroup"], nil
 	}
 	usage.Available = true
 	if v, ok := parseSystemdUint(fields["MemoryCurrent"]); ok && v <= math.MaxInt64 {
@@ -145,7 +246,7 @@ func parseUsage(output string) (Usage, uint64, bool, error) {
 		usage.Tasks = int(v)
 	}
 	cpuNSec, cpuOK := parseSystemdUint(fields["CPUUsageNSec"])
-	return usage, cpuNSec, cpuOK, nil
+	return usage, cpuNSec, cpuOK, fields["ControlGroup"], nil
 }
 
 func parseSystemdUint(value string) (uint64, bool) {

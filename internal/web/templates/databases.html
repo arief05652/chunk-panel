@@ -1,0 +1,121 @@
+{{define "content"}}
+<div class="space-y-5">
+  <section class="panel-card p-4 sm:p-6">
+    <div class="flex flex-col gap-4 lg:flex-row lg:items-start lg:justify-between">
+      <div>
+        <div class="flex flex-wrap items-center gap-2">
+          <h2 class="text-xl font-bold text-panel-text">Database</h2>
+          <span class="panel-badge-blue">MariaDB</span>
+        </div>
+        <p class="mt-1 max-w-2xl text-sm text-panel-muted">Buat dan hapus database dari panel. Kelola tabel dan data lewat phpMyAdmin dengan login otomatis.</p>
+      </div>
+      <div class="w-full rounded-lg border border-panel-border bg-panel-subtle p-3 lg:w-64">
+        <div class="flex items-baseline justify-between gap-2 text-sm">
+          <span class="font-semibold text-panel-text">{{.DBUsage}} / {{.DBMax}}</span>
+          <span class="text-xs text-panel-muted">database terpakai</span>
+        </div>
+        <progress class="panel-progress panel-progress-blue mt-2" max="100" value="{{.DBBar}}" aria-label="Kuota database"></progress>
+        <p class="mt-1.5 text-xs text-panel-muted">Maksimal database dari admin: {{.DBMax}}</p>
+      </div>
+    </div>
+    {{if .Notice}}<p class="panel-alert-success mt-4">{{.Notice}}</p>{{end}}
+    {{if .Error}}<p class="panel-alert-error mt-4">{{.Error}}</p>{{end}}
+  </section>
+
+  <div class="grid grid-cols-1 gap-5 xl:grid-cols-2">
+    <section class="panel-card p-4 sm:p-6">
+      <div class="flex flex-wrap items-start justify-between gap-3">
+        <div>
+          <h3 class="text-base font-semibold text-panel-text">Akun Database</h3>
+          <p class="mt-1 text-sm text-panel-muted">Satu akun MariaDB untuk semua database Anda. Hanya akun ini yang bisa mengakses database Anda.</p>
+        </div>
+        <span class="panel-badge-slate">phpMyAdmin</span>
+      </div>
+      <dl class="mt-4 space-y-3 text-sm">
+        <div class="rounded-lg border border-panel-border bg-panel-subtle p-3">
+          <dt class="text-xs uppercase tracking-wide text-panel-muted">Username</dt>
+          <dd class="mt-1 break-all font-mono font-medium text-panel-text">{{.DBUsername}}</dd>
+        </div>
+        <div class="rounded-lg border border-panel-border bg-panel-subtle p-3">
+          <dt class="text-xs uppercase tracking-wide text-panel-muted">Password</dt>
+          <dd class="mt-1 flex flex-wrap items-center gap-2">
+            <input class="panel-input mt-0 min-w-0 flex-1 font-mono" type="password" readonly value="{{.DBPassword}}" data-secret-input aria-label="Password database">
+            <button type="button" class="panel-btn-secondary px-3 py-1.5" data-secret-toggle>Tampilkan</button>
+          </dd>
+        </div>
+      </dl>
+      <div class="mt-4 flex flex-wrap items-center gap-2">
+        <form method="post" action="/databases/phpmyadmin">
+          <input type="hidden" name="csrf_token" value="{{.CSRF}}">
+          <button class="panel-btn-primary" type="submit">
+            <svg class="h-4 w-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true"><path stroke-linecap="round" stroke-linejoin="round" d="M13.5 6H5.25A2.25 2.25 0 0 0 3 8.25v10.5A2.25 2.25 0 0 0 5.25 21h10.5A2.25 2.25 0 0 0 18 18.75V10.5m-10.5 6L21 3m0 0h-5.25M21 3v5.25"/></svg>
+            Buka phpMyAdmin
+          </button>
+        </form>
+        <form method="post" action="/databases/password" data-confirm="Reset password database? Semua sesi phpMyAdmin lama tidak bisa dipakai lagi.">
+          <input type="hidden" name="csrf_token" value="{{.CSRF}}">
+          <button class="panel-btn-secondary" type="submit">Reset Password</button>
+        </form>
+      </div>
+      <p class="mt-3 text-xs text-panel-muted">Login otomatis memakai token sekali pakai berlaku 60 detik. Alamat phpMyAdmin: <a class="font-medium text-panel-accent hover:underline" href="{{.PHPMYAdminURL}}" target="_blank" rel="noopener">{{.PHPMYAdminURL}}</a></p>
+    </section>
+
+    <section class="panel-card p-4 sm:p-6">
+      <h3 class="text-base font-semibold text-panel-text">Buat Database Baru</h3>
+      <p class="mt-1 text-sm text-panel-muted">Nama database: <span class="font-mono">cp_{{.User.Username}}_&lt;label&gt;</span>. Gunakan huruf kecil, angka, atau underscore.</p>
+      {{if lt .DBUsage .DBMax}}
+      <form method="post" action="/databases" class="mt-4 space-y-4">
+        <input type="hidden" name="csrf_token" value="{{.CSRF}}">
+        <label class="panel-label">
+          Label database
+          <input class="panel-input" type="text" name="label" placeholder="contoh: toko" autocomplete="off" maxlength="24" pattern="[a-z0-9_]{1,24}" required>
+          <span class="mt-1 block text-xs font-normal text-panel-muted">1–24 karakter, huruf kecil, angka, atau underscore.</span>
+        </label>
+        <button class="panel-btn-primary" type="submit">Buat Database</button>
+      </form>
+      {{else}}
+      <p class="panel-alert-warning mt-4">Kuota database sudah penuh ({{.DBUsage}}/{{.DBMax}}). Hapus database lain atau minta admin menambah kuota.</p>
+      {{end}}
+    </section>
+  </div>
+
+  <section class="panel-card overflow-hidden">
+    <div class="border-b border-panel-border px-4 py-4 sm:px-6">
+      <h3 class="text-base font-semibold text-panel-text">Daftar Database</h3>
+      <p class="mt-1 text-sm text-panel-muted">Hapus database akan menghapus semua tabel dan data di dalamnya.</p>
+    </div>
+    <div class="overflow-x-auto">
+      <table class="panel-table">
+        <thead>
+          <tr>
+            <th>Nama Database</th>
+            <th>Label</th>
+            <th>Dibuat</th>
+            <th class="text-right">Aksi</th>
+          </tr>
+        </thead>
+        <tbody>
+          {{range .Databases}}
+          <tr>
+            <td data-label="Nama Database"><span class="break-all font-mono text-sm font-medium text-panel-text">{{.DBName}}</span></td>
+            <td data-label="Label"><span class="panel-badge-slate">{{.Label}}</span></td>
+            <td data-label="Dibuat"><span class="text-sm text-panel-muted">{{.CreatedAt}}</span></td>
+            <td data-label="Aksi" class="text-right">
+              <form method="post" action="/databases/delete" class="inline-flex" data-confirm="Hapus database {{.DBName}}? Semua tabel dan data di dalamnya ikut terhapus.">
+                <input type="hidden" name="csrf_token" value="{{$.CSRF}}">
+                <input type="hidden" name="id" value="{{.ID}}">
+                <button class="panel-btn-danger px-3 py-1.5" type="submit">Hapus</button>
+              </form>
+            </td>
+          </tr>
+          {{else}}
+          <tr>
+            <td colspan="4" class="py-8 text-center text-sm text-panel-muted">Belum ada database. Buat database pertama Anda di atas.</td>
+          </tr>
+          {{end}}
+        </tbody>
+      </table>
+    </div>
+  </section>
+</div>
+{{end}}

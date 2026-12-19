@@ -27,6 +27,27 @@ type fileEntryView struct {
 	Query string
 	Size  string
 	Mod   string
+	Kind  string
+}
+
+func fileKind(entry files.Entry) string {
+	if entry.IsDir {
+		return "folder"
+	}
+	if entry.IsZip {
+		return "archive"
+	}
+	ext := strings.ToLower(path.Ext(entry.Name))
+	switch ext {
+	case ".png", ".jpg", ".jpeg", ".gif", ".webp", ".svg", ".ico":
+		return "image"
+	case ".html", ".htm", ".css", ".js", ".ts", ".json", ".php", ".go", ".py", ".sh", ".yml", ".yaml", ".md", ".txt":
+		return "code"
+	case ".pdf", ".doc", ".docx", ".xls", ".xlsx", ".ppt", ".pptx":
+		return "document"
+	default:
+		return "file"
+	}
 }
 
 func formatBytes(n int64) string {
@@ -147,6 +168,7 @@ func (s *Server) renderFiles(c *gin.Context, user store.User, sess store.Session
 			Query: entry.Path,
 			Size:  formatBytes(entry.Size),
 			Mod:   entry.ModTime.Format("2006-01-02 15:04"),
+			Kind:  fileKind(entry),
 		})
 	}
 	parent := parentPath(clean)
@@ -158,6 +180,7 @@ func (s *Server) renderFiles(c *gin.Context, user store.User, sess store.Session
 		Active:      "files",
 		Error:       errMsg,
 		FilesPath:   clean,
+		DiskBar:     usageBar(usage, int64(user.DiskMB)<<20),
 		HasParent:   clean != ".",
 		ParentQuery: parentQuery,
 		Breadcrumbs: buildBreadcrumbs(clean),

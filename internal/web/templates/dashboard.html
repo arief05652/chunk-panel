@@ -1,29 +1,29 @@
 {{define "content"}}
 <div class="space-y-6" data-usage-root data-usage-url="/api/usage">
   <section class="panel-card overflow-hidden">
-    <div class="flex flex-col gap-4 p-6 sm:flex-row sm:items-center sm:justify-between">
+    <div class="flex flex-col gap-4 p-4 sm:flex-row sm:items-center sm:justify-between sm:p-6">
       <div>
-        <p class="text-sm font-medium text-blue-600">Selamat datang</p>
-        <h2 class="mt-1 text-2xl font-bold text-slate-900">{{.User.Username}}</h2>
-        <p class="mt-2 max-w-2xl text-sm text-slate-600">Pantau pemakaian resource dan kelola file hosting Anda dari satu tempat.</p>
+        <p class="text-sm font-medium text-panel-accent">Selamat datang</p>
+        <h2 class="mt-1 text-2xl font-bold text-panel-text">{{.User.Username}}</h2>
+        <p class="mt-2 max-w-2xl text-sm text-panel-muted">Pantau pemakaian resource dan kelola situs, aplikasi, database, serta file hosting Anda dari satu tempat.</p>
       </div>
       <div class="flex flex-wrap gap-2">
         <a class="panel-btn-primary" href="/files">Buka File Manager</a>
-        <a class="panel-btn-secondary" href="/account">Info SFTP</a>
+        <a class="panel-btn-secondary" href="/databases">Kelola Database</a>
       </div>
     </div>
-    <dl class="grid grid-cols-1 gap-4 border-t border-slate-200 bg-slate-50/70 px-6 py-4 text-sm sm:grid-cols-3">
+    <dl class="grid grid-cols-1 gap-4 border-t border-panel-border bg-panel-subtle px-4 py-4 text-sm sm:grid-cols-3 sm:px-6">
       <div>
-        <dt class="text-slate-500">Role</dt>
-        <dd class="mt-0.5 font-medium capitalize text-slate-900">{{.User.Role}}</dd>
+        <dt class="text-panel-muted">Role</dt>
+        <dd class="mt-0.5 font-medium capitalize text-panel-text">{{.User.Role}}</dd>
       </div>
       <div>
-        <dt class="text-slate-500">Domain</dt>
-        <dd class="mt-0.5 font-medium text-slate-900">{{.Domain}}</dd>
+        <dt class="text-panel-muted">Domain</dt>
+        <dd class="mt-0.5 font-medium text-panel-text">{{.Domain}}</dd>
       </div>
       <div>
-        <dt class="text-slate-500">Panel</dt>
-        <dd class="mt-0.5 font-medium text-slate-900">{{.PanelHost}}</dd>
+        <dt class="text-panel-muted">Panel</dt>
+        <dd class="mt-0.5 break-all font-medium text-panel-text">{{.PanelHost}}</dd>
       </div>
     </dl>
   </section>
@@ -31,10 +31,10 @@
   <section class="space-y-4">
     <div class="flex flex-wrap items-end justify-between gap-2">
       <div>
-        <h2 class="text-lg font-semibold text-slate-900">Monitoring Resource</h2>
-        <p class="text-sm text-slate-500">Pemakaian RAM, CPU, disk, dan tasks milik akun Anda.</p>
+        <h2 class="text-lg font-semibold text-panel-text">Monitoring Resource</h2>
+        <p class="text-sm text-panel-muted">Pemakaian RAM, CPU, disk, dan tasks milik akun Anda.</p>
       </div>
-      <div class="text-right text-xs text-slate-500">
+      <div class="text-right text-xs text-panel-muted">
         <p>Auto-refresh 5 detik</p>
         <p>Diperbarui: <span data-usage-updated>—</span></p>
       </div>
@@ -45,60 +45,60 @@
     <div class="grid grid-cols-1 gap-4 sm:grid-cols-2 xl:grid-cols-4">
       <article class="panel-card p-5">
         <div class="flex items-center justify-between gap-2">
-          <p class="text-sm font-medium text-slate-500">RAM</p>
+          <p class="text-sm font-medium text-panel-muted">RAM</p>
           <span class="panel-badge-slate">Limit {{.UsageView.MemoryLimit}}</span>
         </div>
-        <p class="mt-3 text-2xl font-semibold text-slate-900" data-usage-field="memory_display">{{.UsageView.MemoryDisplay}}</p>
+        <p class="mt-3 text-2xl font-semibold text-panel-text" data-usage-field="memory_display">{{.UsageView.MemoryDisplay}}</p>
         <progress class="panel-progress panel-progress-blue mt-4" max="100" value="{{.UsageView.MemoryBar}}" data-usage-bar="memory_bar" aria-label="Pemakaian RAM"></progress>
       </article>
 
       <article class="panel-card p-5">
         <div class="flex items-center justify-between gap-2">
-          <p class="text-sm font-medium text-slate-500">CPU</p>
+          <p class="text-sm font-medium text-panel-muted">CPU</p>
           <span class="panel-badge-slate">Limit {{.UsageView.CPULimit}}%</span>
         </div>
-        <p class="mt-3 text-2xl font-semibold text-slate-900" data-usage-field="cpu_display">{{.UsageView.CPUDisplay}}</p>
+        <p class="mt-3 text-2xl font-semibold text-panel-text" data-usage-field="cpu_display">{{.UsageView.CPUDisplay}}</p>
         <progress class="panel-progress panel-progress-emerald mt-4" max="100" value="{{.UsageView.CPUBar}}" data-usage-bar="cpu_bar" aria-label="Pemakaian CPU"></progress>
       </article>
 
       <article class="panel-card p-5">
         <div class="flex items-center justify-between gap-2">
-          <p class="text-sm font-medium text-slate-500">Disk</p>
+          <p class="text-sm font-medium text-panel-muted">Disk</p>
           <span class="panel-badge-slate">Kuota {{.UsageView.DiskLimit}}</span>
         </div>
-        <p class="mt-3 text-2xl font-semibold text-slate-900" data-usage-field="disk_display">{{.UsageView.DiskDisplay}}</p>
+        <p class="mt-3 text-2xl font-semibold text-panel-text" data-usage-field="disk_display">{{.UsageView.DiskDisplay}}</p>
         <progress class="panel-progress panel-progress-amber mt-4" max="100" value="{{.UsageView.DiskBar}}" data-usage-bar="disk_bar" aria-label="Pemakaian disk"></progress>
       </article>
 
       <article class="panel-card p-5">
         <div class="flex items-center justify-between gap-2">
-          <p class="text-sm font-medium text-slate-500">Tasks</p>
+          <p class="text-sm font-medium text-panel-muted">Tasks</p>
           <span class="panel-badge-slate">Maks 512</span>
         </div>
-        <p class="mt-3 text-2xl font-semibold text-slate-900" data-usage-field="tasks_display">{{.UsageView.TasksDisplay}}</p>
-        <p class="mt-4 text-xs text-slate-500">Proses aktif di slice <span class="font-mono">hosting-{{.User.Username}}.slice</span></p>
+        <p class="mt-3 text-2xl font-semibold text-panel-text" data-usage-field="tasks_display">{{.UsageView.TasksDisplay}}</p>
+        <p class="mt-4 text-xs text-panel-muted">Proses aktif di slice <span class="font-mono">hosting-{{.User.Username}}.slice</span></p>
       </article>
     </div>
 
-    <div class="flex flex-wrap items-center gap-3 text-sm text-slate-500">
+    <div class="flex flex-wrap items-center gap-3 text-sm text-panel-muted">
       <span class="panel-badge {{if .UsageView.Available}}panel-badge-green{{else}}panel-badge-slate{{end}}">
         <span data-usage-field="status">{{.UsageView.Status}}</span>
       </span>
-      <span>CPU pertama kali tampil setelah sampel kedua (5 detik).</span>
+      <span>CPU dihitung dari selisih sampel 5 detik. Slice idle ditampilkan 0.</span>
     </div>
   </section>
 
-  <section class="panel-card p-6">
-    <h2 class="text-lg font-semibold text-slate-900">File dan SFTP</h2>
-    <p class="mt-1 text-sm text-slate-600">Kelola file lewat web atau SFTP. Keduanya memakai direktori home yang sama.</p>
+  <section class="panel-card p-4 sm:p-6">
+    <h2 class="text-lg font-semibold text-panel-text">File dan SFTP</h2>
+    <p class="mt-1 text-sm text-panel-muted">Kelola file lewat web atau SFTP. Keduanya memakai direktori home yang sama.</p>
     <dl class="mt-4 grid grid-cols-1 gap-4 text-sm sm:grid-cols-2">
-      <div class="rounded-lg border border-slate-200 p-3">
-        <dt class="text-slate-500">SFTP</dt>
-        <dd class="mt-1 font-mono text-slate-900">{{.SFTPAddr}}</dd>
+      <div class="rounded-lg border border-panel-border bg-panel-subtle p-3">
+        <dt class="text-panel-muted">SFTP</dt>
+        <dd class="mt-1 break-all font-mono text-panel-text">{{.SFTPAddr}}</dd>
       </div>
-      <div class="rounded-lg border border-slate-200 p-3">
-        <dt class="text-slate-500">File Manager</dt>
-        <dd class="mt-1 font-mono text-slate-900">/files</dd>
+      <div class="rounded-lg border border-panel-border bg-panel-subtle p-3">
+        <dt class="text-panel-muted">File Manager</dt>
+        <dd class="mt-1 font-mono text-panel-text">/files</dd>
       </div>
     </dl>
   </section>

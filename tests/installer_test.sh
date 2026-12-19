@@ -282,5 +282,13 @@ resolve_settings
 [[ "$DOMAIN_VALUE" == "new.example" && "$PANEL_HOST_VALUE" == "admin.new.example" && "$HTTP_PORT_VALUE" == "18081" && "$SFTP_PORT_VALUE" == "12223" ]] && ok "override flag terbaca" || fail "override flag terbaca"
 ( SFTP_PORT_SET=1; SFTP_PORT_FLAG="18081"; HTTP_ADDR_SET=1; HTTP_ADDR_FLAG="127.0.0.1:18081"; DOMAIN_SET=0; PANEL_HOST_SET=0; resolve_settings ) >/dev/null 2>&1 && fail "port HTTP=SFTP harus ditolak" || ok "port HTTP=SFTP ditolak"
 
+echo "Secret database dan SSO"
+TMP_DIR="$TMP"
+ensure_secret_file "$TMP/keys/db.key" "database" >/dev/null
+first_key="$(cat "$TMP/keys/db.key")"
+[[ -n "$first_key" && "$(stat -c %a "$TMP/keys/db.key")" == "600" ]] && ok "secret dibuat mode 0600" || fail "secret dibuat mode 0600"
+ensure_secret_file "$TMP/keys/db.key" "database" >/dev/null
+[[ "$(cat "$TMP/keys/db.key")" == "$first_key" ]] && ok "secret lama dipertahankan" || fail "secret lama dipertahankan"
+
 printf '\n%s test lulus, %s gagal\n' "$passed" "$failed"
 ((failed == 0))

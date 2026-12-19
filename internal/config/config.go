@@ -25,19 +25,27 @@ type Config struct {
 	PortMin            int
 	PortMax            int
 	ReservedSubdomains map[string]bool
+	DBKeyPath          string
+	SSOKeyPath         string
+	PHPMYAdminRoot     string
+	PHPMYAdminSocket   string
 }
 
 func Default() Config {
 	return Config{
-		Domain:         "chunk.my.id",
-		PanelHost:      "panel.chunk.my.id",
-		HTTPAddr:       "127.0.0.1:8080",
-		SFTPAddr:       "0.0.0.0:2222",
-		DataDir:        "/var/lib/hosting-panel",
-		HostingRoot:    "/home/hosting",
-		WhatsAppNumber: "6281234567890",
-		PortMin:        30000,
-		PortMax:        39999,
+		Domain:           "chunk.my.id",
+		PanelHost:        "panel.chunk.my.id",
+		HTTPAddr:         "127.0.0.1:8080",
+		SFTPAddr:         "0.0.0.0:2222",
+		DataDir:          "/var/lib/hosting-panel",
+		HostingRoot:      "/home/hosting",
+		WhatsAppNumber:   "6281234567890",
+		PortMin:          30000,
+		PortMax:          39999,
+		DBKeyPath:        "/etc/hosting-panel/db.key",
+		SSOKeyPath:       "/etc/hosting-panel/sso.key",
+		PHPMYAdminRoot:   "/usr/share/phpmyadmin",
+		PHPMYAdminSocket: "/run/hosting-phpmyadmin/phpmyadmin.sock",
 	}
 }
 
@@ -65,7 +73,7 @@ func Load(path string) (Config, error) {
 		}
 	}
 
-	for _, key := range []string{"DOMAIN", "PANEL_HOST", "HTTP_ADDR", "SFTP_ADDR", "DATA_DIR", "HOSTING_ROOT", "WHATSAPP_NUMBER", "DEV_MODE", "PORT_RANGE", "RESERVED_SUBDOMAINS"} {
+	for _, key := range []string{"DOMAIN", "PANEL_HOST", "HTTP_ADDR", "SFTP_ADDR", "DATA_DIR", "HOSTING_ROOT", "WHATSAPP_NUMBER", "DEV_MODE", "PORT_RANGE", "RESERVED_SUBDOMAINS", "DB_KEY_PATH", "SSO_KEY_PATH", "PHPMYADMIN_ROOT", "PHPMYADMIN_SOCKET"} {
 		if v, ok := os.LookupEnv(key); ok && v != "" {
 			values[key] = v
 		}
@@ -111,6 +119,18 @@ func Load(path string) (Config, error) {
 	}
 	if v, ok := values["RESERVED_SUBDOMAINS"]; ok {
 		cfg.ReservedSubdomains = parseReservedSubdomains(v)
+	}
+	if v, ok := values["DB_KEY_PATH"]; ok {
+		cfg.DBKeyPath = strings.TrimSpace(v)
+	}
+	if v, ok := values["SSO_KEY_PATH"]; ok {
+		cfg.SSOKeyPath = strings.TrimSpace(v)
+	}
+	if v, ok := values["PHPMYADMIN_ROOT"]; ok {
+		cfg.PHPMYAdminRoot = strings.TrimSpace(v)
+	}
+	if v, ok := values["PHPMYADMIN_SOCKET"]; ok {
+		cfg.PHPMYAdminSocket = strings.TrimSpace(v)
 	}
 
 	if cfg.DataDir != "" {
@@ -163,6 +183,12 @@ func (c Config) Validate() error {
 	}
 	if c.PortMin < 1024 || c.PortMax > 65535 || c.PortMin > c.PortMax {
 		return fmt.Errorf("PORT_RANGE tidak valid: %d-%d", c.PortMin, c.PortMax)
+	}
+	if c.DBKeyPath == "" || c.SSOKeyPath == "" {
+		return errors.New("DB_KEY_PATH dan SSO_KEY_PATH wajib diisi")
+	}
+	if c.PHPMYAdminRoot == "" || c.PHPMYAdminSocket == "" {
+		return errors.New("PHPMYADMIN_ROOT dan PHPMYADMIN_SOCKET wajib diisi")
 	}
 	return nil
 }

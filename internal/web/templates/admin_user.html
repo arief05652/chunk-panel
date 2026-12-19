@@ -1,14 +1,14 @@
 {{define "content"}}
-<div class="space-y-6">
+<div class="space-y-5">
   <div class="flex flex-wrap items-center justify-between gap-3">
     <div>
-      <a class="text-sm font-medium text-blue-700 hover:underline" href="/admin/users">&larr; Kembali ke Kelola User</a>
+      <a class="text-sm font-medium text-panel-accent hover:underline" href="/admin/users">&larr; Kembali ke Kelola User</a>
       <div class="mt-1 flex flex-wrap items-center gap-2">
-        <h2 class="text-xl font-bold text-slate-900">{{.Target.Username}}</h2>
+        <h2 class="text-xl font-bold text-panel-text">{{.Target.Username}}</h2>
         <span class="panel-badge-slate capitalize">{{.Target.Role}}</span>
         {{if .Target.Disabled}}<span class="panel-badge-red">Nonaktif</span>{{else}}<span class="panel-badge-green">Aktif</span>{{end}}
       </div>
-      <p class="mt-1 text-sm text-slate-500">Dibuat {{.Target.CreatedAt}}</p>
+      <p class="mt-1 text-sm text-panel-muted">Dibuat {{.Target.CreatedAt}}</p>
     </div>
   </div>
 
@@ -17,8 +17,8 @@
   <section class="space-y-4">
     <div class="flex flex-wrap items-end justify-between gap-2">
       <div>
-        <h2 class="text-lg font-semibold text-slate-900">Monitoring Resource</h2>
-        <p class="text-sm text-slate-500">Snapshot pemakaian user saat halaman dimuat.</p>
+        <h2 class="text-lg font-semibold text-panel-text">Monitoring Resource</h2>
+        <p class="text-sm text-panel-muted">Snapshot pemakaian user saat halaman dimuat.</p>
       </div>
       <span class="panel-badge {{if .UsageView.Available}}panel-badge-green{{else}}panel-badge-slate{{end}}">{{.UsageView.Status}}</span>
     </div>
@@ -26,44 +26,44 @@
     <div class="grid grid-cols-1 gap-4 sm:grid-cols-2 xl:grid-cols-4">
       <article class="panel-card p-5">
         <div class="flex items-center justify-between gap-2">
-          <p class="text-sm font-medium text-slate-500">RAM</p>
+          <p class="text-sm font-medium text-panel-muted">RAM</p>
           <span class="panel-badge-slate">Limit {{.UsageView.MemoryLimit}}</span>
         </div>
-        <p class="mt-3 text-2xl font-semibold text-slate-900">{{.UsageView.MemoryDisplay}}</p>
+        <p class="mt-3 text-2xl font-semibold text-panel-text">{{.UsageView.MemoryDisplay}}</p>
         <progress class="panel-progress panel-progress-blue mt-4" max="100" value="{{.UsageView.MemoryBar}}" aria-label="Pemakaian RAM"></progress>
       </article>
       <article class="panel-card p-5">
         <div class="flex items-center justify-between gap-2">
-          <p class="text-sm font-medium text-slate-500">CPU</p>
+          <p class="text-sm font-medium text-panel-muted">CPU</p>
           <span class="panel-badge-slate">Limit {{.UsageView.CPULimit}}%</span>
         </div>
-        <p class="mt-3 text-2xl font-semibold text-slate-900">{{.UsageView.CPUDisplay}}</p>
+        <p class="mt-3 text-2xl font-semibold text-panel-text">{{.UsageView.CPUDisplay}}</p>
         <progress class="panel-progress panel-progress-emerald mt-4" max="100" value="{{.UsageView.CPUBar}}" aria-label="Pemakaian CPU"></progress>
       </article>
       <article class="panel-card p-5">
         <div class="flex items-center justify-between gap-2">
-          <p class="text-sm font-medium text-slate-500">Disk</p>
+          <p class="text-sm font-medium text-panel-muted">Disk</p>
           <span class="panel-badge-slate">Kuota {{.UsageView.DiskLimit}}</span>
         </div>
-        <p class="mt-3 text-2xl font-semibold text-slate-900">{{.UsageView.DiskDisplay}}</p>
+        <p class="mt-3 text-2xl font-semibold text-panel-text">{{.UsageView.DiskDisplay}}</p>
         <progress class="panel-progress panel-progress-amber mt-4" max="100" value="{{.UsageView.DiskBar}}" aria-label="Pemakaian disk"></progress>
       </article>
       <article class="panel-card p-5">
         <div class="flex items-center justify-between gap-2">
-          <p class="text-sm font-medium text-slate-500">Tasks</p>
+          <p class="text-sm font-medium text-panel-muted">Tasks</p>
           <span class="panel-badge-slate">Maks 512</span>
         </div>
-        <p class="mt-3 text-2xl font-semibold text-slate-900">{{.UsageView.TasksDisplay}}</p>
-        <p class="mt-4 text-xs text-slate-500">Proses aktif di slice systemd.</p>
+        <p class="mt-3 text-2xl font-semibold text-panel-text">{{.UsageView.TasksDisplay}}</p>
+        <p class="mt-4 text-xs text-panel-muted">Proses aktif di slice systemd.</p>
       </article>
     </div>
   </section>
 
-  <div class="grid grid-cols-1 gap-6 xl:grid-cols-2">
-    <section class="panel-card p-6">
-      <h2 class="text-lg font-semibold text-slate-900">Batas Resource</h2>
-      <p class="mt-1 text-sm text-slate-500">RAM dan CPU diterapkan ke systemd slice. Disk dipakai file manager dan sesi SFTP baru.</p>
-      <form method="post" action="/admin/users/{{.Target.Username}}/limits" class="mt-4 grid grid-cols-1 gap-4 sm:grid-cols-3">
+  <div class="grid grid-cols-1 gap-5 xl:grid-cols-2">
+    <section class="panel-card p-4 sm:p-6">
+      <h2 class="text-lg font-semibold text-panel-text">Batas Resource</h2>
+      <p class="mt-1 text-sm text-panel-muted">RAM dan CPU diterapkan ke systemd slice. Disk dipakai file manager dan sesi SFTP baru. Kuota database diatur di sini; admin tidak membuat database user.</p>
+      <form method="post" action="/admin/users/{{.Target.Username}}/limits" class="mt-4 grid grid-cols-1 gap-4 sm:grid-cols-2">
         <input type="hidden" name="csrf_token" value="{{.CSRF}}">
         <label class="panel-label">
           RAM (MB)
@@ -77,15 +77,20 @@
           Disk (MB)
           <input class="panel-input" type="number" name="disk_mb" value="{{.Target.DiskMB}}" min="64" max="102400" required>
         </label>
-        <div class="sm:col-span-3">
+        <label class="panel-label">
+          Maks Database
+          <input class="panel-input" type="number" name="max_databases" value="{{.Target.MaxDatabases}}" min="0" max="50" required>
+          <span class="mt-1 block text-xs font-normal text-panel-muted">Terpakai saat ini: {{.TargetDBCount}} / {{.Target.MaxDatabases}}</span>
+        </label>
+        <div class="sm:col-span-2">
           <button class="panel-btn-primary" type="submit">Simpan Limit</button>
         </div>
       </form>
     </section>
 
-    <section class="panel-card p-6">
-      <h2 class="text-lg font-semibold text-slate-900">Reset Password</h2>
-      <p class="mt-1 text-sm text-slate-500">Password baru minimal 8 karakter. Semua sesi user akan dihapus.</p>
+    <section class="panel-card p-4 sm:p-6">
+      <h2 class="text-lg font-semibold text-panel-text">Reset Password</h2>
+      <p class="mt-1 text-sm text-panel-muted">Password baru minimal 8 karakter. Semua sesi user akan dihapus.</p>
       <form method="post" action="/admin/users/{{.Target.Username}}/password" class="mt-4 space-y-4">
         <input type="hidden" name="csrf_token" value="{{.CSRF}}">
         <label class="panel-label">
@@ -97,13 +102,13 @@
     </section>
   </div>
 
-  <section class="panel-card p-6">
-    <h2 class="text-lg font-semibold text-slate-900">Status Akun</h2>
-    <p class="mt-1 text-sm text-slate-500">User nonaktif tidak bisa login web maupun SFTP.</p>
+  <section class="panel-card p-4 sm:p-6">
+    <h2 class="text-lg font-semibold text-panel-text">Status Akun</h2>
+    <p class="mt-1 text-sm text-panel-muted">User nonaktif tidak bisa login web, SFTP, maupun phpMyAdmin.</p>
     <form method="post" action="/admin/users/{{.Target.Username}}/status" class="mt-4">
       <input type="hidden" name="csrf_token" value="{{.CSRF}}">
       {{if eq .Target.ID .User.ID}}
-      <p class="text-sm text-slate-500">Akun sendiri tidak bisa dinonaktifkan.</p>
+      <p class="text-sm text-panel-muted">Akun sendiri tidak bisa dinonaktifkan.</p>
       {{else}}
       <button class="panel-btn-{{if .Target.Disabled}}primary{{else}}danger{{end}}" type="submit">
         {{if .Target.Disabled}}Aktifkan{{else}}Nonaktifkan{{end}}

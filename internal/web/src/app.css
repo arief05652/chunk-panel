@@ -1,29 +1,87 @@
 @import "tailwindcss";
 @source "../templates";
 
+@custom-variant dark (&:where(.dark, .dark *));
+
+@theme inline {
+  --color-panel-bg: var(--panel-bg);
+  --color-panel-surface: var(--panel-surface);
+  --color-panel-subtle: var(--panel-subtle);
+  --color-panel-border: var(--panel-border);
+  --color-panel-text: var(--panel-text);
+  --color-panel-muted: var(--panel-muted);
+  --color-panel-accent: var(--panel-accent);
+  --color-panel-accent-soft: var(--panel-accent-soft);
+  --color-panel-accent-border: var(--panel-accent-border);
+  --color-panel-input: var(--panel-input);
+  --color-panel-danger: var(--panel-danger);
+}
+
+:root {
+  color-scheme: light;
+  --panel-bg: #f1f5f9;
+  --panel-surface: #ffffff;
+  --panel-subtle: #f8fafc;
+  --panel-border: #e2e8f0;
+  --panel-text: #0f172a;
+  --panel-muted: #64748b;
+  --panel-accent: #1d4ed8;
+  --panel-accent-soft: #eff6ff;
+  --panel-accent-border: #bfdbfe;
+  --panel-input: #ffffff;
+  --panel-danger: #b91c1c;
+}
+
+.dark {
+  color-scheme: dark;
+  --panel-bg: #0b1120;
+  --panel-surface: #111827;
+  --panel-subtle: #172033;
+  --panel-border: #263247;
+  --panel-text: #f1f5f9;
+  --panel-muted: #94a3b8;
+  --panel-accent: #93c5fd;
+  --panel-accent-soft: #172554;
+  --panel-accent-border: #1e40af;
+  --panel-input: #0f172a;
+  --panel-danger: #fca5a5;
+}
+
 @layer components {
+  .panel-body {
+    @apply min-h-screen bg-panel-bg text-panel-text antialiased;
+  }
+
   .panel-card {
-    @apply rounded-xl border border-slate-200 bg-white shadow-sm;
+    @apply rounded-xl border border-panel-border bg-panel-surface shadow-sm;
   }
 
   .panel-label {
-    @apply block text-sm font-medium text-slate-700;
+    @apply block text-sm font-medium text-panel-text;
   }
 
   .panel-input {
-    @apply mt-1 block w-full rounded-lg border border-slate-300 bg-white px-3 py-2 text-sm text-slate-900 outline-none transition focus:border-blue-500 focus:ring-2 focus:ring-blue-100;
+    @apply mt-1 block w-full rounded-lg border border-panel-border bg-panel-input px-3 py-2 text-sm text-panel-text outline-none transition placeholder:text-panel-muted focus:border-blue-500 focus:ring-2 focus:ring-blue-500/20;
+  }
+
+  .panel-textarea {
+    @apply block w-full rounded-lg border border-panel-border bg-panel-input px-3 py-3 font-mono text-sm leading-relaxed text-panel-text outline-none transition focus:border-blue-500 focus:ring-2 focus:ring-blue-500/20;
   }
 
   .panel-btn-primary {
-    @apply inline-flex items-center justify-center rounded-lg bg-blue-600 px-4 py-2 text-sm font-medium text-white transition hover:bg-blue-700 focus:outline-none focus:ring-2 focus:ring-blue-300 focus:ring-offset-1;
+    @apply inline-flex items-center justify-center gap-2 rounded-lg bg-blue-600 px-4 py-2 text-sm font-medium text-white transition hover:bg-blue-700 focus:outline-none focus:ring-2 focus:ring-blue-400/60 focus:ring-offset-1 disabled:cursor-not-allowed disabled:opacity-50;
   }
 
   .panel-btn-secondary {
-    @apply inline-flex items-center justify-center rounded-lg border border-slate-300 bg-white px-4 py-2 text-sm font-medium text-slate-700 transition hover:bg-slate-50 focus:outline-none focus:ring-2 focus:ring-slate-300 focus:ring-offset-1;
+    @apply inline-flex items-center justify-center gap-2 rounded-lg border border-panel-border bg-panel-surface px-4 py-2 text-sm font-medium text-panel-text transition hover:bg-panel-subtle focus:outline-none focus:ring-2 focus:ring-slate-400/40 focus:ring-offset-1 disabled:cursor-not-allowed disabled:opacity-50;
   }
 
   .panel-btn-danger {
-    @apply inline-flex items-center justify-center rounded-lg bg-red-600 px-4 py-2 text-sm font-medium text-white transition hover:bg-red-700 focus:outline-none focus:ring-2 focus:ring-red-300 focus:ring-offset-1;
+    @apply inline-flex items-center justify-center gap-2 rounded-lg bg-red-600 px-4 py-2 text-sm font-medium text-white transition hover:bg-red-700 focus:outline-none focus:ring-2 focus:ring-red-400/50 focus:ring-offset-1 disabled:cursor-not-allowed disabled:opacity-50;
+  }
+
+  .panel-btn-ghost {
+    @apply inline-flex items-center justify-center gap-2 rounded-lg px-3 py-2 text-sm font-medium text-panel-muted transition hover:bg-panel-subtle hover:text-panel-text focus:outline-none focus:ring-2 focus:ring-slate-400/40;
   }
 
   .panel-badge {
@@ -31,35 +89,99 @@
   }
 
   .panel-badge-green {
-    @apply inline-flex items-center gap-1 rounded-full bg-emerald-50 px-2.5 py-0.5 text-xs font-medium text-emerald-700 ring-1 ring-inset ring-emerald-200;
+    @apply inline-flex items-center gap-1 rounded-full bg-emerald-50 px-2.5 py-0.5 text-xs font-medium text-emerald-700 ring-1 ring-inset ring-emerald-200 dark:bg-emerald-950/60 dark:text-emerald-300 dark:ring-emerald-800;
   }
 
   .panel-badge-slate {
-    @apply inline-flex items-center gap-1 rounded-full bg-slate-100 px-2.5 py-0.5 text-xs font-medium text-slate-600 ring-1 ring-inset ring-slate-200;
+    @apply inline-flex items-center gap-1 rounded-full bg-panel-subtle px-2.5 py-0.5 text-xs font-medium text-panel-muted ring-1 ring-inset ring-panel-border;
   }
 
   .panel-badge-red {
-    @apply inline-flex items-center gap-1 rounded-full bg-red-50 px-2.5 py-0.5 text-xs font-medium text-red-700 ring-1 ring-inset ring-red-200;
+    @apply inline-flex items-center gap-1 rounded-full bg-red-50 px-2.5 py-0.5 text-xs font-medium text-red-700 ring-1 ring-inset ring-red-200 dark:bg-red-950/60 dark:text-red-300 dark:ring-red-900;
   }
 
   .panel-badge-blue {
-    @apply inline-flex items-center gap-1 rounded-full bg-blue-50 px-2.5 py-0.5 text-xs font-medium text-blue-700 ring-1 ring-inset ring-blue-200;
+    @apply inline-flex items-center gap-1 rounded-full bg-panel-accent-soft px-2.5 py-0.5 text-xs font-medium text-panel-accent ring-1 ring-inset ring-panel-accent-border;
+  }
+
+  .panel-badge-amber {
+    @apply inline-flex items-center gap-1 rounded-full bg-amber-50 px-2.5 py-0.5 text-xs font-medium text-amber-700 ring-1 ring-inset ring-amber-200 dark:bg-amber-950/60 dark:text-amber-300 dark:ring-amber-800;
   }
 
   .panel-nav-link {
-    @apply flex items-center gap-3 rounded-lg px-3 py-2 text-sm font-medium text-slate-600 transition hover:bg-slate-100 hover:text-slate-900;
+    @apply flex items-center gap-3 rounded-lg px-3 py-2 text-sm font-medium text-panel-muted transition hover:bg-panel-subtle hover:text-panel-text;
   }
 
   .panel-nav-link-active {
-    @apply flex items-center gap-3 rounded-lg bg-blue-50 px-3 py-2 text-sm font-medium text-blue-700 ring-1 ring-inset ring-blue-100;
+    @apply flex items-center gap-3 rounded-lg bg-panel-accent-soft px-3 py-2 text-sm font-medium text-panel-accent ring-1 ring-inset ring-panel-accent-border;
   }
 
   .panel-alert-error {
-    @apply rounded-lg border border-red-200 bg-red-50 px-3 py-2 text-sm text-red-700;
+    @apply rounded-lg border border-red-200 bg-red-50 px-3 py-2 text-sm text-red-700 dark:border-red-900 dark:bg-red-950/60 dark:text-red-300;
   }
 
   .panel-alert-info {
-    @apply rounded-lg border border-blue-200 bg-blue-50 px-3 py-2 text-sm text-blue-700;
+    @apply rounded-lg border border-panel-accent-border bg-panel-accent-soft px-3 py-2 text-sm text-panel-accent;
+  }
+
+  .panel-alert-warning {
+    @apply rounded-lg border border-amber-200 bg-amber-50 px-3 py-2 text-sm text-amber-800 dark:border-amber-800 dark:bg-amber-950/50 dark:text-amber-200;
+  }
+
+  .panel-alert-success {
+    @apply rounded-lg border border-emerald-200 bg-emerald-50 px-3 py-2 text-sm text-emerald-700 dark:border-emerald-800 dark:bg-emerald-950/50 dark:text-emerald-300;
+  }
+
+  .panel-table {
+    @apply w-full text-left text-sm;
+  }
+
+  .panel-table thead {
+    @apply bg-panel-subtle text-xs uppercase tracking-wide text-panel-muted;
+  }
+
+  .panel-table th {
+    @apply px-4 py-3 font-medium first:pl-6 last:pr-6;
+  }
+
+  .panel-table td {
+    @apply px-4 py-4 align-middle first:pl-6 last:pr-6;
+  }
+
+  .panel-table tbody tr {
+    @apply border-t border-panel-border;
+  }
+
+  .panel-table tbody tr:hover {
+    @apply bg-panel-subtle/60;
+  }
+
+  .panel-dialog {
+    @apply w-[calc(100%-2rem)] max-w-md rounded-xl border border-panel-border bg-panel-surface p-5 text-panel-text shadow-xl;
+  }
+
+  .panel-dialog::backdrop {
+    background: rgb(15 23 42 / 0.55);
+  }
+
+  .panel-icon-box {
+    @apply flex h-10 w-10 shrink-0 items-center justify-center rounded-lg bg-panel-subtle text-panel-muted ring-1 ring-inset ring-panel-border;
+  }
+
+  .panel-icon-box-folder {
+    @apply flex h-10 w-10 shrink-0 items-center justify-center rounded-lg bg-amber-50 text-amber-600 ring-1 ring-inset ring-amber-200 dark:bg-amber-950/50 dark:text-amber-300 dark:ring-amber-900;
+  }
+
+  .panel-icon-box-archive {
+    @apply flex h-10 w-10 shrink-0 items-center justify-center rounded-lg bg-violet-50 text-violet-600 ring-1 ring-inset ring-violet-200 dark:bg-violet-950/50 dark:text-violet-300 dark:ring-violet-900;
+  }
+
+  .panel-icon-box-image {
+    @apply flex h-10 w-10 shrink-0 items-center justify-center rounded-lg bg-emerald-50 text-emerald-600 ring-1 ring-inset ring-emerald-200 dark:bg-emerald-950/50 dark:text-emerald-300 dark:ring-emerald-900;
+  }
+
+  .panel-icon-box-code {
+    @apply flex h-10 w-10 shrink-0 items-center justify-center rounded-lg bg-sky-50 text-sky-600 ring-1 ring-inset ring-sky-200 dark:bg-sky-950/50 dark:text-sky-300 dark:ring-sky-900;
   }
 }
 
@@ -70,14 +192,14 @@
   overflow: hidden;
   border: 0;
   border-radius: 9999px;
-  background-color: rgb(241 245 249);
+  background-color: var(--panel-subtle);
   appearance: none;
   -webkit-appearance: none;
 }
 
 .panel-progress::-webkit-progress-bar {
   border-radius: 9999px;
-  background-color: rgb(241 245 249);
+  background-color: var(--panel-subtle);
 }
 
 .panel-progress::-webkit-progress-value {
@@ -127,6 +249,39 @@
 @media (min-width: 1024px) {
   [data-sidebar] {
     transform: none;
+  }
+}
+
+@media (max-width: 767px) {
+  .panel-table,
+  .panel-table tbody,
+  .panel-table tr,
+  .panel-table td {
+    display: block;
+    width: 100%;
+  }
+
+  .panel-table thead {
+    display: none;
+  }
+
+  .panel-table tbody tr {
+    padding: 0.75rem 1rem;
+  }
+
+  .panel-table td {
+    padding: 0.35rem 0;
+    text-align: left !important;
+  }
+
+  .panel-table td[data-label]::before {
+    content: attr(data-label);
+    display: block;
+    margin-bottom: 0.15rem;
+    font-size: 0.7rem;
+    letter-spacing: 0.04em;
+    text-transform: uppercase;
+    color: var(--panel-muted);
   }
 }
 

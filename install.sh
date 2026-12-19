@@ -8,14 +8,21 @@ CONFIG_DIR="/etc/hosting-panel"
 CONFIG_FILE="${CONFIG_DIR}/config.env"
 CLOUDFLARE_STATE_FILE="${CONFIG_DIR}/cloudflare.env"
 BIN="/usr/local/bin/chunk-panel"
-UPDATE_BIN="/usr/local/bin/chunk-panel-update"
-UNINSTALL_BIN="/usr/local/bin/chunk-panel-uninstall"
+LEGACY_UPDATE_BIN="/usr/local/bin/chunk-panel-update"
+LEGACY_UNINSTALL_BIN="/usr/local/bin/chunk-panel-uninstall"
 SERVICE="hosting-panel.service"
 UNIT_FILE="/etc/systemd/system/${SERVICE}"
 CLOUDFLARED_DIR="/etc/cloudflared"
 CLOUDFLARED_TOKEN_FILE="${CLOUDFLARED_DIR}/tunnel.env"
 CLOUDFLARED_SERVICE="cloudflared.service"
 CLOUDFLARED_UNIT="/etc/systemd/system/${CLOUDFLARED_SERVICE}"
+DB_KEY_FILE="${CONFIG_DIR}/db.key"
+SSO_KEY_FILE="${CONFIG_DIR}/sso.key"
+PHPMYADMIN_CONFIG_DIR="${CONFIG_DIR}/phpmyadmin"
+PHPMYADMIN_SERVICE="hosting-phpmyadmin.service"
+PHPMYADMIN_UNIT="/etc/systemd/system/${PHPMYADMIN_SERVICE}"
+PHPMYADMIN_CONF="/etc/phpmyadmin/conf.d/zz-chunk-panel.php"
+PHPMYADMIN_SIGNON="/usr/share/phpmyadmin/chunk-signon.php"
 LOG_FILE="/var/log/hosting-panel-install.log"
 DEFAULT_DOMAIN="chunk.my.id"
 DEFAULT_HTTP_ADDR="127.0.0.1:8080"
@@ -75,6 +82,7 @@ Pemakaian: sudo bash install.sh [opsi]
 Opsi:
   --check                    Jalankan preflight check saja, tanpa mengubah sistem
   --upgrade                  Ganti binary/unit/config yang ada, data tetap disimpan
+  --uninstall [opsi]         Teruskan ke 'chunk-panel uninstall' (mis. --purge, --yes, --dry-run)
   --yes, -y                  Lewati konfirmasi interaktif
   --domain <domain>          Domain utama (default: chunk.my.id atau config lama)
   --panel-host <host>        Host panel (default: panel.<domain>)
@@ -114,6 +122,9 @@ Contoh:
   printf 'password-admin\n' | sudo bash install.sh --yes
   sudo bash install.sh --upgrade --yes
   sudo bash install.sh --upgrade --reconfigure-tunnel --cf-api-token "$TOKEN" --yes
+  sudo bash install.sh --uninstall --dry-run
+  sudo bash install.sh --uninstall --yes
+  sudo bash install.sh --uninstall --purge --yes
 EOF
 }
 
@@ -1164,12 +1175,41 @@ node_major_version() {
 }
 
 install_php_packages() {
-  local packages=(php-fpm php-cli php-mbstring php-xml php-curl php-zip php-gd php-mysql php-sqlite3)
+  local packages=(php-fpm php-cli php-mbstring php-xml php-curl php-zip php-gd php-mysql php-sqlite3 php-intl)
   log "Memastikan package PHP-FPM + ekstensi terpasang..."
   if apt_install_missing "${packages[@]}"; then
     check_ok "PHP-FPM + ekstensi terpasang"
   else
     die "gagal memasang package PHP"
+  fi
+}
+
+install_database_packages() {
+  log "Memastikan MariaDB + phpMyAdmin terpasang..."
+  if command -v debconf-set-selections >/dev/null 2>&1; then
+    printf '%s\n' \
+      'phpmyadmin phpmyadmin/dbconfig-install boolean false' \
+      'phpmyadmin phpmyadmin/reconfigure-webserver multiselect ' \
+      'phpmyadmin phpmyadmin/setup/dbconfig-install boolean false' | debconf-set-selections || true
+  fi
+  if apt_install_missing mariadb-server mariadb-client phpmyadmin php-fpm php-curl; then
+    check_ok "MariaDB + phpMyAdmin terpasang"
+  else
+    die "gagal memasang MariaDB/phpMyAdmin"
+  fi
+  systemctl enable --now mariadb >/dev/null 2>&1 || true
+  local i ready=0
+  for i in $(seq 1 20); do
+    if mariadb -e 'SELECT 1' >/dev/null 2>&1; then
+      ready=1
+      break
+    fi
+    sleep 0.5
+  done
+  if [[ "$ready" -eq 1 ]]; then
+    check_ok "MariaDB aktif dan root socket bisa diakses"
+  else
+    check_warn "MariaDB root socket belum siap; cek: systemctl status mariadb"
   fi
 }
 
@@ -1234,6 +1274,7 @@ install_packages() {
   if ((INSTALL_PHP)); then
     install_php_packages
   fi
+  install_database_packages
   if ((INSTALL_NODE)); then
     install_node_packages
   fi
@@ -1277,17 +1318,215 @@ EOF
   fi
 }
 
-download_helper() {
-  local name="$1" dest="$2" base_url="$3"
-  curl -fsSL --retry 3 -o "${TMP_DIR}/${name}" "${base_url}/${name}" || die "gagal mengunduh ${name}"
-  if ! grep -Eq "[[:space:]]\*?${name}$" "${TMP_DIR}/checksums.txt"; then
-    die "checksum untuk ${name} tidak ditemukan"
+ensure_secret_file() {
+  local path="$1" label="$2" tmp
+  install -d -m 0700 "$(dirname "$path")"
+  if [[ -s "$path" ]]; then
+    chmod 0600 "$path"
+    if [[ "${EUID}" -eq 0 ]]; then chown root:root "$path" 2>/dev/null || true; fi
+    check_ok "secret ${label} dipertahankan: ${path} (mode 0600)"
+    return 0
   fi
-  grep -E "[[:space:]]\*?${name}$" "${TMP_DIR}/checksums.txt" >"${TMP_DIR}/${name}.sha256"
-  (cd "${TMP_DIR}" && sha256sum -c "${name}.sha256") || die "verifikasi checksum ${name} gagal"
-  install -m 0755 -o root -g root "${TMP_DIR}/${name}" "${dest}.new"
-  mv -f "${dest}.new" "$dest"
-  check_ok "helper terpasang: ${dest}"
+  tmp="$(mktemp "${TMP_DIR:-/tmp}/chunk-panel-secret.XXXXXX")"
+  ( umask 077; head -c 32 /dev/urandom | base64 | tr -d '\n' >"$tmp" )
+  install -m 0600 "$tmp" "$path"
+  if [[ "${EUID}" -eq 0 ]]; then chown root:root "$path" 2>/dev/null || true; fi
+  rm -f "$tmp"
+  check_ok "secret ${label} dibuat: ${path} (mode 0600)"
+}
+
+install_database_secrets() {
+  ensure_secret_file "$DB_KEY_FILE" "database"
+  ensure_secret_file "$SSO_KEY_FILE" "SSO"
+}
+
+find_php_fpm_bin() {
+  local p
+  p="$(command -v php-fpm 2>/dev/null || true)"
+  if [[ -n "$p" && -x "$p" ]]; then
+    printf '%s' "$p"
+    return 0
+  fi
+  for p in /usr/sbin/php-fpm* /usr/local/sbin/php-fpm*; do
+    if [[ -x "$p" && ! -d "$p" ]]; then
+      printf '%s' "$p"
+      return 0
+    fi
+  done
+  return 1
+}
+
+configure_phpmyadmin() {
+  local php_bin panel_internal panel_public
+  php_bin="$(find_php_fpm_bin || true)"
+  if [[ -z "$php_bin" ]]; then
+    die "binary php-fpm tidak ditemukan; phpMyAdmin tidak bisa disiapkan"
+  fi
+  if [[ ! -d /usr/share/phpmyadmin ]]; then
+    die "phpMyAdmin tidak ditemukan di /usr/share/phpmyadmin"
+  fi
+  panel_internal="http://127.0.0.1:${HTTP_PORT_VALUE}"
+  panel_public="https://${PANEL_HOST_VALUE}"
+  install -d -m 0755 /etc/phpmyadmin/conf.d "$PHPMYADMIN_CONFIG_DIR"
+  install -d -m 0750 -o www-data -g www-data /var/lib/phpmyadmin /var/lib/phpmyadmin/tmp /var/log/hosting-phpmyadmin
+
+  cat >"${TMP_DIR}/phpmyadmin.conf.php" <<EOF
+<?php
+\$cfg['Servers'][1]['auth_type'] = 'signon';
+\$cfg['Servers'][1]['SignonSession'] = 'ChunkPanelPMA';
+\$cfg['Servers'][1]['SignonURL'] = '${panel_public}/databases';
+\$cfg['Servers'][1]['LogoutURL'] = '${panel_public}/databases';
+\$cfg['Servers'][1]['host'] = '127.0.0.1';
+\$cfg['Servers'][1]['AllowUserDropDatabase'] = false;
+\$cfg['Servers'][1]['AllowNoPassword'] = false;
+EOF
+  install -m 0644 -o root -g root "${TMP_DIR}/phpmyadmin.conf.php" "$PHPMYADMIN_CONF"
+
+  cat >"${TMP_DIR}/chunk-signon.php" <<'PHP'
+<?php
+declare(strict_types=1);
+$panelInternal = '__PANEL_INTERNAL__';
+$panelPublic = '__PANEL_PUBLIC__';
+$secretFile = '/etc/hosting-panel/sso.key';
+$secret = is_readable($secretFile) ? trim((string) file_get_contents($secretFile)) : '';
+$token = isset($_GET['token']) ? (string) $_GET['token'] : '';
+$fail = static function (string $reason) use ($panelPublic): void {
+    header('Location: ' . $panelPublic . '/databases?error=' . rawurlencode($reason));
+    exit;
+};
+if ($secret === '' || $token === '') {
+    $fail('sso');
+}
+$ch = curl_init($panelInternal . '/internal/sso/exchange');
+curl_setopt_array($ch, [
+    CURLOPT_POST => true,
+    CURLOPT_RETURNTRANSFER => true,
+    CURLOPT_CONNECTTIMEOUT => 2,
+    CURLOPT_TIMEOUT => 5,
+    CURLOPT_POSTFIELDS => http_build_query(['token' => $token]),
+    CURLOPT_HTTPHEADER => ['X-Panel-SSO: ' . $secret, 'Accept: application/json'],
+]);
+$body = curl_exec($ch);
+$code = (int) curl_getinfo($ch, CURLINFO_RESPONSE_CODE);
+curl_close($ch);
+if ($code !== 200) {
+    $fail('sso');
+}
+$data = json_decode((string) $body, true);
+if (!is_array($data) || empty($data['username']) || !isset($data['password'])) {
+    $fail('sso');
+}
+if (session_status() !== PHP_SESSION_ACTIVE) {
+    session_name('ChunkPanelPMA');
+    session_start();
+}
+$_SESSION = [];
+$_SESSION['PMA_single_signon_user'] = (string) $data['username'];
+$_SESSION['PMA_single_signon_password'] = (string) $data['password'];
+$_SESSION['PMA_single_signon_HMAC_secret'] = hash('sha1', uniqid((string) mt_rand(), true));
+session_write_close();
+header('Location: /index.php?server=1');
+exit;
+PHP
+  sed -e "s|__PANEL_INTERNAL__|${panel_internal}|g" -e "s|__PANEL_PUBLIC__|${panel_public}|g" \
+    "${TMP_DIR}/chunk-signon.php" >"${TMP_DIR}/chunk-signon.out.php"
+  install -m 0644 -o root -g root "${TMP_DIR}/chunk-signon.out.php" "$PHPMYADMIN_SIGNON"
+
+  cat >"${PHPMYADMIN_CONFIG_DIR}/php.ini" <<'EOF'
+[PHP]
+memory_limit = 256M
+upload_max_filesize = 128M
+post_max_size = 128M
+max_execution_time = 120
+max_input_time = 120
+display_errors = Off
+log_errors = On
+expose_php = Off
+EOF
+
+  cat >"${PHPMYADMIN_CONFIG_DIR}/php-fpm.conf" <<EOF
+[global]
+pid = /run/hosting-phpmyadmin/phpmyadmin.pid
+error_log = /var/log/hosting-phpmyadmin/fpm.log
+daemonize = no
+
+[phpmyadmin]
+user = www-data
+group = www-data
+listen = /run/hosting-phpmyadmin/phpmyadmin.sock
+listen.owner = www-data
+listen.group = www-data
+listen.mode = 0660
+pm = ondemand
+pm.max_children = 5
+pm.process_idle_timeout = 10s
+pm.max_requests = 500
+chdir = /usr/share/phpmyadmin
+catch_workers_output = yes
+decorate_workers_output = no
+php_admin_value[error_log] = /var/log/hosting-phpmyadmin/fpm.log
+php_admin_flag[log_errors] = on
+php_admin_value[open_basedir] = /usr/share/phpmyadmin:/etc/phpmyadmin:/var/lib/phpmyadmin:/var/lib/php/sessions:/tmp:/usr/share/php:/etc/hosting-panel
+php_admin_value[session.save_path] = /var/lib/phpmyadmin/tmp
+php_admin_value[upload_tmp_dir] = /var/lib/phpmyadmin/tmp
+EOF
+  chown -R www-data:www-data /var/lib/phpmyadmin/tmp /var/log/hosting-phpmyadmin 2>/dev/null || true
+
+  cat >"${TMP_DIR}/${PHPMYADMIN_SERVICE}" <<EOF
+[Unit]
+Description=Chunk Panel phpMyAdmin PHP-FPM
+After=network.target mariadb.service
+Wants=mariadb.service
+
+[Service]
+Type=simple
+User=www-data
+Group=www-data
+RuntimeDirectory=hosting-phpmyadmin
+RuntimeDirectoryMode=0750
+RuntimeDirectoryPreserve=yes
+ExecStart=${php_bin} --nodaemonize --fpm-config ${PHPMYADMIN_CONFIG_DIR}/php-fpm.conf -c ${PHPMYADMIN_CONFIG_DIR}/php.ini
+ExecReload=/bin/kill -USR2 \$MAINPID
+Restart=on-failure
+RestartSec=2
+NoNewPrivileges=true
+PrivateTmp=true
+ProtectSystem=full
+ProtectHome=true
+ProtectControlGroups=true
+ProtectKernelTunables=true
+ProtectKernelModules=true
+ProtectKernelLogs=true
+RestrictAddressFamilies=AF_UNIX AF_INET AF_INET6 AF_NETLINK
+RestrictRealtime=true
+RestrictSUIDSGID=true
+RestrictNamespaces=true
+LockPersonality=true
+CapabilityBoundingSet=
+AmbientCapabilities=
+UMask=0027
+
+[Install]
+WantedBy=multi-user.target
+EOF
+  install -m 0644 -o root -g root "${TMP_DIR}/${PHPMYADMIN_SERVICE}" "$PHPMYADMIN_UNIT"
+  systemctl daemon-reload
+  systemctl enable "$PHPMYADMIN_SERVICE" >/dev/null
+  if ! systemctl restart "$PHPMYADMIN_SERVICE"; then
+    systemctl status --no-pager "$PHPMYADMIN_SERVICE" || true
+    die "gagal menjalankan ${PHPMYADMIN_SERVICE}; cek: journalctl -u ${PHPMYADMIN_SERVICE} -n 50 --no-pager"
+  fi
+  check_ok "phpMyAdmin PHP-FPM berjalan (${PHPMYADMIN_SERVICE})"
+}
+
+remove_legacy_helpers() {
+  local path
+  for path in "$LEGACY_UPDATE_BIN" "$LEGACY_UNINSTALL_BIN"; do
+    if [[ -e "$path" ]]; then
+      rm -f -- "$path"
+      check_ok "helper lama dihapus: ${path}"
+    fi
+  done
 }
 
 install_unit() {
@@ -1545,6 +1784,8 @@ print_summary() {
   Domain      : ${DOMAIN_VALUE}
   Panel host  : ${PANEL_HOST_VALUE}
   SFTP        : 0.0.0.0:${SFTP_PORT_VALUE}
+  Database    : MariaDB lokal (akun cp_<username>)
+  phpMyAdmin  : https://db.${DOMAIN_VALUE} (auto-login dari menu Database)
   Cloudflare  : ${tunnel_status}
   Reserved    : ${RESERVED_SUBDOMAINS_VALUE:-"(bawaan)"}
   Jaringan    : ${NETWORK_STATUS} (IP publik: ${PUBLIC_IP_VALUE:-tidak terdeteksi})
@@ -1552,8 +1793,8 @@ print_summary() {
   Config      : ${CONFIG_FILE}
   Service     : systemctl status ${SERVICE}
   Log         : journalctl -u ${SERVICE} -f
-  Update      : sudo chunk-panel-update
-  Uninstall   : sudo chunk-panel-uninstall
+  Update      : sudo chunk-panel update
+  Uninstall   : sudo chunk-panel uninstall
 
   Akses dari laptop lewat SSH tunnel:
     ssh -L ${HTTP_PORT_VALUE}:127.0.0.1:${HTTP_PORT_VALUE} user@IP_SERVER
@@ -1636,11 +1877,12 @@ main() {
   install -d -m 0755 "$CONFIG_DIR"
   install -d -m 0755 "$(dirname "$BIN")"
   install_config
+  install_database_secrets
+  configure_phpmyadmin
   install -m 0755 -o root -g root "${TMP_DIR}/${asset}" "${BIN}.new"
   mv -f "${BIN}.new" "$BIN"
   check_ok "binary terpasang: ${BIN}"
-  download_helper update.sh "$UPDATE_BIN" "$base_url"
-  download_helper uninstall.sh "$UNINSTALL_BIN" "$base_url"
+  remove_legacy_helpers
   install_unit
 
   bootstrap_admin
@@ -1686,6 +1928,13 @@ main() {
 }
 
 if [[ "${BASH_SOURCE[0]}" == "$0" ]]; then
+  if [[ "${1:-}" == "--uninstall" ]]; then
+    shift
+    if [[ ! -x "$BIN" ]]; then
+      die "Chunk Panel belum terpasang (binary ${BIN} tidak ditemukan)."
+    fi
+    exec "$BIN" uninstall "$@"
+  fi
   parse_args "$@"
   main "$@"
 fi

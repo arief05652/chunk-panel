@@ -26,18 +26,20 @@ func (s *Store) Ping(ctx context.Context) error {
 }
 
 type User struct {
-	ID           int64
-	Username     string
-	PasswordHash string
-	Role         string
-	Disabled     bool
-	RAMMB        int
-	CPUPercent   int
-	DiskMB       int
-	CreatedAt    string
+	ID            int64
+	Username      string
+	PasswordHash  string
+	Role          string
+	Disabled      bool
+	RAMMB         int
+	CPUPercent    int
+	DiskMB        int
+	MaxDatabases  int
+	DBPasswordEnc string
+	CreatedAt     string
 }
 
-const userColumns = `id, username, password_hash, role, disabled, ram_mb, cpu_percent, disk_mb, created_at`
+const userColumns = `id, username, password_hash, role, disabled, ram_mb, cpu_percent, disk_mb, max_databases, db_password_enc, created_at`
 
 type rowScanner interface {
 	Scan(dest ...any) error
@@ -48,7 +50,7 @@ func scanUser(row rowScanner) (User, error) {
 	var disabled int
 	if err := row.Scan(
 		&u.ID, &u.Username, &u.PasswordHash, &u.Role, &disabled,
-		&u.RAMMB, &u.CPUPercent, &u.DiskMB, &u.CreatedAt,
+		&u.RAMMB, &u.CPUPercent, &u.DiskMB, &u.MaxDatabases, &u.DBPasswordEnc, &u.CreatedAt,
 	); err != nil {
 		return User{}, err
 	}
@@ -141,10 +143,10 @@ func (s *Store) UpdatePassword(ctx context.Context, username, passwordHash strin
 	return nil
 }
 
-func (s *Store) UpdateLimits(ctx context.Context, username string, ramMB, cpuPercent, diskMB int) error {
+func (s *Store) UpdateLimits(ctx context.Context, username string, ramMB, cpuPercent, diskMB, maxDatabases int) error {
 	res, err := s.db.ExecContext(ctx,
-		`UPDATE users SET ram_mb = ?, cpu_percent = ?, disk_mb = ?, updated_at = datetime('now') WHERE username = ?`,
-		ramMB, cpuPercent, diskMB, username,
+		`UPDATE users SET ram_mb = ?, cpu_percent = ?, disk_mb = ?, max_databases = ?, updated_at = datetime('now') WHERE username = ?`,
+		ramMB, cpuPercent, diskMB, maxDatabases, username,
 	)
 	if err != nil {
 		return err
@@ -167,6 +169,24 @@ func (s *Store) SetDisabled(ctx context.Context, username string, disabled bool)
 	res, err := s.db.ExecContext(ctx,
 		`UPDATE users SET disabled = ?, updated_at = datetime('now') WHERE username = ?`,
 		value, username,
+	)
+	if err != nil {
+		return err
+	}
+	n, err := res.RowsAffected()
+	if err != nil {
+		return err
+	}
+	if n == 0 {
+		return ErrNotFound
+	}
+	return nil
+}
+
+func (s *Store) SetDBPassword(ctx context.Context, username, encrypted string) error {
+	res, err := s.db.ExecContext(ctx,
+		`UPDATE users SET db_password_enc = ?, updated_at = datetime('now') WHERE username = ?`,
+		encrypted, username,
 	)
 	if err != nil {
 		return err
@@ -212,14 +232,14 @@ func (s *Store) SessionUser(ctx context.Context, tokenHash string, now time.Time
 	err := s.db.QueryRowContext(ctx, `
 		SELECT s.token_hash, s.user_id, s.csrf_token, s.expires_at,
 		       u.id, u.username, u.password_hash, u.role, u.disabled,
-		       u.ram_mb, u.cpu_percent, u.disk_mb, u.created_at
+		       u.ram_mb, u.cpu_percent, u.disk_mb, u.max_databases, u.db_password_enc, u.created_at
 		FROM sessions s
 		JOIN users u ON u.id = s.user_id
 		WHERE s.token_hash = ?`, tokenHash,
 	).Scan(
 		&sess.TokenHash, &sess.UserID, &sess.CSRF, &expires,
 		&u.ID, &u.Username, &u.PasswordHash, &u.Role, &disabled,
-		&u.RAMMB, &u.CPUPercent, &u.DiskMB, &u.CreatedAt,
+		&u.RAMMB, &u.CPUPercent, &u.DiskMB, &u.MaxDatabases, &u.DBPasswordEnc, &u.CreatedAt,
 	)
 	if errors.Is(err, sql.ErrNoRows) {
 		return User{}, Session{}, ErrNotFound

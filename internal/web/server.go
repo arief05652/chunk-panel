@@ -23,6 +23,7 @@ import (
 	"github.com/arief05652/chunk-panel/internal/auth"
 	"github.com/arief05652/chunk-panel/internal/config"
 	"github.com/arief05652/chunk-panel/internal/files"
+	"github.com/arief05652/chunk-panel/internal/secret"
 	"github.com/arief05652/chunk-panel/internal/store"
 	"github.com/arief05652/chunk-panel/internal/system"
 	"github.com/arief05652/chunk-panel/internal/validate"
@@ -35,9 +36,12 @@ const (
 	maxLoginAttempts  = 5
 	loginWindow       = 5 * time.Minute
 
-	defaultRAMMB      = 256
-	defaultCPUPercent = 50
-	defaultDiskMB     = 1024
+	defaultRAMMB         = 256
+	defaultCPUPercent    = 50
+	defaultDiskMB        = 1024
+	defaultMaxDatabases  = 1
+	ssoTokenTTL          = 60 * time.Second
+	phpMyAdminHostPrefix = "db."
 )
 
 //go:embed templates/*.html static/*
@@ -57,23 +61,40 @@ type HostingManager interface {
 	DisableApp(ctx context.Context, username, label string) error
 	AppStatus(ctx context.Context, username, label string) (string, error)
 	AppLogs(ctx context.Context, username, label string, lines int) (string, error)
+	EnsureDatabaseUser(ctx context.Context, username, password string) error
+	SetDatabasePassword(ctx context.Context, username, password string) error
+	CreateDatabase(ctx context.Context, username, label, password string) error
+	DropDatabase(ctx context.Context, username, label string) error
 }
 
 type Server struct {
-	cfg          config.Config
-	store        *store.Store
-	hosting      HostingManager
-	files        *files.Manager
-	templates    map[string]*template.Template
-	engine       *gin.Engine
-	devVersion   string
-	version      string
-	updateScript string
-	checkLatest  func(context.Context) (releaseInfo, error)
-	startUpdate  func(script, logPath string) error
-	dnsConflict  func(ctx context.Context, domain, label string) (bool, error)
-	phpSocket    func(username string) string
-	loginLimiter *loginLimiter
+	cfg              config.Config
+	store            *store.Store
+	hosting          HostingManager
+	files            *files.Manager
+	templates        map[string]*template.Template
+	engine           *gin.Engine
+	devVersion       string
+	version          string
+	updateBin        string
+	updateConfig     string
+	checkLatest      func(context.Context) (releaseInfo, error)
+	startUpdate      func(bin, configPath, logPath string) error
+	dnsConflict      func(ctx context.Context, domain, label string) (bool, error)
+	phpSocket        func(username string) string
+	loginLimiter     *loginLimiter
+	dbKey            []byte
+	ssoSecret        string
+	ssoMu            sync.Mutex
+	ssoTokens        map[string]ssoToken
+	now              func() time.Time
+	phpMyAdminRoot   string
+	phpMyAdminSocket string
+}
+
+type ssoToken struct {
+	UserID  int64
+	Expires time.Time
 }
 
 type loginEntry struct {
@@ -154,49 +175,59 @@ func requestIP(r *http.Request) string {
 }
 
 type pageData struct {
-	Title       string
-	User        *store.User
-	CSRF        string
-	Error       string
-	Username    string
-	Domain      string
-	PanelHost   string
-	SFTPAddr    string
-	SFTPHost    string
-	SFTPPort    string
-	WhatsAppURL string
-	IsLanding   bool
-	DevMode     bool
-	Active      string
-	Version     string
-	Update      updateView
-	Users       []adminUserView
-	Summary     adminSummary
-	Target      *store.User
-	UsageView   usageView
-	FormRAM     int
-	FormCPU     int
-	FormDisk    int
-	FilesPath   string
-	HasParent   bool
-	ParentQuery string
-	Breadcrumbs []breadcrumb
-	Entries     []fileEntryView
-	Usage       string
-	Quota       string
-	EditPath    string
-	EditQuery   string
-	EditContent string
-	BackQuery   string
-	Notice      string
-	Sites       []siteView
-	FormLabel   string
-	FormType    string
-	Apps        []appView
-	FormWorkdir string
-	FormCommand string
-	LogApp      *appView
-	Logs        string
+	Title         string
+	User          *store.User
+	CSRF          string
+	Error         string
+	Username      string
+	Domain        string
+	PanelHost     string
+	SFTPAddr      string
+	SFTPHost      string
+	SFTPPort      string
+	WhatsAppURL   string
+	IsLanding     bool
+	DevMode       bool
+	Active        string
+	Version       string
+	Update        updateView
+	Users         []adminUserView
+	Summary       adminSummary
+	Target        *store.User
+	UsageView     usageView
+	FormRAM       int
+	FormCPU       int
+	FormDisk      int
+	FormMaxDB     int
+	FilesPath     string
+	DiskBar       int
+	Databases     []databaseView
+	DBUsername    string
+	DBPassword    string
+	DBUsage       int
+	DBMax         int
+	DBBar         int
+	PHPMYAdminURL string
+	TargetDBCount int
+	HasParent     bool
+	ParentQuery   string
+	Breadcrumbs   []breadcrumb
+	Entries       []fileEntryView
+	Usage         string
+	Quota         string
+	EditPath      string
+	EditQuery     string
+	EditContent   string
+	BackQuery     string
+	Notice        string
+	Sites         []siteView
+	FormLabel     string
+	FormType      string
+	Apps          []appView
+	FormWorkdir   string
+	FormCommand   string
+	LogApp        *appView
+	Logs          string
 }
 
 type usageView struct {
@@ -218,7 +249,8 @@ type usageView struct {
 
 type adminUserView struct {
 	store.User
-	Usage usageView
+	Usage         usageView
+	DatabaseCount int
 }
 
 type adminSummary struct {
@@ -249,20 +281,35 @@ func NewWithFiles(cfg config.Config, st *store.Store, hosting HostingManager, fm
 	if err != nil {
 		return nil, fmt.Errorf("static fs: %w", err)
 	}
+	dbKey, err := secret.LoadOrCreateKey(cfg.DBKeyPath)
+	if err != nil {
+		return nil, fmt.Errorf("muat key database: %w", err)
+	}
+	ssoSecret, err := secret.LoadOrCreateSecret(cfg.SSOKeyPath)
+	if err != nil {
+		return nil, fmt.Errorf("muat secret SSO: %w", err)
+	}
 
 	s := &Server{
-		cfg:          cfg,
-		store:        st,
-		hosting:      hosting,
-		files:        fm,
-		templates:    templates,
-		version:      "dev",
-		updateScript: defaultUpdateScript,
-		checkLatest:  fetchLatestRelease,
-		startUpdate:  startUpdateScript,
-		dnsConflict:  defaultDNSConflict,
-		phpSocket:    system.PHPSocketPath,
-		loginLimiter: newLoginLimiter(),
+		cfg:              cfg,
+		store:            st,
+		hosting:          hosting,
+		files:            fm,
+		templates:        templates,
+		version:          "dev",
+		updateBin:        defaultUpdateBin,
+		updateConfig:     defaultUpdateConfig,
+		checkLatest:      fetchLatestRelease,
+		startUpdate:      startUpdateScript,
+		dnsConflict:      defaultDNSConflict,
+		phpSocket:        system.PHPSocketPath,
+		loginLimiter:     newLoginLimiter(),
+		dbKey:            dbKey,
+		ssoSecret:        ssoSecret,
+		ssoTokens:        map[string]ssoToken{},
+		now:              time.Now,
+		phpMyAdminRoot:   cfg.PHPMYAdminRoot,
+		phpMyAdminSocket: cfg.PHPMYAdminSocket,
 	}
 	if cfg.DevMode {
 		s.devVersion = strconv.FormatInt(time.Now().UnixNano(), 10)
@@ -282,28 +329,36 @@ func NewWithFiles(cfg config.Config, st *store.Store, hosting HostingManager, fm
 	engine.POST("/login", s.handleLoginPost)
 	engine.POST("/logout", s.withAuth(s.handleLogout))
 	engine.GET("/dashboard", s.withAuth(s.handleDashboard))
-	engine.GET("/account", s.withAuth(s.handleAccount))
+	engine.GET("/account", s.withUser(s.handleAccount))
 	engine.GET("/api/usage", s.handleAPIUsage)
-	engine.GET("/sites", s.withAuth(s.handleSites))
-	engine.POST("/sites", s.withAuth(s.handleSiteCreate))
-	engine.POST("/sites/delete", s.withAuth(s.handleSiteDelete))
-	engine.GET("/apps", s.withAuth(s.handleApps))
-	engine.POST("/apps", s.withAuth(s.handleAppCreate))
-	engine.POST("/apps/start", s.withAuth(s.handleAppStart))
-	engine.POST("/apps/stop", s.withAuth(s.handleAppStop))
-	engine.POST("/apps/restart", s.withAuth(s.handleAppRestart))
-	engine.POST("/apps/delete", s.withAuth(s.handleAppDelete))
-	engine.GET("/apps/logs", s.withAuth(s.handleAppLogs))
-	engine.GET("/files", s.withAuth(s.handleFiles))
-	engine.POST("/files/mkdir", s.withAuth(s.handleFilesMkdir))
-	engine.POST("/files/upload", s.withAuth(s.handleFilesUpload))
-	engine.GET("/files/download", s.withAuth(s.handleFilesDownload))
-	engine.GET("/files/edit", s.withAuth(s.handleFileEditGet))
-	engine.POST("/files/edit", s.withAuth(s.handleFileEditPost))
-	engine.POST("/files/rename", s.withAuth(s.handleFilesRename))
-	engine.POST("/files/delete", s.withAuth(s.handleFilesDelete))
-	engine.POST("/files/extract", s.withAuth(s.handleFilesExtract))
+	engine.GET("/api/subdomain/check", s.withUser(s.handleSubdomainCheck))
+	engine.GET("/sites", s.withUser(s.handleSites))
+	engine.POST("/sites", s.withUser(s.handleSiteCreate))
+	engine.POST("/sites/delete", s.withUser(s.handleSiteDelete))
+	engine.GET("/apps", s.withUser(s.handleApps))
+	engine.POST("/apps", s.withUser(s.handleAppCreate))
+	engine.POST("/apps/start", s.withUser(s.handleAppStart))
+	engine.POST("/apps/stop", s.withUser(s.handleAppStop))
+	engine.POST("/apps/restart", s.withUser(s.handleAppRestart))
+	engine.POST("/apps/delete", s.withUser(s.handleAppDelete))
+	engine.GET("/apps/logs", s.withUser(s.handleAppLogs))
+	engine.GET("/files", s.withUser(s.handleFiles))
+	engine.POST("/files/mkdir", s.withUser(s.handleFilesMkdir))
+	engine.POST("/files/upload", s.withUser(s.handleFilesUpload))
+	engine.GET("/files/download", s.withUser(s.handleFilesDownload))
+	engine.GET("/files/edit", s.withUser(s.handleFileEditGet))
+	engine.POST("/files/edit", s.withUser(s.handleFileEditPost))
+	engine.POST("/files/rename", s.withUser(s.handleFilesRename))
+	engine.POST("/files/delete", s.withUser(s.handleFilesDelete))
+	engine.POST("/files/extract", s.withUser(s.handleFilesExtract))
+	engine.GET("/databases", s.withUser(s.handleDatabases))
+	engine.POST("/databases", s.withUser(s.handleDatabaseCreate))
+	engine.POST("/databases/delete", s.withUser(s.handleDatabaseDelete))
+	engine.POST("/databases/password", s.withUser(s.handleDatabasePassword))
+	engine.POST("/databases/phpmyadmin", s.withUser(s.handleDatabasePHPMYAdmin))
+	engine.POST("/internal/sso/exchange", s.handleSSOExchange)
 
+	engine.GET("/admin", s.withAdmin(s.handleAdminHome))
 	engine.GET("/admin/users", s.withAdmin(s.handleAdminUsers))
 	engine.POST("/admin/users", s.withAdmin(s.handleAdminUserCreate))
 	engine.GET("/admin/users/:username", s.withAdmin(s.handleAdminUserDetail))
@@ -333,6 +388,7 @@ func parseTemplates() (map[string]*template.Template, error) {
 		"app_logs":     {"templates/layout.html", "templates/app_logs.html"},
 		"files":        {"templates/layout.html", "templates/files.html"},
 		"file_edit":    {"templates/layout.html", "templates/file_edit.html"},
+		"databases":    {"templates/layout.html", "templates/databases.html"},
 		"admin_users":  {"templates/layout.html", "templates/admin_users.html"},
 		"admin_user":   {"templates/layout.html", "templates/admin_user.html"},
 		"admin_update": {"templates/layout.html", "templates/admin_update.html"},
@@ -568,6 +624,24 @@ func (s *Server) withAuth(next authedHandler) gin.HandlerFunc {
 	}
 }
 
+func (s *Server) withUser(next authedHandler) gin.HandlerFunc {
+	return func(c *gin.Context) {
+		user, sess, ok := s.lookupSession(c.Request)
+		if !ok {
+			s.clearSessionCookie(c)
+			c.Redirect(http.StatusSeeOther, "/login")
+			c.Abort()
+			return
+		}
+		if user.Role != "user" {
+			c.String(http.StatusForbidden, "forbidden")
+			c.Abort()
+			return
+		}
+		next(c, user, sess)
+	}
+}
+
 func (s *Server) withAdmin(next authedHandler) gin.HandlerFunc {
 	return func(c *gin.Context) {
 		user, sess, ok := s.lookupSession(c.Request)
@@ -638,6 +712,10 @@ func (s *Server) handleLogout(c *gin.Context, _ store.User, sess store.Session) 
 }
 
 func (s *Server) handleDashboard(c *gin.Context, user store.User, sess store.Session) {
+	if user.Role == "admin" {
+		c.Redirect(http.StatusSeeOther, "/admin/users")
+		return
+	}
 	s.render(c, http.StatusOK, "dashboard", pageData{
 		Title:     "Dashboard",
 		User:      &user,
@@ -655,6 +733,11 @@ func (s *Server) handleAPIUsage(c *gin.Context) {
 	if !ok {
 		c.Header("Cache-Control", "no-store")
 		c.JSON(http.StatusUnauthorized, gin.H{"error": "unauthorized"})
+		return
+	}
+	if user.Role != "user" {
+		c.Header("Cache-Control", "no-store")
+		c.JSON(http.StatusForbidden, gin.H{"error": "forbidden"})
 		return
 	}
 	c.Header("Cache-Control", "no-store")
@@ -683,11 +766,15 @@ func (s *Server) sftpHostPort() (string, string) {
 	return host, port
 }
 
-func (s *Server) handleAdminUsers(c *gin.Context, current store.User, sess store.Session) {
-	s.renderAdminUsers(c, current, sess, http.StatusOK, "", "", defaultRAMMB, defaultCPUPercent, defaultDiskMB)
+func (s *Server) handleAdminHome(c *gin.Context, _ store.User, _ store.Session) {
+	c.Redirect(http.StatusSeeOther, "/admin/users")
 }
 
-func (s *Server) renderAdminUsers(c *gin.Context, current store.User, sess store.Session, status int, errMsg, formUsername string, formRAM, formCPU, formDisk int) {
+func (s *Server) handleAdminUsers(c *gin.Context, current store.User, sess store.Session) {
+	s.renderAdminUsers(c, current, sess, http.StatusOK, "", "", defaultRAMMB, defaultCPUPercent, defaultDiskMB, defaultMaxDatabases)
+}
+
+func (s *Server) renderAdminUsers(c *gin.Context, current store.User, sess store.Session, status int, errMsg, formUsername string, formRAM, formCPU, formDisk, formMaxDB int) {
 	ctx := c.Request.Context()
 	users, err := s.store.ListUsers(ctx)
 	if err != nil {
@@ -697,20 +784,26 @@ func (s *Server) renderAdminUsers(c *gin.Context, current store.User, sess store
 	}
 	views := make([]adminUserView, 0, len(users))
 	for _, u := range users {
-		views = append(views, adminUserView{User: u, Usage: s.buildUsageView(ctx, u)})
+		dbCount, err := s.store.CountDatabasesByUser(ctx, u.ID)
+		if err != nil {
+			log.Printf("hitung database %s: %v", u.Username, err)
+			dbCount = 0
+		}
+		views = append(views, adminUserView{User: u, Usage: s.buildUsageView(ctx, u), DatabaseCount: dbCount})
 	}
 	s.render(c, status, "admin_users", pageData{
-		Title:    "Kelola User",
-		User:     &current,
-		CSRF:     sess.CSRF,
-		Active:   "admin_users",
-		Error:    errMsg,
-		Username: formUsername,
-		FormRAM:  formRAM,
-		FormCPU:  formCPU,
-		FormDisk: formDisk,
-		Users:    views,
-		Summary:  summarizeUsers(users),
+		Title:     "Kelola User",
+		User:      &current,
+		CSRF:      sess.CSRF,
+		Active:    "admin_users",
+		Error:     errMsg,
+		Username:  formUsername,
+		FormRAM:   formRAM,
+		FormCPU:   formCPU,
+		FormDisk:  formDisk,
+		FormMaxDB: formMaxDB,
+		Users:     views,
+		Summary:   summarizeUsers(users),
 	})
 }
 
@@ -805,33 +898,34 @@ func (s *Server) handleAdminUserCreate(c *gin.Context, current store.User, sess 
 	formRAM := formInt(c, "ram_mb", defaultRAMMB)
 	formCPU := formInt(c, "cpu_percent", defaultCPUPercent)
 	formDisk := formInt(c, "disk_mb", defaultDiskMB)
+	formMaxDB := formInt(c, "max_databases", defaultMaxDatabases)
 
 	if err := validate.Username(username); err != nil {
-		s.renderAdminUsers(c, current, sess, http.StatusBadRequest, err.Error(), username, formRAM, formCPU, formDisk)
+		s.renderAdminUsers(c, current, sess, http.StatusBadRequest, err.Error(), username, formRAM, formCPU, formDisk, formMaxDB)
 		return
 	}
-	ramMB, cpuPercent, diskMB, err := parseLimits(c)
+	ramMB, cpuPercent, diskMB, maxDatabases, err := parseLimits(c)
 	if err != nil {
-		s.renderAdminUsers(c, current, sess, http.StatusBadRequest, err.Error(), username, formRAM, formCPU, formDisk)
+		s.renderAdminUsers(c, current, sess, http.StatusBadRequest, err.Error(), username, formRAM, formCPU, formDisk, formMaxDB)
 		return
 	}
 	hash, err := auth.HashPassword(c.Request.PostFormValue("password"))
 	if err != nil {
-		s.renderAdminUsers(c, current, sess, http.StatusBadRequest, err.Error(), username, formRAM, formCPU, formDisk)
+		s.renderAdminUsers(c, current, sess, http.StatusBadRequest, err.Error(), username, formRAM, formCPU, formDisk, formMaxDB)
 		return
 	}
 
 	ctx := c.Request.Context()
 	if _, err := s.store.CreateUser(ctx, username, hash, "user"); err != nil {
 		if errors.Is(err, store.ErrConflict) {
-			s.renderAdminUsers(c, current, sess, http.StatusConflict, "Username sudah dipakai.", username, formRAM, formCPU, formDisk)
+			s.renderAdminUsers(c, current, sess, http.StatusConflict, "Username sudah dipakai.", username, formRAM, formCPU, formDisk, formMaxDB)
 			return
 		}
 		log.Printf("buat user %s: %v", username, err)
 		c.String(http.StatusInternalServerError, "internal error")
 		return
 	}
-	if err := s.store.UpdateLimits(ctx, username, ramMB, cpuPercent, diskMB); err != nil {
+	if err := s.store.UpdateLimits(ctx, username, ramMB, cpuPercent, diskMB, maxDatabases); err != nil {
 		_ = s.store.DeleteUser(ctx, username)
 		log.Printf("set limit user %s: %v", username, err)
 		c.String(http.StatusInternalServerError, "internal error")
@@ -841,19 +935,19 @@ func (s *Server) handleAdminUserCreate(c *gin.Context, current store.User, sess 
 	if err := s.hosting.ProvisionUser(ctx, username); err != nil {
 		_ = s.store.DeleteUser(ctx, username)
 		log.Printf("provision user %s: %v", username, err)
-		s.renderAdminUsers(c, current, sess, http.StatusInternalServerError, "Gagal membuat OS user: "+err.Error(), username, formRAM, formCPU, formDisk)
+		s.renderAdminUsers(c, current, sess, http.StatusInternalServerError, "Gagal membuat OS user: "+err.Error(), username, formRAM, formCPU, formDisk, formMaxDB)
 		return
 	}
 	if err := s.hosting.ApplySlice(ctx, username, ramMB, cpuPercent); err != nil {
 		_ = s.store.DeleteUser(ctx, username)
 		log.Printf("apply slice %s: %v", username, err)
-		s.renderAdminUsers(c, current, sess, http.StatusInternalServerError, "Gagal menerapkan limit: "+err.Error(), username, formRAM, formCPU, formDisk)
+		s.renderAdminUsers(c, current, sess, http.StatusInternalServerError, "Gagal menerapkan limit: "+err.Error(), username, formRAM, formCPU, formDisk, formMaxDB)
 		return
 	}
 	if err := s.hosting.ApplyDiskQuota(ctx, username, diskMB); err != nil {
 		_ = s.store.DeleteUser(ctx, username)
 		log.Printf("apply quota %s: %v", username, err)
-		s.renderAdminUsers(c, current, sess, http.StatusInternalServerError, "Gagal menerapkan kuota disk: "+err.Error(), username, formRAM, formCPU, formDisk)
+		s.renderAdminUsers(c, current, sess, http.StatusInternalServerError, "Gagal menerapkan kuota disk: "+err.Error(), username, formRAM, formCPU, formDisk, formMaxDB)
 		return
 	}
 
@@ -876,7 +970,7 @@ func (s *Server) handleAdminUserLimits(c *gin.Context, current store.User, sess 
 	if !ok {
 		return
 	}
-	ramMB, cpuPercent, diskMB, err := parseLimits(c)
+	ramMB, cpuPercent, diskMB, maxDatabases, err := parseLimits(c)
 	if err != nil {
 		s.renderAdminUser(c, current, sess, target, http.StatusBadRequest, err.Error())
 		return
@@ -891,7 +985,7 @@ func (s *Server) handleAdminUserLimits(c *gin.Context, current store.User, sess 
 		s.renderAdminUser(c, current, sess, target, http.StatusInternalServerError, "Gagal menerapkan kuota disk: "+err.Error())
 		return
 	}
-	if err := s.store.UpdateLimits(c.Request.Context(), target.Username, ramMB, cpuPercent, diskMB); err != nil {
+	if err := s.store.UpdateLimits(c.Request.Context(), target.Username, ramMB, cpuPercent, diskMB, maxDatabases); err != nil {
 		log.Printf("update limits %s: %v", target.Username, err)
 		c.String(http.StatusInternalServerError, "internal error")
 		return
@@ -951,6 +1045,7 @@ func (s *Server) handleAdminUserStatus(c *gin.Context, current store.User, sess 
 		return
 	}
 	if disable {
+		s.invalidateSSOTokens(target.ID)
 		if err := s.store.DeleteSessionsForUser(ctx, target.ID); err != nil {
 			log.Printf("hapus session user %s: %v", target.Username, err)
 			c.String(http.StatusInternalServerError, "internal error")
@@ -976,37 +1071,54 @@ func (s *Server) lookupTarget(c *gin.Context) (store.User, bool) {
 }
 
 func (s *Server) renderAdminUser(c *gin.Context, current store.User, sess store.Session, target store.User, status int, errMsg string) {
+	dbCount, err := s.store.CountDatabasesByUser(c.Request.Context(), target.ID)
+	if err != nil {
+		log.Printf("hitung database %s: %v", target.Username, err)
+		dbCount = 0
+	}
 	s.render(c, status, "admin_user", pageData{
-		Title:     "User " + target.Username,
-		User:      &current,
-		CSRF:      sess.CSRF,
-		Active:    "admin_users",
-		Error:     errMsg,
-		Target:    &target,
-		UsageView: s.buildUsageView(c.Request.Context(), target),
+		Title:         "User " + target.Username,
+		User:          &current,
+		CSRF:          sess.CSRF,
+		Active:        "admin_users",
+		Error:         errMsg,
+		Target:        &target,
+		UsageView:     s.buildUsageView(c.Request.Context(), target),
+		TargetDBCount: dbCount,
 	})
 }
 
-func parseLimits(c *gin.Context) (int, int, int, error) {
+func parseLimits(c *gin.Context) (int, int, int, int, error) {
 	ramMB, err := strconv.Atoi(strings.TrimSpace(c.Request.PostFormValue("ram_mb")))
 	if err != nil {
-		return 0, 0, 0, errors.New("RAM harus berupa angka")
+		return 0, 0, 0, 0, errors.New("RAM harus berupa angka")
 	}
 	cpuPercent, err := strconv.Atoi(strings.TrimSpace(c.Request.PostFormValue("cpu_percent")))
 	if err != nil {
-		return 0, 0, 0, errors.New("CPU harus berupa angka")
+		return 0, 0, 0, 0, errors.New("CPU harus berupa angka")
 	}
 	diskMB, err := strconv.Atoi(strings.TrimSpace(c.Request.PostFormValue("disk_mb")))
 	if err != nil {
-		return 0, 0, 0, errors.New("Disk harus berupa angka")
+		return 0, 0, 0, 0, errors.New("Disk harus berupa angka")
+	}
+	maxDBRaw := strings.TrimSpace(c.Request.PostFormValue("max_databases"))
+	maxDatabases := defaultMaxDatabases
+	if maxDBRaw != "" {
+		maxDatabases, err = strconv.Atoi(maxDBRaw)
+		if err != nil {
+			return 0, 0, 0, 0, errors.New("Maks database harus berupa angka")
+		}
 	}
 	if err := validate.Limits(ramMB, cpuPercent); err != nil {
-		return 0, 0, 0, err
+		return 0, 0, 0, 0, err
 	}
 	if err := validate.DiskMB(diskMB); err != nil {
-		return 0, 0, 0, err
+		return 0, 0, 0, 0, err
 	}
-	return ramMB, cpuPercent, diskMB, nil
+	if err := validate.MaxDatabases(maxDatabases); err != nil {
+		return 0, 0, 0, 0, err
+	}
+	return ramMB, cpuPercent, diskMB, maxDatabases, nil
 }
 
 func formInt(c *gin.Context, key string, fallback int) int {

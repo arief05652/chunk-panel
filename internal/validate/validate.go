@@ -7,20 +7,24 @@ import (
 )
 
 const (
-	MinRAMMB      = 64
-	MaxRAMMB      = 65536
-	MinCPUPercent = 1
-	MaxCPUPercent = 6400
-	MinDiskMB     = 64
-	MaxDiskMB     = 102400
+	MinRAMMB        = 64
+	MaxRAMMB        = 65536
+	MinCPUPercent   = 1
+	MaxCPUPercent   = 6400
+	MinDiskMB       = 64
+	MaxDiskMB       = 102400
+	MinMaxDatabases = 0
+	MaxMaxDatabases = 50
 )
 
 var usernameRe = regexp.MustCompile(`^[a-z][a-z0-9]{2,15}$`)
 var subdomainRe = regexp.MustCompile(`^[a-z0-9][a-z0-9-]{1,28}[a-z0-9]$`)
+var databaseLabelRe = regexp.MustCompile(`^[a-z0-9_]{1,24}$`)
 
 var ReservedSubdomains = map[string]bool{
 	"panel":      true,
 	"www":        true,
+	"db":         true,
 	"sftp":       true,
 	"ftp":        true,
 	"api":        true,
@@ -67,6 +71,22 @@ func SubdomainWithReserved(s string, extra map[string]bool) error {
 func DiskMB(diskMB int) error {
 	if diskMB < MinDiskMB || diskMB > MaxDiskMB {
 		return fmt.Errorf("disk harus %d-%d MB", MinDiskMB, MaxDiskMB)
+	}
+	return nil
+}
+
+// DatabaseLabel memvalidasi label database user.
+func DatabaseLabel(s string) error {
+	if !databaseLabelRe.MatchString(s) {
+		return errors.New("label database harus 1-24 karakter, huruf kecil, angka, atau underscore")
+	}
+	return nil
+}
+
+// MaxDatabases memvalidasi kuota maksimal database per user.
+func MaxDatabases(n int) error {
+	if n < MinMaxDatabases || n > MaxMaxDatabases {
+		return fmt.Errorf("maks database harus %d-%d", MinMaxDatabases, MaxMaxDatabases)
 	}
 	return nil
 }

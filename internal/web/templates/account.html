@@ -1,11 +1,11 @@
 {{define "content"}}
-<div class="space-y-6">
-  <section class="panel-card p-6">
+<div class="space-y-5">
+  <section class="panel-card p-4 sm:p-6">
     <div class="flex flex-wrap items-center justify-between gap-4">
       <div class="flex items-center gap-4">
         <span class="flex h-12 w-12 items-center justify-center rounded-full bg-blue-600 text-lg font-semibold uppercase text-white">{{slice .User.Username 0 1}}</span>
         <div>
-          <h2 class="text-xl font-bold text-slate-900">{{.User.Username}}</h2>
+          <h2 class="text-xl font-bold text-panel-text">{{.User.Username}}</h2>
           <div class="mt-1 flex flex-wrap items-center gap-2">
             <span class="panel-badge-blue capitalize">{{.User.Role}}</span>
             {{if .User.Disabled}}<span class="panel-badge-red">Nonaktif</span>{{else}}<span class="panel-badge-green">Aktif</span>{{end}}
@@ -16,44 +16,48 @@
     </div>
   </section>
 
-  <div class="grid grid-cols-1 gap-6 xl:grid-cols-2">
-    <section class="panel-card p-6">
-      <h2 class="text-lg font-semibold text-slate-900">Batas Resource</h2>
-      <p class="mt-1 text-sm text-slate-500">Limit yang diberikan admin untuk akun Anda.</p>
-      <dl class="mt-4 grid grid-cols-1 gap-3 text-sm sm:grid-cols-3">
-        <div class="rounded-lg border border-slate-200 p-4">
-          <dt class="text-slate-500">Batas RAM</dt>
-          <dd class="mt-1 text-lg font-semibold text-slate-900">{{.User.RAMMB}} MB</dd>
+  <div class="grid grid-cols-1 gap-5 xl:grid-cols-2">
+    <section class="panel-card p-4 sm:p-6">
+      <h2 class="text-lg font-semibold text-panel-text">Batas Resource</h2>
+      <p class="mt-1 text-sm text-panel-muted">Limit yang diberikan admin untuk akun Anda.</p>
+      <dl class="mt-4 grid grid-cols-1 gap-3 text-sm sm:grid-cols-2">
+        <div class="rounded-lg border border-panel-border bg-panel-subtle p-4">
+          <dt class="text-panel-muted">Batas RAM</dt>
+          <dd class="mt-1 text-lg font-semibold text-panel-text">{{.User.RAMMB}} MB</dd>
         </div>
-        <div class="rounded-lg border border-slate-200 p-4">
-          <dt class="text-slate-500">Batas CPU</dt>
-          <dd class="mt-1 text-lg font-semibold text-slate-900">{{.User.CPUPercent}}%</dd>
+        <div class="rounded-lg border border-panel-border bg-panel-subtle p-4">
+          <dt class="text-panel-muted">Batas CPU</dt>
+          <dd class="mt-1 text-lg font-semibold text-panel-text">{{.User.CPUPercent}}%</dd>
         </div>
-        <div class="rounded-lg border border-slate-200 p-4">
-          <dt class="text-slate-500">Batas Disk</dt>
-          <dd class="mt-1 text-lg font-semibold text-slate-900">{{.Quota}}</dd>
+        <div class="rounded-lg border border-panel-border bg-panel-subtle p-4">
+          <dt class="text-panel-muted">Batas Disk</dt>
+          <dd class="mt-1 text-lg font-semibold text-panel-text">{{.Quota}}</dd>
+        </div>
+        <div class="rounded-lg border border-panel-border bg-panel-subtle p-4">
+          <dt class="text-panel-muted">Maks Database</dt>
+          <dd class="mt-1 text-lg font-semibold text-panel-text">{{.User.MaxDatabases}}</dd>
         </div>
       </dl>
     </section>
 
-    <section class="panel-card p-6">
-      <h2 class="text-lg font-semibold text-slate-900">Info SFTP</h2>
-      <p class="mt-1 text-sm text-slate-500">Gunakan username dan password panel Anda.</p>
+    <section class="panel-card p-4 sm:p-6">
+      <h2 class="text-lg font-semibold text-panel-text">Info SFTP</h2>
+      <p class="mt-1 text-sm text-panel-muted">Gunakan username dan password panel Anda.</p>
       <dl class="mt-4 grid grid-cols-1 gap-3 text-sm sm:grid-cols-3">
-        <div class="rounded-lg border border-slate-200 p-4">
-          <dt class="text-slate-500">Host</dt>
-          <dd class="mt-1 break-all font-mono font-medium text-slate-900">{{.SFTPHost}}</dd>
+        <div class="rounded-lg border border-panel-border bg-panel-subtle p-4">
+          <dt class="text-panel-muted">Host</dt>
+          <dd class="mt-1 break-all font-mono font-medium text-panel-text">{{.SFTPHost}}</dd>
         </div>
-        <div class="rounded-lg border border-slate-200 p-4">
-          <dt class="text-slate-500">Port</dt>
-          <dd class="mt-1 font-mono font-medium text-slate-900">{{.SFTPPort}}</dd>
+        <div class="rounded-lg border border-panel-border bg-panel-subtle p-4">
+          <dt class="text-panel-muted">Port</dt>
+          <dd class="mt-1 font-mono font-medium text-panel-text">{{.SFTPPort}}</dd>
         </div>
-        <div class="rounded-lg border border-slate-200 p-4">
-          <dt class="text-slate-500">Username</dt>
-          <dd class="mt-1 break-all font-mono font-medium text-slate-900">{{.User.Username}}</dd>
+        <div class="rounded-lg border border-panel-border bg-panel-subtle p-4">
+          <dt class="text-panel-muted">Username</dt>
+          <dd class="mt-1 break-all font-mono font-medium text-panel-text">{{.User.Username}}</dd>
         </div>
       </dl>
-      <p class="mt-4 text-sm text-slate-500">Direktori SFTP sama dengan File Manager dan terisolasi di home Anda.</p>
+      <p class="mt-4 text-sm text-panel-muted">Direktori SFTP sama dengan File Manager dan terisolasi di home Anda.</p>
     </section>
   </div>
 </div>

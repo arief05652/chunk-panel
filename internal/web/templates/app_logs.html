@@ -1,19 +1,19 @@
 {{define "content"}}
-<div class="space-y-6">
-  <section class="panel-card p-6">
+<div class="space-y-5">
+  <section class="panel-card p-4 sm:p-6">
     <div class="flex flex-wrap items-start justify-between gap-4">
-      <div>
-        <a class="text-sm font-medium text-blue-700 hover:underline" href="/apps">&larr; Kembali ke Aplikasi</a>
-        <h2 class="mt-2 text-xl font-bold text-slate-900">Log {{.LogApp.Label}}</h2>
-        <p class="mt-1 text-sm text-slate-600">{{.LogApp.Hostname}} · port <span class="font-mono">{{.LogApp.Port}}</span> · <code class="text-xs">{{.LogApp.Command}}</code></p>
+      <div class="min-w-0">
+        <a class="text-sm font-medium text-panel-accent hover:underline" href="/apps">&larr; Kembali ke Aplikasi</a>
+        <h2 class="mt-2 text-xl font-bold text-panel-text">Log {{.LogApp.Label}}</h2>
+        <p class="mt-1 break-all text-sm text-panel-muted">{{.LogApp.Hostname}} · port <span class="font-mono">{{.LogApp.Port}}</span> · <code class="text-xs">{{.LogApp.Command}}</code></p>
       </div>
       <span class="panel-badge {{if .LogApp.Running}}panel-badge-green{{else}}panel-badge-slate{{end}}">{{.LogApp.StatusLabel}}</span>
     </div>
     {{if .Error}}<p class="panel-alert-error mt-4">{{.Error}}</p>{{end}}
     {{if .Logs}}
-    <pre class="mt-5 max-h-[32rem] overflow-auto rounded-lg bg-slate-900 p-4 text-xs leading-relaxed text-slate-100">{{.Logs}}</pre>
+    <pre class="mt-5 max-h-[32rem] overflow-auto rounded-lg bg-slate-950 p-4 text-xs leading-relaxed text-slate-100 ring-1 ring-inset ring-panel-border">{{.Logs}}</pre>
     {{else}}
-    <p class="mt-5 rounded-lg border border-slate-200 bg-slate-50 px-4 py-6 text-center text-sm text-slate-500">Belum ada log journald untuk aplikasi ini.</p>
+    <p class="mt-5 rounded-lg border border-panel-border bg-panel-subtle px-4 py-6 text-center text-sm text-panel-muted">Belum ada log journald untuk aplikasi ini.</p>
     {{end}}
   </section>
 </div>

@@ -38,7 +38,8 @@ func TestAdminUpdatePageAndActions(t *testing.T) {
 	env := newTestEnv(t)
 	h := env.handler
 	env.server.version = "v0.1.0"
-	env.server.updateScript = filepath.Join(t.TempDir(), "chunk-panel-update")
+	env.server.updateBin = filepath.Join(t.TempDir(), "chunk-panel")
+	env.server.updateConfig = filepath.Join(t.TempDir(), "config.env")
 	env.server.checkLatest = func(context.Context) (releaseInfo, error) {
 		return releaseInfo{TagName: "v0.1.1", HTMLURL: "https://example.test/releases/v0.1.1"}, nil
 	}
@@ -49,7 +50,7 @@ func TestAdminUpdatePageAndActions(t *testing.T) {
 		t.Fatalf("GET /admin/update = %d", rec.Code)
 	}
 	body := rec.Body.String()
-	for _, want := range []string{"Update Panel", "v0.1.0", "v0.1.1", "Update tersedia", "Script update belum terpasang", `data-current-version="v0.1.0"`, "Chunk Panel v0.1.0"} {
+	for _, want := range []string{"Update Panel", "v0.1.0", "v0.1.1", "Update tersedia", "Binary update belum terpasang", `data-current-version="v0.1.0"`, "Chunk Panel v0.1.0"} {
 		if !strings.Contains(body, want) {
 			t.Errorf("halaman update tidak memuat %q", want)
 		}
@@ -93,28 +94,33 @@ func TestAdminUpdatePageAndActions(t *testing.T) {
 		t.Fatalf("POST update tanpa CSRF = %d, mau 403", rec.Code)
 	}
 
-	// Script belum terpasang.
-	env.server.updateScript = filepath.Join(t.TempDir(), "chunk-panel-update")
+	// Binary belum terpasang.
+	env.server.updateBin = filepath.Join(t.TempDir(), "chunk-panel")
 	rec = doRequest(h, http.MethodPost, "/admin/update", url.Values{"csrf_token": {csrf}}, []*http.Cookie{adminCookie})
-	if rec.Code != http.StatusBadRequest || !strings.Contains(rec.Body.String(), "Script update belum terpasang") {
-		t.Fatalf("POST update tanpa script = %d %s", rec.Code, rec.Body.String())
+	if rec.Code != http.StatusBadRequest || !strings.Contains(rec.Body.String(), "Binary update belum terpasang") {
+		t.Fatalf("POST update tanpa binary = %d %s", rec.Code, rec.Body.String())
 	}
 
-	// Script ada dan starter dipalsukan.
-	script := filepath.Join(t.TempDir(), "chunk-panel-update")
-	if err := os.WriteFile(script, []byte("#!/bin/sh\n"), 0o755); err != nil {
+	// Binary ada dan starter dipalsukan.
+	bin := filepath.Join(t.TempDir(), "chunk-panel")
+	if err := os.WriteFile(bin, []byte("#!/bin/sh\n"), 0o755); err != nil {
 		t.Fatal(err)
 	}
-	env.server.updateScript = script
+	configPath := filepath.Join(t.TempDir(), "config.env")
+	env.server.updateBin = bin
+	env.server.updateConfig = configPath
 	rec = doRequest(h, http.MethodGet, "/admin/update", nil, []*http.Cookie{adminCookie})
 	if rec.Code != http.StatusOK || !strings.Contains(rec.Body.String(), "Update ke v0.1.1") {
-		t.Fatalf("tombol update tidak muncul setelah script terpasang: %d", rec.Code)
+		t.Fatalf("tombol update tidak muncul setelah binary terpasang: %d", rec.Code)
 	}
 	started := false
-	env.server.startUpdate = func(gotScript, logPath string) error {
+	env.server.startUpdate = func(gotBin, gotConfig, logPath string) error {
 		started = true
-		if gotScript != script {
-			t.Errorf("script = %q, mau %q", gotScript, script)
+		if gotBin != bin {
+			t.Errorf("bin = %q, mau %q", gotBin, bin)
+		}
+		if gotConfig != configPath {
+			t.Errorf("config = %q, mau %q", gotConfig, configPath)
 		}
 		if logPath != filepath.Join(env.server.cfg.DataDir, "update.log") {
 			t.Errorf("logPath = %q", logPath)
@@ -142,7 +148,7 @@ func TestAdminUpdatePageAndActions(t *testing.T) {
 	}
 
 	// Starter error -> 500, halaman tetap tampil dengan pesan.
-	env.server.startUpdate = func(string, string) error { return errors.New("gagal start") }
+	env.server.startUpdate = func(string, string, string) error { return errors.New("gagal start") }
 	rec = doRequest(h, http.MethodPost, "/admin/update", url.Values{"csrf_token": {csrf}}, []*http.Cookie{adminCookie})
 	if rec.Code != http.StatusInternalServerError || !strings.Contains(rec.Body.String(), "Gagal memulai update") {
 		t.Fatalf("POST update starter error = %d", rec.Code)

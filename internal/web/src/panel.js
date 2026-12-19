@@ -1,10 +1,16 @@
 const USAGE_REFRESH_MS = 5000;
+const THEME_KEY = "chunk-panel-theme";
 
 export function initPanel() {
   initSidebar();
+  initThemeToggle();
   initUsagePolling();
   initUpdateWait();
   initUpdateConfirm();
+  initConfirmForms();
+  initFileDialogs();
+  initSubdomainCheck();
+  initSecretToggle();
 }
 
 function initSidebar() {
@@ -25,6 +31,42 @@ function initSidebar() {
   document.addEventListener("keydown", (event) => {
     if (event.key === "Escape") setOpen(false);
   });
+}
+
+function initThemeToggle() {
+  const buttons = document.querySelectorAll("[data-theme-toggle]");
+  if (!buttons.length) return;
+  const media = window.matchMedia ? window.matchMedia("(prefers-color-scheme: dark)") : null;
+  const apply = (dark) => {
+    document.documentElement.classList.toggle("dark", dark);
+    buttons.forEach((button) => {
+      button.setAttribute("aria-pressed", dark ? "true" : "false");
+      button.title = dark ? "Ganti ke mode terang" : "Ganti ke mode gelap";
+    });
+  };
+  apply(document.documentElement.classList.contains("dark"));
+  buttons.forEach((button) => {
+    button.addEventListener("click", () => {
+      const dark = !document.documentElement.classList.contains("dark");
+      apply(dark);
+      try {
+        window.localStorage.setItem(THEME_KEY, dark ? "dark" : "light");
+      } catch {
+        // localStorage bisa diblokir browser; tema tetap berlaku untuk halaman ini.
+      }
+    });
+  });
+  if (media) {
+    media.addEventListener("change", (event) => {
+      let saved = null;
+      try {
+        saved = window.localStorage.getItem(THEME_KEY);
+      } catch {
+        saved = null;
+      }
+      if (!saved) apply(event.matches);
+    });
+  }
 }
 
 function initUsagePolling() {
@@ -87,6 +129,7 @@ function initUsagePolling() {
     }
   };
 
+  poll();
   window.setInterval(poll, USAGE_REFRESH_MS);
   document.addEventListener("visibilitychange", () => {
     if (!document.hidden) poll();
@@ -100,6 +143,138 @@ function initUpdateConfirm() {
     if (!window.confirm("Update panel sekarang? Service akan restart beberapa detik.")) {
       event.preventDefault();
     }
+  });
+}
+
+function initConfirmForms() {
+  document.querySelectorAll("form[data-confirm]").forEach((form) => {
+    form.addEventListener("submit", (event) => {
+      const message = form.dataset.confirm || "Lanjutkan aksi ini?";
+      if (!window.confirm(message)) event.preventDefault();
+    });
+  });
+}
+
+function initFileDialogs() {
+  const renameDialog = document.querySelector("[data-rename-dialog]");
+  if (renameDialog) {
+    const form = renameDialog.querySelector("form");
+    const pathInput = form ? form.querySelector('input[name="path"]') : null;
+    const nameInput = renameDialog.querySelector("[data-rename-input]");
+    const pathLabel = renameDialog.querySelector("[data-rename-path]");
+    document.querySelectorAll("[data-file-rename]").forEach((button) => {
+      button.addEventListener("click", () => {
+        if (pathInput) pathInput.value = button.dataset.path || "";
+        if (nameInput) nameInput.value = button.dataset.name || "";
+        if (pathLabel) pathLabel.textContent = button.dataset.path || "";
+        if (typeof renameDialog.showModal === "function") {
+          renameDialog.showModal();
+          if (nameInput) {
+            nameInput.focus();
+            nameInput.select();
+          }
+        }
+      });
+    });
+    renameDialog.querySelectorAll("[data-dialog-close]").forEach((button) => {
+      button.addEventListener("click", () => renameDialog.close());
+    });
+    renameDialog.addEventListener("click", (event) => {
+      if (event.target === renameDialog) renameDialog.close();
+    });
+  }
+
+  const deleteDialog = document.querySelector("[data-delete-dialog]");
+  if (deleteDialog) {
+    const form = deleteDialog.querySelector("form");
+    const pathInput = form ? form.querySelector('input[name="path"]') : null;
+    const nameLabel = deleteDialog.querySelector("[data-delete-name]");
+    document.querySelectorAll("[data-file-delete]").forEach((button) => {
+      button.addEventListener("click", () => {
+        if (pathInput) pathInput.value = button.dataset.path || "";
+        if (nameLabel) nameLabel.textContent = button.dataset.name || "";
+        if (typeof deleteDialog.showModal === "function") deleteDialog.showModal();
+      });
+    });
+    deleteDialog.querySelectorAll("[data-dialog-close]").forEach((button) => {
+      button.addEventListener("click", () => deleteDialog.close());
+    });
+    deleteDialog.addEventListener("click", (event) => {
+      if (event.target === deleteDialog) deleteDialog.close();
+    });
+  }
+}
+
+function initSubdomainCheck() {
+  document.querySelectorAll("[data-subdomain-form]").forEach((form) => {
+    const input = form.querySelector("[data-subdomain-input]");
+    const status = form.querySelector("[data-subdomain-status]");
+    const submit = form.querySelector("[data-subdomain-submit]");
+    if (!input) return;
+    let timer = 0;
+    let seq = 0;
+
+    const setState = (available, message) => {
+      if (submit) submit.disabled = available === false;
+      if (!status) return;
+      if (!message) {
+        status.hidden = true;
+        status.textContent = "";
+        status.className = "mt-2 block";
+        return;
+      }
+      status.hidden = false;
+      status.textContent = message;
+      const tone = available === true ? "panel-alert-success" : available === false ? "panel-alert-error" : "panel-alert-warning";
+      status.className = `mt-2 block ${tone}`;
+    };
+
+    const check = async () => {
+      const label = input.value.trim().toLowerCase();
+      if (!label) {
+        setState(true, "");
+        return;
+      }
+      const current = ++seq;
+      try {
+        const params = new URLSearchParams({
+          label,
+          kind: input.dataset.subdomainKind || "site",
+        });
+        const res = await fetch(`/api/subdomain/check?${params.toString()}`, {
+          cache: "no-store",
+          credentials: "same-origin",
+          headers: { Accept: "application/json" },
+        });
+        if (current !== seq) return;
+        if (!res.ok) throw new Error(`HTTP ${res.status}`);
+        const data = await res.json();
+        if (current !== seq) return;
+        setState(Boolean(data.available), data.message || "");
+      } catch {
+        if (current !== seq) return;
+        setState(null, "Tidak bisa memeriksa subdomain sekarang. Server tetap memvalidasi saat disimpan.");
+      }
+    };
+
+    input.addEventListener("input", () => {
+      window.clearTimeout(timer);
+      timer = window.setTimeout(check, 350);
+    });
+    if (input.value.trim()) check();
+  });
+}
+
+function initSecretToggle() {
+  document.querySelectorAll("[data-secret-toggle]").forEach((button) => {
+    button.addEventListener("click", () => {
+      const wrapper = button.closest("dd") || button.parentElement;
+      const input = wrapper ? wrapper.querySelector("[data-secret-input]") : null;
+      if (!input) return;
+      const show = input.type === "password";
+      input.type = show ? "text" : "password";
+      button.textContent = show ? "Sembunyikan" : "Tampilkan";
+    });
   });
 }
 
