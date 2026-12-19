@@ -143,7 +143,7 @@
                 <span class="flex h-8 w-8 shrink-0 items-center justify-center rounded-full bg-panel-accent-soft text-xs font-semibold uppercase text-panel-accent ring-1 ring-inset ring-panel-accent-border">{{slice .Username 0 1}}</span>
                 <div class="min-w-0">
                   <div class="truncate font-medium text-panel-text">{{.Username}}</div>
-                  <div class="text-xs capitalize text-panel-muted">{{.Role}}</div>
+                  <div class="flex flex-wrap items-center gap-1 text-xs capitalize text-panel-muted">{{.Role}}{{if .Session}}<span class="panel-badge-blue">Sedang login</span>{{end}}</div>
                 </div>
               </div>
             </td>

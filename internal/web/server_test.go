@@ -34,33 +34,44 @@ type fakeAppCall struct {
 }
 
 type fakeHosting struct {
-	provisioned     []string
-	slices          map[string][3]int
-	diskQuotas      map[string]int
-	failProvision   error
-	failSlice       error
-	failQuota       error
-	usage           map[string]system.Usage
-	usageErr        error
-	phpApplied      map[string]int
-	phpVersions     map[string]string
-	phpDisabled     []string
-	phpVersionOff   []string
-	failPHP         error
-	runtimeVersions system.RuntimeVersions
-	appsApplied     map[string]fakeAppCall
-	appActions      []string
-	appStatus       map[string]string
-	appLogs         map[string]string
-	failApp         error
-	failAppAction   error
-	dbUsers         map[string]string
-	databases       []string
-	dropped         []string
-	droppedUsers    []string
-	removedUsers    []string
-	failDB          error
-	failRemove      error
+	provisioned       []string
+	slices            map[string][3]int
+	diskQuotas        map[string]int
+	failProvision     error
+	failSlice         error
+	failQuota         error
+	usage             map[string]system.Usage
+	usageErr          error
+	phpApplied        map[string]int
+	phpVersions       map[string]string
+	phpDisabled       []string
+	phpVersionOff     []string
+	failPHP           error
+	runtimeVersions   system.RuntimeVersions
+	appsApplied       map[string]fakeAppCall
+	appActions        []string
+	appStatus         map[string]string
+	appLogs           map[string]string
+	failApp           error
+	failAppAction     error
+	dbUsers           map[string]string
+	databases         []string
+	dropped           []string
+	droppedUsers      []string
+	removedUsers      []string
+	dropAllDBs        []string
+	frozen            []string
+	thawed            []string
+	failDB            error
+	failRemove        error
+	failFreeze        error
+	failThaw          error
+	toolUVVersion     string
+	toolNVMVersion    string
+	runtimeInstalls   []string
+	runtimeUninstalls []string
+	runtimeUpdates    []string
+	failRuntime       error
 }
 
 func appKey(username, label string) string {
@@ -257,6 +268,58 @@ func (f *fakeHosting) DropDatabaseUser(_ context.Context, username string) error
 		return f.failDB
 	}
 	f.droppedUsers = append(f.droppedUsers, username)
+	return nil
+}
+
+func (f *fakeHosting) FreezeUser(_ context.Context, username string) error {
+	if f.failFreeze != nil {
+		return f.failFreeze
+	}
+	f.frozen = append(f.frozen, username)
+	return nil
+}
+
+func (f *fakeHosting) UnfreezeUser(_ context.Context, username string) error {
+	if f.failThaw != nil {
+		return f.failThaw
+	}
+	f.thawed = append(f.thawed, username)
+	return nil
+}
+
+func (f *fakeHosting) DropAllUserDatabases(_ context.Context, username string) error {
+	if f.failDB != nil {
+		return f.failDB
+	}
+	f.dropAllDBs = append(f.dropAllDBs, username)
+	return nil
+}
+
+func (f *fakeHosting) RuntimeToolVersions(_ context.Context) (string, string) {
+	return f.toolUVVersion, f.toolNVMVersion
+}
+
+func (f *fakeHosting) InstallRuntime(_ context.Context, runtime, version string) error {
+	if f.failRuntime != nil {
+		return f.failRuntime
+	}
+	f.runtimeInstalls = append(f.runtimeInstalls, runtime+":"+version)
+	return nil
+}
+
+func (f *fakeHosting) UninstallRuntime(_ context.Context, runtime, version string) error {
+	if f.failRuntime != nil {
+		return f.failRuntime
+	}
+	f.runtimeUninstalls = append(f.runtimeUninstalls, runtime+":"+version)
+	return nil
+}
+
+func (f *fakeHosting) UpdateRuntimeTool(_ context.Context, tool string) error {
+	if f.failRuntime != nil {
+		return f.failRuntime
+	}
+	f.runtimeUpdates = append(f.runtimeUpdates, tool)
 	return nil
 }
 
@@ -1112,8 +1175,8 @@ func TestAdminDeleteUser(t *testing.T) {
 	if _, err := env.store.UserByUsername(ctx, "alice"); !errors.Is(err, store.ErrNotFound) {
 		t.Fatalf("user alice masih ada: %v", err)
 	}
-	if len(env.hosting.dropped) != 1 || env.hosting.dropped[0] != "alice/toko" {
-		t.Fatalf("database tidak dihapus: %v", env.hosting.dropped)
+	if len(env.hosting.dropAllDBs) != 1 || env.hosting.dropAllDBs[0] != "alice" {
+		t.Fatalf("database tidak dihapus: %v", env.hosting.dropAllDBs)
 	}
 	if len(env.hosting.droppedUsers) != 1 || env.hosting.droppedUsers[0] != "alice" {
 		t.Fatalf("akun database tidak dihapus: %v", env.hosting.droppedUsers)

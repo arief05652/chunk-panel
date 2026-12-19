@@ -73,6 +73,7 @@ commands:
   serve                          jalankan panel HTTP
   admin create                   buat admin pertama
   admin reset-password           reset password user
+  admin logout                   paksa logout / cabut sesi user
   update                         update panel ke release terbaru
   uninstall                      uninstall panel (opsi --purge)
   version                        tampilkan versi
@@ -120,6 +121,7 @@ func runServe(args []string) error {
 	if err != nil {
 		return err
 	}
+	srv.SetSFTPDisconnect(sftpSrv.DisconnectUser)
 	sftpLn, err := net.Listen("tcp", cfg.SFTPAddr)
 	if err != nil {
 		return fmt.Errorf("listen SFTP %s: %w", cfg.SFTPAddr, err)
@@ -174,13 +176,15 @@ func runServe(args []string) error {
 func runAdmin(args []string) error {
 	if len(args) == 0 {
 		usage()
-		return errors.New("subcommand admin wajib: create atau reset-password")
+		return errors.New("subcommand admin wajib: create, reset-password, atau logout")
 	}
 	switch args[0] {
 	case "create":
 		return runAdminCreate(args[1:])
 	case "reset-password":
 		return runAdminResetPassword(args[1:])
+	case "logout":
+		return runAdminLogout(args[1:])
 	default:
 		return fmt.Errorf("subcommand admin tidak dikenal: %q", args[0])
 	}
@@ -282,13 +286,72 @@ func runAdminResetPassword(args []string) error {
 	}
 	ctx, cancel := context.WithTimeout(context.Background(), 30*time.Second)
 	defer cancel()
-	if err := store.New(database).UpdatePassword(ctx, *username, hash); err != nil {
+	st := store.New(database)
+	user, err := st.UserByUsername(ctx, *username)
+	if err != nil {
 		if errors.Is(err, store.ErrNotFound) {
 			return fmt.Errorf("user %q tidak ditemukan", *username)
 		}
 		return err
 	}
-	fmt.Printf("password %q direset\n", *username)
+	if err := st.UpdatePassword(ctx, *username, hash); err != nil {
+		return err
+	}
+	if err := st.DeleteSessionsForUser(ctx, user.ID); err != nil {
+		return err
+	}
+	fmt.Printf("password %q direset dan semua sesi dicabut\n", *username)
+	return nil
+}
+
+func runAdminLogout(args []string) error {
+	fs := flag.NewFlagSet("admin logout", flag.ContinueOnError)
+	fs.SetOutput(os.Stderr)
+	configPath := fs.String("config", "", "path file config")
+	username := fs.String("username", "", "username yang sesinya dicabut")
+	if err := fs.Parse(args); err != nil {
+		return err
+	}
+	if fs.NArg() != 0 {
+		return fmt.Errorf("argumen tidak dikenal: %v", fs.Args())
+	}
+	if *username == "" {
+		return errors.New("--username wajib diisi")
+	}
+	if err := validate.Username(*username); err != nil {
+		return err
+	}
+	cfg, err := config.Load(*configPath)
+	if err != nil {
+		return err
+	}
+	if err := cfg.EnsureDirs(); err != nil {
+		return err
+	}
+	database, err := db.Open(cfg.DBPath())
+	if err != nil {
+		return err
+	}
+	defer database.Close()
+	ctx, cancel := context.WithTimeout(context.Background(), 30*time.Second)
+	defer cancel()
+	st := store.New(database)
+	user, err := st.UserByUsername(ctx, *username)
+	if err != nil {
+		if errors.Is(err, store.ErrNotFound) {
+			return fmt.Errorf("user %q tidak ditemukan", *username)
+		}
+		return err
+	}
+	removed, err := st.DeleteSessionByUserID(ctx, user.ID)
+	if err != nil {
+		return err
+	}
+	if !removed {
+		fmt.Printf("user %q tidak sedang login\n", *username)
+		return nil
+	}
+	fmt.Printf("sesi user %q dicabut\n", *username)
 	return nil
 }
 

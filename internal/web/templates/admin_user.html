@@ -7,6 +7,7 @@
         <h2 class="text-xl font-bold text-panel-text">{{.Target.Username}}</h2>
         <span class="panel-badge-slate capitalize">{{.Target.Role}}</span>
         {{if .Target.Disabled}}<span class="panel-badge-red">Nonaktif</span>{{else}}<span class="panel-badge-green">Aktif</span>{{end}}
+        {{if .TargetSession}}<span class="panel-badge-blue">Sedang login</span>{{end}}
       </div>
       <p class="mt-1 text-sm text-panel-muted">Dibuat {{.Target.CreatedAt}}</p>
     </div>
@@ -207,6 +208,38 @@
       <button class="panel-btn-danger" type="submit">Hapus User</button>
       {{end}}
     </form>
+  </section>
+
+  <section class="panel-card p-4 sm:p-6">
+    <h2 class="text-lg font-semibold text-panel-text">Sesi Aktif</h2>
+    {{if .TargetSession}}
+    <p class="mt-1 text-sm text-panel-muted">Akun ini sedang login. Login baru akan ditolak sampai sesi ini logout.</p>
+    <dl class="mt-4 grid grid-cols-1 gap-3 text-sm sm:grid-cols-2 lg:grid-cols-4">
+      <div class="rounded-lg border border-panel-border bg-panel-subtle p-4">
+        <dt class="text-panel-muted">Perangkat</dt>
+        <dd class="mt-1 font-medium text-panel-text">{{.TargetSession.Client}}</dd>
+      </div>
+      <div class="rounded-lg border border-panel-border bg-panel-subtle p-4">
+        <dt class="text-panel-muted">IP</dt>
+        <dd class="mt-1 break-all font-mono font-medium text-panel-text">{{if .TargetSession.IP}}{{.TargetSession.IP}}{{else}}—{{end}}</dd>
+      </div>
+      <div class="rounded-lg border border-panel-border bg-panel-subtle p-4">
+        <dt class="text-panel-muted">Login</dt>
+        <dd class="mt-1 font-medium text-panel-text">{{.TargetSession.LoginAt}}</dd>
+      </div>
+      <div class="rounded-lg border border-panel-border bg-panel-subtle p-4">
+        <dt class="text-panel-muted">Terakhir Aktif</dt>
+        <dd class="mt-1 font-medium text-panel-text">{{.TargetSession.LastSeenAt}}</dd>
+      </div>
+    </dl>
+    <form method="post" action="/admin/sessions/logout" class="mt-4" data-confirm="Paksa logout sesi {{.Target.Username}}?">
+      <input type="hidden" name="csrf_token" value="{{.CSRF}}">
+      <input type="hidden" name="username" value="{{.Target.Username}}">
+      <button class="panel-btn-danger" type="submit">Paksa Logout</button>
+    </form>
+    {{else}}
+    <p class="mt-1 text-sm text-panel-muted">Tidak ada sesi aktif untuk akun ini.</p>
+    {{end}}
   </section>
 
   <section class="panel-card p-4 sm:p-6">

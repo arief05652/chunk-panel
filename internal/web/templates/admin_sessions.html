@@ -1,0 +1,66 @@
+{{define "content"}}
+<div class="space-y-5">
+  {{if .Notice}}<p class="panel-alert-success">{{.Notice}}</p>{{end}}
+  <section class="panel-card p-4 sm:p-6">
+    <div class="flex flex-wrap items-start justify-between gap-3">
+      <div>
+        <p class="text-xs font-semibold uppercase tracking-wider text-panel-accent">Monitoring Admin</p>
+        <h2 class="mt-1 text-xl font-bold text-panel-text">Sesi Aktif</h2>
+        <p class="mt-1 max-w-3xl text-sm text-panel-muted">Satu akun hanya boleh punya satu sesi aktif. Login baru ke akun yang sedang dipakai akan ditolak sampai sesi lama logout atau dipaksa logout di sini.</p>
+      </div>
+      <span class="panel-badge-slate">{{len .Sessions}} sesi aktif</span>
+    </div>
+    {{if .CurrentSession}}
+    <div class="mt-4 rounded-lg border border-panel-accent-border bg-panel-accent-soft px-4 py-3 text-sm text-panel-accent">
+      Sesi Anda: <span class="font-medium">{{.CurrentSession.Client}}</span> · IP <span class="font-mono">{{.CurrentSession.IP}}</span> · login {{.CurrentSession.LoginAt}}
+    </div>
+    {{end}}
+  </section>
+
+  <section class="panel-card overflow-hidden">
+    <div class="overflow-x-auto">
+      <table class="panel-table">
+        <thead>
+          <tr>
+            <th>User</th>
+            <th>Role</th>
+            <th>IP</th>
+            <th>Perangkat</th>
+            <th>Login</th>
+            <th>Terakhir Aktif</th>
+            <th>Kedaluwarsa</th>
+            <th class="text-right">Aksi</th>
+          </tr>
+        </thead>
+        <tbody>
+          {{range .Sessions}}
+          <tr>
+            <td data-label="User">
+              <a class="font-medium text-panel-accent hover:underline" href="/admin/users/{{.Username}}">{{.Username}}</a>
+              {{if .IsCurrent}}<div class="mt-1"><span class="panel-badge-blue">Sesi ini</span></div>{{end}}
+            </td>
+            <td data-label="Role"><span class="panel-badge-slate capitalize">{{.Role}}</span></td>
+            <td data-label="IP"><span class="font-mono text-xs text-panel-text">{{if .IP}}{{.IP}}{{else}}—{{end}}</span></td>
+            <td data-label="Perangkat"><span class="text-sm text-panel-text">{{.Client}}</span></td>
+            <td data-label="Login"><span class="text-sm text-panel-muted">{{.LoginAt}}</span></td>
+            <td data-label="Terakhir Aktif"><span class="text-sm text-panel-muted">{{.LastSeenAt}}</span></td>
+            <td data-label="Kedaluwarsa"><span class="text-sm text-panel-muted">{{.ExpiresAt}}</span></td>
+            <td data-label="Aksi" class="text-right">
+              <form method="post" action="/admin/sessions/logout" class="inline-flex" data-confirm="Paksa logout sesi {{.Username}}?">
+                <input type="hidden" name="csrf_token" value="{{$.CSRF}}">
+                <input type="hidden" name="username" value="{{.Username}}">
+                <button class="panel-btn-danger px-3 py-1.5" type="submit">Paksa Logout</button>
+              </form>
+            </td>
+          </tr>
+          {{else}}
+          <tr>
+            <td class="py-8 text-center text-sm text-panel-muted" colspan="8">Tidak ada sesi aktif.</td>
+          </tr>
+          {{end}}
+        </tbody>
+      </table>
+    </div>
+  </section>
+</div>
+{{end}}

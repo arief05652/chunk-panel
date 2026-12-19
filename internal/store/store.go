@@ -9,8 +9,9 @@ import (
 )
 
 var (
-	ErrNotFound = errors.New("not found")
-	ErrConflict = errors.New("already exists")
+	ErrNotFound      = errors.New("not found")
+	ErrConflict      = errors.New("already exists")
+	ErrSessionActive = errors.New("session active")
 )
 
 type Store struct {
@@ -211,18 +212,118 @@ type Session struct {
 	TokenHash string
 	UserID    int64
 	CSRF      string
+	IP        string
+	UserAgent string
+	LastSeen  time.Time
+	CreatedAt string
 	ExpiresAt time.Time
 }
 
-func (s *Store) CreateSession(ctx context.Context, tokenHash string, userID int64, csrf string, expires time.Time) error {
-	if _, err := s.db.ExecContext(ctx, `DELETE FROM sessions WHERE expires_at <= ?`, time.Now().Unix()); err != nil {
+type ActiveSession struct {
+	TokenHash string
+	UserID    int64
+	Username  string
+	Role      string
+	IP        string
+	UserAgent string
+	LastSeen  time.Time
+	CreatedAt string
+	ExpiresAt time.Time
+}
+
+// CreateSession membuat sesi tunggal per user. Gagal dengan ErrSessionActive jika masih ada sesi aktif.
+func (s *Store) CreateSession(ctx context.Context, tokenHash string, userID int64, csrf string, expires time.Time, ip, userAgent string) error {
+	now := time.Now().Unix()
+	tx, err := s.db.BeginTx(ctx, nil)
+	if err != nil {
 		return err
 	}
-	_, err := s.db.ExecContext(ctx,
-		`INSERT INTO sessions (token_hash, user_id, csrf_token, expires_at) VALUES (?, ?, ?, ?)`,
-		tokenHash, userID, csrf, expires.Unix(),
-	)
+	defer tx.Rollback()
+	if _, err := tx.ExecContext(ctx, `DELETE FROM sessions WHERE expires_at <= ?`, now); err != nil {
+		return err
+	}
+	var existing int
+	err = tx.QueryRowContext(ctx, `SELECT 1 FROM sessions WHERE user_id = ? LIMIT 1`, userID).Scan(&existing)
+	if err == nil {
+		return ErrSessionActive
+	}
+	if err != sql.ErrNoRows {
+		return err
+	}
+	if _, err := tx.ExecContext(ctx,
+		`INSERT INTO sessions (token_hash, user_id, csrf_token, expires_at, ip, user_agent, last_seen) VALUES (?, ?, ?, ?, ?, ?, ?)`,
+		tokenHash, userID, csrf, expires.Unix(), ip, userAgent, now,
+	); err != nil {
+		if strings.Contains(err.Error(), "UNIQUE constraint failed") {
+			return ErrSessionActive
+		}
+		return err
+	}
+	return tx.Commit()
+}
+
+func scanActiveSession(row rowScanner) (ActiveSession, error) {
+	var sess ActiveSession
+	var expires, lastSeen int64
+	if err := row.Scan(&sess.TokenHash, &sess.UserID, &sess.Username, &sess.Role, &sess.IP, &sess.UserAgent, &sess.CreatedAt, &expires, &lastSeen); err != nil {
+		return ActiveSession{}, err
+	}
+	sess.ExpiresAt = time.Unix(expires, 0)
+	if lastSeen > 0 {
+		sess.LastSeen = time.Unix(lastSeen, 0)
+	}
+	return sess, nil
+}
+
+func (s *Store) ActiveSessionByUser(ctx context.Context, userID int64, now time.Time) (ActiveSession, error) {
+	sess, err := scanActiveSession(s.db.QueryRowContext(ctx, `
+		SELECT s.token_hash, s.user_id, u.username, u.role, s.ip, s.user_agent, s.created_at, s.expires_at, s.last_seen
+		FROM sessions s
+		JOIN users u ON u.id = s.user_id
+		WHERE s.user_id = ? AND s.expires_at > ?`, userID, now.Unix()))
+	if errors.Is(err, sql.ErrNoRows) {
+		return ActiveSession{}, ErrNotFound
+	}
+	return sess, err
+}
+
+func (s *Store) ListActiveSessions(ctx context.Context, now time.Time) ([]ActiveSession, error) {
+	rows, err := s.db.QueryContext(ctx, `
+		SELECT s.token_hash, s.user_id, u.username, u.role, s.ip, s.user_agent, s.created_at, s.expires_at, s.last_seen
+		FROM sessions s
+		JOIN users u ON u.id = s.user_id
+		WHERE s.expires_at > ?
+		ORDER BY u.username`, now.Unix())
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var out []ActiveSession
+	for rows.Next() {
+		sess, err := scanActiveSession(rows)
+		if err != nil {
+			return nil, err
+		}
+		out = append(out, sess)
+	}
+	return out, rows.Err()
+}
+
+func (s *Store) TouchSession(ctx context.Context, tokenHash string, now time.Time) error {
+	_, err := s.db.ExecContext(ctx, `UPDATE sessions SET last_seen = ? WHERE token_hash = ?`, now.Unix(), tokenHash)
 	return err
+}
+
+func (s *Store) DeleteSessionByUserID(ctx context.Context, userID int64) (bool, error) {
+	res, err := s.db.ExecContext(ctx, `DELETE FROM sessions WHERE user_id = ?`, userID)
+	if err != nil {
+		return false, err
+	}
+	n, err := res.RowsAffected()
+	if err != nil {
+		return false, err
+	}
+	return n > 0, nil
 }
 
 func (s *Store) SessionUser(ctx context.Context, tokenHash string, now time.Time) (User, Session, error) {
@@ -230,15 +331,16 @@ func (s *Store) SessionUser(ctx context.Context, tokenHash string, now time.Time
 	var expires int64
 	var u User
 	var disabled int
+	var lastSeen int64
 	err := s.db.QueryRowContext(ctx, `
-		SELECT s.token_hash, s.user_id, s.csrf_token, s.expires_at,
+		SELECT s.token_hash, s.user_id, s.csrf_token, s.expires_at, s.ip, s.user_agent, s.last_seen, s.created_at,
 		       u.id, u.username, u.password_hash, u.role, u.disabled,
 		       u.ram_mb, u.cpu_percent, u.disk_mb, u.max_databases, u.max_tasks, u.db_password_enc, u.created_at
 		FROM sessions s
 		JOIN users u ON u.id = s.user_id
 		WHERE s.token_hash = ?`, tokenHash,
 	).Scan(
-		&sess.TokenHash, &sess.UserID, &sess.CSRF, &expires,
+		&sess.TokenHash, &sess.UserID, &sess.CSRF, &expires, &sess.IP, &sess.UserAgent, &lastSeen, &sess.CreatedAt,
 		&u.ID, &u.Username, &u.PasswordHash, &u.Role, &disabled,
 		&u.RAMMB, &u.CPUPercent, &u.DiskMB, &u.MaxDatabases, &u.MaxTasks, &u.DBPasswordEnc, &u.CreatedAt,
 	)
@@ -250,6 +352,9 @@ func (s *Store) SessionUser(ctx context.Context, tokenHash string, now time.Time
 	}
 	u.Disabled = disabled != 0
 	sess.ExpiresAt = time.Unix(expires, 0)
+	if lastSeen > 0 {
+		sess.LastSeen = time.Unix(lastSeen, 0)
+	}
 	if !sess.ExpiresAt.After(now) {
 		_ = s.DeleteSession(ctx, tokenHash)
 		return User{}, Session{}, ErrNotFound

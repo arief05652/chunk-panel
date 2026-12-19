@@ -19,6 +19,8 @@ type fakeRunner struct {
 	journalOutput string
 	findmntOutput string
 	findmntErr    error
+	sqlOutput     string
+	outputs       map[string]string
 }
 
 func (f *fakeRunner) RunSQL(_ context.Context, name, input string, args ...string) (string, error) {
@@ -27,7 +29,7 @@ func (f *fakeRunner) RunSQL(_ context.Context, name, input string, args ...strin
 	if f.failPrefix != "" && strings.HasPrefix(call, f.failPrefix) {
 		return "", errors.New("gagal disengaja")
 	}
-	return "", nil
+	return f.sqlOutput, nil
 }
 
 func (f *fakeRunner) Run(_ context.Context, name string, args ...string) (string, error) {
@@ -53,6 +55,11 @@ func (f *fakeRunner) Run(_ context.Context, name string, args ...string) (string
 			return "", f.findmntErr
 		}
 		return f.findmntOutput, nil
+	}
+	for prefix, out := range f.outputs {
+		if strings.HasPrefix(call, prefix) {
+			return out, nil
+		}
 	}
 	return "", nil
 }
@@ -355,5 +362,183 @@ func TestRemoveUserAndDropDatabaseUser(t *testing.T) {
 	}
 	if len(runner.sqlCalls) == 0 || !strings.Contains(runner.sqlCalls[len(runner.sqlCalls)-1], "DROP USER IF EXISTS 'cp_alice'@'localhost'") {
 		t.Fatalf("SQL drop user salah: %v", runner.sqlCalls)
+	}
+}
+
+func TestFreezeAndUnfreezeUser(t *testing.T) {
+	runner := &fakeRunner{}
+	m := NewManager(t.TempDir(), runner)
+	if err := m.FreezeUser(context.Background(), "alice"); err != nil {
+		t.Fatalf("FreezeUser: %v", err)
+	}
+	if err := m.UnfreezeUser(context.Background(), "alice"); err != nil {
+		t.Fatalf("UnfreezeUser: %v", err)
+	}
+	joined := strings.Join(runner.calls, "\n")
+	for _, want := range []string{
+		"systemctl freeze hosting-alice.slice",
+		"systemctl thaw hosting-alice.slice",
+	} {
+		if !strings.Contains(joined, want) {
+			t.Errorf("runner tidak memanggil %q:\n%s", want, joined)
+		}
+	}
+}
+
+func TestRemoveUserCleansLeftoverUnitsAndFiles(t *testing.T) {
+	root := t.TempDir()
+	runner := &fakeRunner{userExists: true}
+	m := NewManager(root, runner)
+	m.unitDir = t.TempDir()
+	m.configDir = t.TempDir()
+	m.phpRunDir = t.TempDir()
+	write := func(path string) {
+		if err := os.MkdirAll(filepath.Dir(path), 0o755); err != nil {
+			t.Fatal(err)
+		}
+		if err := os.WriteFile(path, []byte("x"), 0o644); err != nil {
+			t.Fatal(err)
+		}
+	}
+	write(filepath.Join(m.unitDir, "hosting-alice.slice"))
+	write(filepath.Join(m.unitDir, "hosting-app-alice-toko.service"))
+	write(filepath.Join(m.unitDir, "hosting-php-alice-8.3.service"))
+	write(filepath.Join(m.configDir, "apps", "alice", "toko.sh"))
+	write(filepath.Join(m.configDir, "php", "alice", "8.3", "php-fpm.conf"))
+	write(filepath.Join(m.phpRunDir, "alice-8.3.sock"))
+	write(filepath.Join(m.phpRunDir, "alice.sock"))
+	home := filepath.Join(root, "alice")
+	write(filepath.Join(home, "sites", "blog", "index.php"))
+	if err := m.RemoveUser(context.Background(), "alice"); err != nil {
+		t.Fatalf("RemoveUser: %v", err)
+	}
+	joined := strings.Join(runner.calls, "\n")
+	for _, want := range []string{
+		"systemctl disable --now hosting-php-alice-8.3.service",
+		"systemctl disable --now hosting-app-alice-toko.service",
+		"userdel web_alice",
+		"systemctl daemon-reload",
+	} {
+		if !strings.Contains(joined, want) {
+			t.Errorf("RemoveUser tidak memanggil %q:\n%s", want, joined)
+		}
+	}
+	for _, path := range []string{
+		filepath.Join(m.unitDir, "hosting-alice.slice"),
+		filepath.Join(m.unitDir, "hosting-app-alice-toko.service"),
+		filepath.Join(m.unitDir, "hosting-php-alice-8.3.service"),
+		filepath.Join(m.configDir, "apps", "alice"),
+		filepath.Join(m.configDir, "php", "alice"),
+		filepath.Join(m.phpRunDir, "alice-8.3.sock"),
+		filepath.Join(m.phpRunDir, "alice.sock"),
+		home,
+	} {
+		if _, err := os.Stat(path); !os.IsNotExist(err) {
+			t.Errorf("path harus terhapus %s: %v", path, err)
+		}
+	}
+}
+
+func TestDropAllUserDatabasesDropsOnlyPrefix(t *testing.T) {
+	runner := &fakeRunner{sqlOutput: "cp_alice_toko\ncp_alice_blog\ncp_bob_toko\nmysql\n"}
+	m := NewManager(t.TempDir(), runner)
+	if err := m.DropAllUserDatabases(context.Background(), "alice"); err != nil {
+		t.Fatalf("DropAllUserDatabases: %v", err)
+	}
+	if len(runner.sqlCalls) < 2 {
+		t.Fatalf("SQL calls kurang: %v", runner.sqlCalls)
+	}
+	last := runner.sqlCalls[len(runner.sqlCalls)-1]
+	for _, want := range []string{"DROP DATABASE IF EXISTS `cp_alice_toko`", "DROP DATABASE IF EXISTS `cp_alice_blog`"} {
+		if !strings.Contains(last, want) {
+			t.Errorf("SQL tidak memuat %q:\n%s", want, last)
+		}
+	}
+	if strings.Contains(last, "cp_bob_toko") || strings.Contains(last, "mysql") {
+		t.Fatalf("database user lain tidak boleh dihapus:\n%s", last)
+	}
+}
+
+func TestRuntimeAdminCommandsAndVersions(t *testing.T) {
+	root := t.TempDir()
+	nvmDir := filepath.Join(root, "nvm")
+	uvDir := filepath.Join(root, "uv")
+	runner := &fakeRunner{outputs: map[string]string{
+		"/usr/local/bin/uv --version": "uv 0.9.5 (abc)\n",
+	}}
+	m := NewManager(root, runner)
+	m.nvmDir = nvmDir
+	m.uvPythonDir = uvDir
+	if err := os.MkdirAll(nvmDir, 0o755); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join(nvmDir, "package.json"), []byte(`{"version":"0.40.1"}`), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	uv, nvm := m.RuntimeToolVersions(context.Background())
+	if uv != "0.9.5" || nvm != "0.40.1" {
+		t.Fatalf("tool versions = %q %q", uv, nvm)
+	}
+	if err := m.InstallRuntime(context.Background(), "node", "22"); err != nil {
+		t.Fatalf("InstallRuntime node: %v", err)
+	}
+	if err := m.InstallRuntime(context.Background(), "python", "3.13"); err != nil {
+		t.Fatalf("InstallRuntime python: %v", err)
+	}
+	if err := m.InstallRuntime(context.Background(), "python", "3.13;rm"); err == nil {
+		t.Fatal("versi Python invalid harus ditolak")
+	}
+	if err := m.InstallRuntime(context.Background(), "node", "22.1.0.1"); err == nil {
+		t.Fatal("versi Node invalid harus ditolak")
+	}
+	joined := strings.Join(runner.calls, "\n")
+	for _, want := range []string{
+		"env NVM_DIR=" + nvmDir + " bash -c",
+		"python install 3.13",
+		"chmod -R a+rX " + uvDir,
+	} {
+		if !strings.Contains(joined, want) {
+			t.Errorf("runner tidak memuat %q:\n%s", want, joined)
+		}
+	}
+	if err := m.UpdateRuntimeTool(context.Background(), "uv"); err != nil {
+		t.Fatalf("UpdateRuntimeTool uv: %v", err)
+	}
+	if err := m.UpdateRuntimeTool(context.Background(), "nvm"); err != nil {
+		t.Fatalf("UpdateRuntimeTool nvm: %v", err)
+	}
+	joined = strings.Join(runner.calls, "\n")
+	for _, want := range []string{"/usr/local/bin/uv self update", "raw.githubusercontent.com/nvm-sh/nvm/master/install.sh"} {
+		if !strings.Contains(joined, want) {
+			t.Errorf("update tool tidak memanggil %q:\n%s", want, joined)
+		}
+	}
+}
+
+func TestUninstallRuntimeNodeAndPython(t *testing.T) {
+	root := t.TempDir()
+	nvmDir := filepath.Join(root, "nvm")
+	binDir := filepath.Join(nvmDir, "versions", "node", "v22.1.0", "bin")
+	if err := os.MkdirAll(binDir, 0o755); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join(binDir, "node"), []byte("#!/bin/sh\n"), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	runner := &fakeRunner{}
+	m := NewManager(root, runner)
+	m.nvmDir = nvmDir
+	m.uvPythonDir = filepath.Join(root, "uv")
+	if err := m.UninstallRuntime(context.Background(), "node", "22"); err != nil {
+		t.Fatalf("UninstallRuntime node: %v", err)
+	}
+	if err := m.UninstallRuntime(context.Background(), "python", "3.13"); err != nil {
+		t.Fatalf("UninstallRuntime python: %v", err)
+	}
+	joined := strings.Join(runner.calls, "\n")
+	for _, want := range []string{"nvm uninstall", "22.1.0", "python uninstall 3.13"} {
+		if !strings.Contains(joined, want) {
+			t.Errorf("uninstall tidak memuat %q:\n%s", want, joined)
+		}
 	}
 }

@@ -195,3 +195,10 @@ func (s *Store) SetAppStatus(ctx context.Context, id int64, status string) error
 	_, err := s.db.ExecContext(ctx, `UPDATE apps SET status = ? WHERE id = ?`, status, id)
 	return err
 }
+
+func (s *Store) CountAppsByRuntimeVersion(ctx context.Context, runtime, version string) (int, error) {
+	var n int
+	err := s.db.QueryRowContext(ctx,
+		`SELECT COUNT(*) FROM apps WHERE runtime = ? AND runtime_version = ?`, runtime, version).Scan(&n)
+	return n, err
+}

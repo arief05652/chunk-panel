@@ -94,7 +94,11 @@ func discoverPHPBinaries() map[string]string {
 }
 
 func discoverNodeBinDirs() map[string]string {
-	root := "/opt/nvm/versions/node"
+	return discoverNodeBinDirsIn("/opt/nvm")
+}
+
+func discoverNodeBinDirsIn(nvmDir string) map[string]string {
+	root := filepath.Join(nvmDir, "versions", "node")
 	entries, err := os.ReadDir(root)
 	if err != nil {
 		return nil
@@ -130,7 +134,10 @@ func discoverNodeBinDirs() map[string]string {
 }
 
 func discoverPythonBinDirs() map[string]string {
-	root := "/opt/uv/python"
+	return discoverPythonBinDirsIn("/opt/uv/python")
+}
+
+func discoverPythonBinDirsIn(root string) map[string]string {
 	entries, err := os.ReadDir(root)
 	if err != nil {
 		return nil

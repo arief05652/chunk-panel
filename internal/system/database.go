@@ -112,3 +112,32 @@ func (m *Manager) DropDatabase(ctx context.Context, username, label string) erro
 	sql := fmt.Sprintf("DROP DATABASE IF EXISTS %s;\nFLUSH PRIVILEGES;\n", db)
 	return m.runMariaDB(ctx, sql)
 }
+
+// DropAllUserDatabases menghapus semua database MariaDB dengan prefix cp_<username>_.
+func (m *Manager) DropAllUserDatabases(ctx context.Context, username string) error {
+	if err := validate.Username(username); err != nil {
+		return err
+	}
+	sr, ok := m.runner.(SQLRunner)
+	if !ok {
+		return errors.New("runner tidak mendukung SQL stdin")
+	}
+	out, err := sr.RunSQL(ctx, "mariadb", "SHOW DATABASES;\n", "--batch", "--skip-column-names")
+	if err != nil {
+		return fmt.Errorf("mariadb: %w", err)
+	}
+	prefix := "cp_" + username + "_"
+	var sql strings.Builder
+	for _, line := range strings.Split(out, "\n") {
+		name := strings.TrimSpace(line)
+		if !strings.HasPrefix(name, prefix) || strings.ContainsAny(name, "`\x00\r\n") {
+			continue
+		}
+		fmt.Fprintf(&sql, "DROP DATABASE IF EXISTS %s;\n", quoteIdent(name))
+	}
+	if sql.Len() == 0 {
+		return nil
+	}
+	sql.WriteString("FLUSH PRIVILEGES;\n")
+	return m.runMariaDB(ctx, sql.String())
+}

@@ -11,6 +11,7 @@ export function initPanel() {
   initFileDialogs();
   initSubdomainCheck();
   initRuntimeVersionSelect();
+  initRuntimeJobWait();
   initSiteTypeToggle();
   initSecretToggle();
 }
@@ -30,6 +31,38 @@ function initSiteTypeToggle() {
     typeSelect.addEventListener("change", sync);
     sync();
   });
+}
+
+function initRuntimeJobWait() {
+  const el = document.querySelector("[data-runtime-job]");
+  if (!el || el.dataset.running !== "true") return;
+  const message = el.querySelector("[data-runtime-job-message]");
+  const poll = async () => {
+    try {
+      const res = await fetch("/admin/runtimes/status", {
+        cache: "no-store",
+        credentials: "same-origin",
+        headers: { Accept: "application/json" },
+      });
+      if (res.ok) {
+        const contentType = res.headers.get("content-type") || "";
+        if (!contentType.includes("application/json")) {
+          window.location.href = "/login";
+          return;
+        }
+        const data = await res.json();
+        if (message && data.message) message.textContent = data.message;
+        if (!data.running) {
+          window.location.href = "/admin/runtimes";
+          return;
+        }
+      }
+    } catch {
+      // Coba lagi selama job berjalan.
+    }
+    window.setTimeout(poll, 2000);
+  };
+  window.setTimeout(poll, 1000);
 }
 
 function initRuntimeVersionSelect() {

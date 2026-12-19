@@ -60,6 +60,10 @@ type HostingManager interface {
 	DisablePHPVersion(ctx context.Context, username, version string) error
 	ApplyApp(ctx context.Context, username, label, workdir, command string, port int, runtime, runtimeVersion string) error
 	RuntimeVersions() system.RuntimeVersions
+	RuntimeToolVersions(ctx context.Context) (uvVersion, nvmVersion string)
+	InstallRuntime(ctx context.Context, runtime, version string) error
+	UninstallRuntime(ctx context.Context, runtime, version string) error
+	UpdateRuntimeTool(ctx context.Context, tool string) error
 	StartApp(ctx context.Context, username, label string) error
 	StopApp(ctx context.Context, username, label string) error
 	RestartApp(ctx context.Context, username, label string) error
@@ -72,6 +76,9 @@ type HostingManager interface {
 	DropDatabase(ctx context.Context, username, label string) error
 	DropDatabaseUser(ctx context.Context, username string) error
 	RemoveUser(ctx context.Context, username string) error
+	FreezeUser(ctx context.Context, username string) error
+	UnfreezeUser(ctx context.Context, username string) error
+	DropAllUserDatabases(ctx context.Context, username string) error
 }
 
 type Server struct {
@@ -86,6 +93,7 @@ type Server struct {
 	updateBin        string
 	updateConfig     string
 	checkLatest      func(context.Context) (releaseInfo, error)
+	checkLatestURL   func(context.Context, string) (releaseInfo, error)
 	startUpdate      func(bin, configPath, logPath string) error
 	dnsConflict      func(ctx context.Context, domain, label string) (bool, error)
 	phpSocket        func(username, version string) string
@@ -98,6 +106,9 @@ type Server struct {
 	phpMyAdminRoot   string
 	phpMyAdminSocket string
 	assetVersion     string
+	disconnectSFTP   func(username string)
+	runtimeMu        sync.Mutex
+	runtimeJob       *runtimeJobState
 }
 
 type ssoToken struct {
@@ -217,6 +228,10 @@ type pageData struct {
 	FormRuntimeVersion string
 	AdminSites         []adminSiteView
 	TargetSites        []adminSiteView
+	Sessions           []sessionView
+	CurrentSession     *sessionView
+	TargetSession      *sessionView
+	Runtime            runtimeView
 	FilesPath          string
 	DiskBar            int
 	Databases          []databaseView
@@ -271,6 +286,7 @@ type adminUserView struct {
 	store.User
 	Usage         usageView
 	DatabaseCount int
+	Session       *sessionView
 }
 
 type adminSummary struct {
@@ -349,6 +365,7 @@ func NewWithFiles(cfg config.Config, st *store.Store, hosting HostingManager, fm
 		updateBin:        defaultUpdateBin,
 		updateConfig:     defaultUpdateConfig,
 		checkLatest:      fetchLatestRelease,
+		checkLatestURL:   fetchLatestReleaseURL,
 		startUpdate:      startUpdateScript,
 		dnsConflict:      defaultDNSConflict,
 		phpSocket:        func(username, version string) string { return system.PHPSocketPath(username, version) },
@@ -412,6 +429,13 @@ func NewWithFiles(cfg config.Config, st *store.Store, hosting HostingManager, fm
 	engine.GET("/admin", s.withAdmin(s.handleAdminHome))
 	engine.GET("/admin/users", s.withAdmin(s.handleAdminUsers))
 	engine.GET("/admin/sites", s.withAdmin(s.handleAdminSites))
+	engine.GET("/admin/sessions", s.withAdmin(s.handleAdminSessions))
+	engine.POST("/admin/sessions/logout", s.withAdmin(s.handleAdminSessionLogout))
+	engine.GET("/admin/runtimes", s.withAdmin(s.handleAdminRuntimes))
+	engine.POST("/admin/runtimes/install", s.withAdmin(s.handleAdminRuntimeInstall))
+	engine.POST("/admin/runtimes/uninstall", s.withAdmin(s.handleAdminRuntimeUninstall))
+	engine.POST("/admin/runtimes/update", s.withAdmin(s.handleAdminRuntimeUpdate))
+	engine.GET("/admin/runtimes/status", s.withAdmin(s.handleAdminRuntimeStatus))
 	engine.POST("/admin/users", s.withAdmin(s.handleAdminUserCreate))
 	engine.GET("/admin/users/:username", s.withAdmin(s.handleAdminUserDetail))
 	engine.POST("/admin/users/:username/limits", s.withAdmin(s.handleAdminUserLimits))
@@ -446,6 +470,8 @@ func parseTemplates() (map[string]*template.Template, error) {
 		"admin_users":     {"templates/layout.html", "templates/admin_users.html"},
 		"admin_user":      {"templates/layout.html", "templates/admin_user.html"},
 		"admin_sites":     {"templates/layout.html", "templates/admin_sites.html"},
+		"admin_sessions":  {"templates/layout.html", "templates/admin_sessions.html"},
+		"admin_runtimes":  {"templates/layout.html", "templates/admin_runtimes.html"},
 		"admin_update":    {"templates/layout.html", "templates/admin_update.html"},
 	}
 	out := make(map[string]*template.Template, len(pages))
@@ -483,6 +509,16 @@ func securityHeaders(c *gin.Context) {
 		c.Header("Strict-Transport-Security", "max-age=31536000; includeSubDomains")
 	}
 	c.Next()
+}
+
+func (s *Server) SetSFTPDisconnect(fn func(username string)) {
+	s.disconnectSFTP = fn
+}
+
+func (s *Server) disconnectUserSFTP(username string) {
+	if s.disconnectSFTP != nil {
+		s.disconnectSFTP(username)
+	}
 }
 
 func (s *Server) SetVersion(v string) {
@@ -620,6 +656,15 @@ func (s *Server) handleLoginPost(c *gin.Context) {
 		s.renderLogin(c, http.StatusUnauthorized, "Username atau password salah.", username)
 		return
 	}
+	now := s.now()
+	if active, err := s.store.ActiveSessionByUser(c.Request.Context(), user.ID, now); err == nil {
+		s.renderLogin(c, http.StatusConflict, activeSessionMessage(active), username)
+		return
+	} else if !errors.Is(err, store.ErrNotFound) {
+		log.Printf("cek sesi aktif %s: %v", username, err)
+		c.String(http.StatusInternalServerError, "internal error")
+		return
+	}
 	s.loginLimiter.success(username)
 
 	token, err := auth.NewToken()
@@ -634,8 +679,20 @@ func (s *Server) handleLoginPost(c *gin.Context) {
 		c.String(http.StatusInternalServerError, "internal error")
 		return
 	}
-	expires := time.Now().Add(sessionTTL)
-	if err := s.store.CreateSession(c.Request.Context(), auth.HashToken(token), user.ID, csrf, expires); err != nil {
+	expires := now.Add(sessionTTL)
+	userAgent := c.Request.UserAgent()
+	if len(userAgent) > 255 {
+		userAgent = userAgent[:255]
+	}
+	if err := s.store.CreateSession(c.Request.Context(), auth.HashToken(token), user.ID, csrf, expires, ip, userAgent); err != nil {
+		if errors.Is(err, store.ErrSessionActive) {
+			if active, findErr := s.store.ActiveSessionByUser(c.Request.Context(), user.ID, now); findErr == nil {
+				s.renderLogin(c, http.StatusConflict, activeSessionMessage(active), username)
+				return
+			}
+			s.renderLogin(c, http.StatusConflict, "Akun ini sedang dipakai di perangkat lain. Logout dulu di perangkat tersebut.", username)
+			return
+		}
 		log.Printf("simpan session: %v", err)
 		c.String(http.StatusInternalServerError, "internal error")
 		return
@@ -737,13 +794,20 @@ func (s *Server) lookupSession(r *http.Request) (store.User, store.Session, bool
 		return store.User{}, store.Session{}, false
 	}
 	tokenHash := auth.HashToken(cookie.Value)
-	user, sess, err := s.store.SessionUser(r.Context(), tokenHash, time.Now())
+	now := s.now()
+	user, sess, err := s.store.SessionUser(r.Context(), tokenHash, now)
 	if err != nil {
 		return store.User{}, store.Session{}, false
 	}
 	if user.Disabled {
 		_ = s.store.DeleteSession(r.Context(), tokenHash)
 		return store.User{}, store.Session{}, false
+	}
+	if sess.LastSeen.IsZero() || now.Sub(sess.LastSeen) >= 30*time.Second {
+		if err := s.store.TouchSession(r.Context(), tokenHash, now); err != nil {
+			log.Printf("update last_seen session: %v", err)
+		}
+		sess.LastSeen = now
 	}
 	return user, sess, true
 }
@@ -818,13 +882,14 @@ func (s *Server) handleAPIUsage(c *gin.Context) {
 func (s *Server) handleAccount(c *gin.Context, user store.User, sess store.Session) {
 	host, port := s.sftpHostPort()
 	s.render(c, http.StatusOK, "account", pageData{
-		Title:    "Akun",
-		User:     &user,
-		CSRF:     sess.CSRF,
-		Active:   "account",
-		SFTPHost: host,
-		SFTPPort: port,
-		Quota:    formatBytes(int64(user.DiskMB) << 20),
+		Title:          "Akun",
+		User:           &user,
+		CSRF:           sess.CSRF,
+		Active:         "account",
+		SFTPHost:       host,
+		SFTPPort:       port,
+		Quota:          formatBytes(int64(user.DiskMB) << 20),
+		CurrentSession: sessionViewFromCurrent(user, sess),
 	})
 }
 
@@ -934,6 +999,15 @@ func (s *Server) collectAdminData(ctx context.Context) ([]adminUserView, adminSu
 		return nil, adminSummary{}, err
 	}
 	summary := summarizeUsers(users)
+	activeSessions, err := s.store.ListActiveSessions(ctx, s.now())
+	if err != nil {
+		return nil, adminSummary{}, err
+	}
+	sessionByUser := map[int64]*sessionView{}
+	for _, item := range activeSessions {
+		view := sessionViewFromActive(item, "")
+		sessionByUser[item.UserID] = &view
+	}
 	sites, err := s.store.ListAllSites(ctx)
 	if err != nil {
 		return nil, adminSummary{}, err
@@ -959,7 +1033,7 @@ func (s *Server) collectAdminData(ctx context.Context) ([]adminUserView, adminSu
 			dbCount = 0
 		}
 		view, raw := s.buildUsageViewRaw(ctx, u)
-		views = append(views, adminUserView{User: u, Usage: view, DatabaseCount: dbCount})
+		views = append(views, adminUserView{User: u, Usage: view, DatabaseCount: dbCount, Session: sessionByUser[u.ID]})
 		summary.DatabaseUsed += dbCount
 		summary.DatabaseMax += u.MaxDatabases
 		ramLimit += int64(u.RAMMB) << 20
@@ -1217,16 +1291,35 @@ func (s *Server) handleAdminUserStatus(c *gin.Context, current store.User, sess 
 		return
 	}
 	ctx := c.Request.Context()
-	if err := s.store.SetDisabled(ctx, target.Username, disable); err != nil {
-		log.Printf("set disabled %s: %v", target.Username, err)
-		c.String(http.StatusInternalServerError, "internal error")
-		return
-	}
 	if disable {
+		if err := s.store.SetDisabled(ctx, target.Username, true); err != nil {
+			log.Printf("set disabled %s: %v", target.Username, err)
+			c.String(http.StatusInternalServerError, "internal error")
+			return
+		}
 		s.invalidateSSOTokens(target.ID)
+		s.disconnectUserSFTP(target.Username)
 		if err := s.store.DeleteSessionsForUser(ctx, target.ID); err != nil {
 			log.Printf("hapus session user %s: %v", target.Username, err)
 			c.String(http.StatusInternalServerError, "internal error")
+			return
+		}
+		if err := s.hosting.FreezeUser(ctx, target.Username); err != nil {
+			_ = s.store.SetDisabled(ctx, target.Username, false)
+			log.Printf("freeze user %s: %v", target.Username, err)
+			s.renderAdminUser(c, current, sess, target, http.StatusInternalServerError, "Gagal membekukan proses user: "+err.Error())
+			return
+		}
+	} else {
+		if err := s.store.SetDisabled(ctx, target.Username, false); err != nil {
+			log.Printf("aktifkan %s: %v", target.Username, err)
+			c.String(http.StatusInternalServerError, "internal error")
+			return
+		}
+		if err := s.hosting.UnfreezeUser(ctx, target.Username); err != nil {
+			_ = s.store.SetDisabled(ctx, target.Username, true)
+			log.Printf("unfreeze user %s: %v", target.Username, err)
+			s.renderAdminUser(c, current, sess, target, http.StatusInternalServerError, "Gagal mencairkan proses user: "+err.Error())
 			return
 		}
 	}
@@ -1246,6 +1339,16 @@ func (s *Server) handleAdminUserDelete(c *gin.Context, current store.User, sess 
 		return
 	}
 	ctx := c.Request.Context()
+	s.disconnectUserSFTP(target.Username)
+	_ = s.hosting.UnfreezeUser(ctx, target.Username)
+	var cleanupErrors []string
+	addErr := func(step string, err error) {
+		if err == nil {
+			return
+		}
+		log.Printf("%s %s: %v", step, target.Username, err)
+		cleanupErrors = append(cleanupErrors, step+": "+err.Error())
+	}
 	apps, err := s.store.ListAppsByUser(ctx, target.ID)
 	if err != nil {
 		log.Printf("list app %s: %v", target.Username, err)
@@ -1253,32 +1356,14 @@ func (s *Server) handleAdminUserDelete(c *gin.Context, current store.User, sess 
 		return
 	}
 	for _, app := range apps {
-		if err := s.hosting.DisableApp(ctx, target.Username, app.Label); err != nil {
-			log.Printf("disable app %s/%s: %v", target.Username, app.Label, err)
-		}
+		addErr("stop app "+app.Label, s.hosting.DisableApp(ctx, target.Username, app.Label))
 	}
-	databases, err := s.store.ListDatabasesByUser(ctx, target.ID)
-	if err != nil {
-		log.Printf("list database %s: %v", target.Username, err)
-		c.String(http.StatusInternalServerError, "internal error")
-		return
-	}
-	for _, db := range databases {
-		if err := s.hosting.DropDatabase(ctx, target.Username, db.Label); err != nil {
-			log.Printf("hapus database %s: %v", db.DBName, err)
-			s.renderAdminUser(c, current, sess, target, http.StatusInternalServerError, "Gagal menghapus database user: "+err.Error())
-			return
-		}
-	}
-	if err := s.hosting.DisablePHP(ctx, target.Username); err != nil {
-		log.Printf("disable php %s: %v", target.Username, err)
-	}
-	if err := s.hosting.DropDatabaseUser(ctx, target.Username); err != nil {
-		log.Printf("hapus akun database %s: %v", target.Username, err)
-	}
-	if err := s.hosting.RemoveUser(ctx, target.Username); err != nil {
-		log.Printf("hapus user %s: %v", target.Username, err)
-		s.renderAdminUser(c, current, sess, target, http.StatusInternalServerError, "Gagal menghapus user: "+err.Error())
+	addErr("hapus database", s.hosting.DropAllUserDatabases(ctx, target.Username))
+	addErr("hapus akun database", s.hosting.DropDatabaseUser(ctx, target.Username))
+	addErr("hapus PHP", s.hosting.DisablePHP(ctx, target.Username))
+	addErr("hapus user sistem", s.hosting.RemoveUser(ctx, target.Username))
+	if len(cleanupErrors) > 0 {
+		s.renderAdminUser(c, current, sess, target, http.StatusInternalServerError, "Gagal menghapus tuntas: "+strings.Join(cleanupErrors, "; ")+". Perbaiki error lalu ulangi hapus.")
 		return
 	}
 	if err := s.store.DeleteUser(ctx, target.Username); err != nil {
@@ -1315,6 +1400,13 @@ func (s *Server) renderAdminUser(c *gin.Context, current store.User, sess store.
 	if err != nil {
 		log.Printf("list situs %s: %v", target.Username, err)
 	}
+	var targetSession *sessionView
+	if active, sessionErr := s.store.ActiveSessionByUser(c.Request.Context(), target.ID, s.now()); sessionErr == nil {
+		view := sessionViewFromActive(active, sess.TokenHash)
+		targetSession = &view
+	} else if !errors.Is(sessionErr, store.ErrNotFound) {
+		log.Printf("cek sesi %s: %v", target.Username, sessionErr)
+	}
 	s.render(c, status, "admin_user", pageData{
 		Title:         "User " + target.Username,
 		User:          &current,
@@ -1325,6 +1417,7 @@ func (s *Server) renderAdminUser(c *gin.Context, current store.User, sess store.
 		UsageView:     s.buildUsageView(c.Request.Context(), target),
 		TargetDBCount: dbCount,
 		TargetSites:   s.adminSiteViews(c.Request.Context(), sites),
+		TargetSession: targetSession,
 	})
 }
 

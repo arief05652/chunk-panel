@@ -1,0 +1,160 @@
+{{define "content"}}
+<div class="space-y-5">
+  {{if .Error}}<p class="panel-alert-error">{{.Error}}</p>{{end}}
+  {{if .Runtime.Job}}
+  <div class="panel-alert-{{if .Runtime.Job.Error}}error{{else if .Runtime.Job.Running}}info{{else}}success{{end}}" data-runtime-job data-running="{{if .Runtime.Job.Running}}true{{else}}false{{end}}">
+    <p class="font-medium" data-runtime-job-message>{{.Runtime.Job.Message}}</p>
+    <p class="mt-1 text-xs">Aksi: {{.Runtime.Job.Action}}{{if .Runtime.Job.StartedAt}} · mulai {{.Runtime.Job.StartedAt}}{{end}}{{if .Runtime.Job.FinishedAt}} · selesai {{.Runtime.Job.FinishedAt}}{{end}}</p>
+    {{if .Runtime.Job.Running}}<p class="mt-1 text-xs">Halaman akan reload otomatis setelah proses selesai.</p>{{end}}
+  </div>
+  {{end}}
+
+  <section class="panel-card p-4 sm:p-6">
+    <div class="flex flex-wrap items-start justify-between gap-3">
+      <div>
+        <p class="text-xs font-semibold uppercase tracking-wider text-panel-accent">Admin</p>
+        <h2 class="mt-1 text-xl font-bold text-panel-text">Kelola Runtime</h2>
+        <p class="mt-1 max-w-3xl text-sm text-panel-muted">Install atau hapus versi Node.js (nvm) dan Python (uv), serta update tool nvm/uv. Versi baru otomatis muncul di dropdown form Aplikasi.</p>
+      </div>
+    </div>
+    {{if .Runtime.UpdateError}}<p class="panel-alert-warning mt-4">{{.Runtime.UpdateError}}</p>{{end}}
+  </section>
+
+  <section class="grid grid-cols-1 gap-5 xl:grid-cols-2">
+    <article class="panel-card p-4 sm:p-6">
+      <div class="flex flex-wrap items-start justify-between gap-3">
+        <div>
+          <h2 class="text-lg font-semibold text-panel-text">uv</h2>
+          <p class="mt-1 text-sm text-panel-muted">Tool pengelola Python system-wide di <span class="font-mono">/opt/uv/python</span>.</p>
+        </div>
+        {{if .Runtime.UVUpdate}}<span class="panel-badge-blue">Update tersedia</span>{{else if .Runtime.UVLatest}}<span class="panel-badge-green">Sudah terbaru</span>{{else}}<span class="panel-badge-slate">Status tidak diketahui</span>{{end}}
+      </div>
+      <dl class="mt-4 grid grid-cols-2 gap-3 text-sm">
+        <div class="rounded-lg border border-panel-border bg-panel-subtle p-4">
+          <dt class="text-panel-muted">Terpasang</dt>
+          <dd class="mt-1 text-lg font-semibold text-panel-text">{{if .Runtime.UVVersion}}{{.Runtime.UVVersion}}{{else}}—{{end}}</dd>
+        </div>
+        <div class="rounded-lg border border-panel-border bg-panel-subtle p-4">
+          <dt class="text-panel-muted">Terbaru</dt>
+          <dd class="mt-1 text-lg font-semibold text-panel-text">{{if .Runtime.UVLatest}}{{.Runtime.UVLatest}}{{else}}—{{end}}</dd>
+        </div>
+      </dl>
+      <form method="post" action="/admin/runtimes/update" class="mt-4" data-confirm="Update uv ke versi terbaru?">
+        <input type="hidden" name="csrf_token" value="{{.CSRF}}">
+        <input type="hidden" name="tool" value="uv">
+        <button class="panel-btn-primary" type="submit">Update uv</button>
+      </form>
+    </article>
+
+    <article class="panel-card p-4 sm:p-6">
+      <div class="flex flex-wrap items-start justify-between gap-3">
+        <div>
+          <h2 class="text-lg font-semibold text-panel-text">nvm</h2>
+          <p class="mt-1 text-sm text-panel-muted">Node Version Manager system-wide di <span class="font-mono">/opt/nvm</span>.</p>
+        </div>
+        {{if .Runtime.NVMUpdate}}<span class="panel-badge-blue">Update tersedia</span>{{else if .Runtime.NVMLatest}}<span class="panel-badge-green">Sudah terbaru</span>{{else}}<span class="panel-badge-slate">Status tidak diketahui</span>{{end}}
+      </div>
+      <dl class="mt-4 grid grid-cols-2 gap-3 text-sm">
+        <div class="rounded-lg border border-panel-border bg-panel-subtle p-4">
+          <dt class="text-panel-muted">Terpasang</dt>
+          <dd class="mt-1 text-lg font-semibold text-panel-text">{{if .Runtime.NVMVersion}}{{.Runtime.NVMVersion}}{{else}}—{{end}}</dd>
+        </div>
+        <div class="rounded-lg border border-panel-border bg-panel-subtle p-4">
+          <dt class="text-panel-muted">Terbaru</dt>
+          <dd class="mt-1 text-lg font-semibold text-panel-text">{{if .Runtime.NVMLatest}}{{.Runtime.NVMLatest}}{{else}}—{{end}}</dd>
+        </div>
+      </dl>
+      <form method="post" action="/admin/runtimes/update" class="mt-4" data-confirm="Update nvm ke versi terbaru?">
+        <input type="hidden" name="csrf_token" value="{{.CSRF}}">
+        <input type="hidden" name="tool" value="nvm">
+        <button class="panel-btn-primary" type="submit">Update nvm</button>
+      </form>
+    </article>
+  </section>
+
+  <section class="grid grid-cols-1 gap-5 xl:grid-cols-2">
+    <article class="panel-card p-4 sm:p-6">
+      <h2 class="text-lg font-semibold text-panel-text">Node.js</h2>
+      <p class="mt-1 text-sm text-panel-muted">Install versi baru via <span class="font-mono">nvm install</span>. Contoh: <span class="font-mono">24</span> atau <span class="font-mono">22.12.0</span>.</p>
+      <form method="post" action="/admin/runtimes/install" class="mt-4 flex flex-col gap-3 sm:flex-row sm:items-end">
+        <input type="hidden" name="csrf_token" value="{{.CSRF}}">
+        <input type="hidden" name="runtime" value="node">
+        <label class="panel-label flex-1">
+          Versi Node.js
+          <input class="panel-input" type="text" name="version" value="{{.Runtime.FormNodeVersion}}" placeholder="contoh: 24" autocomplete="off" required>
+        </label>
+        <button class="panel-btn-primary h-[38px] shrink-0" type="submit">Install Node.js</button>
+      </form>
+      <div class="mt-5">
+        <p class="text-sm font-medium text-panel-text">Versi terpasang</p>
+        <div class="mt-2 flex flex-wrap gap-2">
+          {{range .Runtime.Versions.Node}}
+          <span class="inline-flex items-center gap-2 rounded-lg border border-panel-border bg-panel-subtle px-3 py-1.5 text-sm font-medium text-panel-text">
+            Node {{.}}
+            <form method="post" action="/admin/runtimes/uninstall" class="inline-flex" data-confirm="Hapus Node.js versi {{.}}?">
+              <input type="hidden" name="csrf_token" value="{{$.CSRF}}">
+              <input type="hidden" name="runtime" value="node">
+              <input type="hidden" name="version" value="{{.}}">
+              <button class="text-xs font-medium text-red-600 hover:underline dark:text-red-300" type="submit">Hapus</button>
+            </form>
+          </span>
+          {{else}}
+          <p class="text-sm text-panel-muted">Belum ada Node.js terpasang.</p>
+          {{end}}
+        </div>
+      </div>
+    </article>
+
+    <article class="panel-card p-4 sm:p-6">
+      <h2 class="text-lg font-semibold text-panel-text">Python</h2>
+      <p class="mt-1 text-sm text-panel-muted">Install versi baru via <span class="font-mono">uv python install</span>. Contoh: <span class="font-mono">3.13</span> atau <span class="font-mono">3.13.1</span>.</p>
+      <form method="post" action="/admin/runtimes/install" class="mt-4 flex flex-col gap-3 sm:flex-row sm:items-end">
+        <input type="hidden" name="csrf_token" value="{{.CSRF}}">
+        <input type="hidden" name="runtime" value="python">
+        <label class="panel-label flex-1">
+          Versi Python
+          <input class="panel-input" type="text" name="version" value="{{.Runtime.FormPyVersion}}" placeholder="contoh: 3.13" autocomplete="off" required>
+        </label>
+        <button class="panel-btn-primary h-[38px] shrink-0" type="submit">Install Python</button>
+      </form>
+      <div class="mt-5">
+        <p class="text-sm font-medium text-panel-text">Versi terpasang</p>
+        <div class="mt-2 flex flex-wrap gap-2">
+          {{range .Runtime.Versions.Python}}
+          <span class="inline-flex items-center gap-2 rounded-lg border border-panel-border bg-panel-subtle px-3 py-1.5 text-sm font-medium text-panel-text">
+            Python {{.}}
+            <form method="post" action="/admin/runtimes/uninstall" class="inline-flex" data-confirm="Hapus Python versi {{.}}?">
+              <input type="hidden" name="csrf_token" value="{{$.CSRF}}">
+              <input type="hidden" name="runtime" value="python">
+              <input type="hidden" name="version" value="{{.}}">
+              <button class="text-xs font-medium text-red-600 hover:underline dark:text-red-300" type="submit">Hapus</button>
+            </form>
+          </span>
+          {{else}}
+          <p class="text-sm text-panel-muted">Belum ada Python terpasang.</p>
+          {{end}}
+        </div>
+      </div>
+    </article>
+  </section>
+
+  <section class="panel-card p-4 sm:p-6">
+    <h2 class="text-lg font-semibold text-panel-text">PHP Terpasang</h2>
+    <p class="mt-1 text-sm text-panel-muted">Versi PHP mengikuti package repo distro. Install/hapus PHP lewat package manager server.</p>
+    <div class="mt-3 flex flex-wrap gap-2">
+      {{range .Runtime.Versions.PHP}}
+      <span class="panel-badge-blue">PHP {{.}}</span>
+      {{else}}
+      <span class="text-sm text-panel-muted">Belum ada PHP-FPM terdeteksi.</span>
+      {{end}}
+    </div>
+  </section>
+
+  {{if .Runtime.Log}}
+  <section class="panel-card p-4 sm:p-6">
+    <h2 class="text-lg font-semibold text-panel-text">Log Runtime</h2>
+    <pre class="mt-3 max-h-80 overflow-auto rounded-lg bg-slate-950 p-4 text-xs leading-relaxed text-slate-100">{{.Runtime.Log}}</pre>
+  </section>
+  {{end}}
+</div>
+{{end}}

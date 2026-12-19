@@ -8,16 +8,20 @@ Rencana lengkap: [PLAN.md](PLAN.md). Status: [PROGRESS.md](PROGRESS.md).
 
 ## Status
 
-Fase 1–6 dan Fase 8 selesai; Fase 7 hampir lengkap: installer otomatis package runtime + Cloudflare Tunnel/DNS, updater, uninstaller. Release terbaru: `v0.8.1`; tinggal uji installer di VM fresh.
+Fase 1–6 dan Fase 8 selesai; Fase 7 hampir lengkap: installer otomatis package runtime + Cloudflare Tunnel/DNS, updater, uninstaller. Release terbaru: `v0.9.0`; tinggal uji installer di VM fresh.
 
 Fitur utama:
 
 - Login admin/user, session + CSRF, monitoring RAM/CPU/disk/tasks per user (auto-refresh 5 detik di dashboard, fallback cgroup v2). Admin bisa mengatur limit `TasksMax` per user (32–4096).
-- Admin hanya mengelola user, kuota, monitoring, domain & situs (`/admin/sites`), dan update panel; fitur hosting hanya untuk role user.
+- Satu akun hanya boleh punya satu sesi aktif; login baru ditolak sampai logout. Admin punya halaman **Sesi Aktif** (`/admin/sessions`) dengan info IP, perangkat, waktu login, dan tombol paksa logout. CLI darurat: `sudo chunk-panel admin logout --username <user>`.
+- Admin hanya mengelola user, kuota, monitoring, domain & situs (`/admin/sites`), sesi aktif (`/admin/sessions`), runtime (`/admin/runtimes`), dan update panel; fitur hosting hanya untuk role user.
+- Nonaktifkan user akan membekukan proses lewat `systemctl freeze hosting-<user>.slice`; web/SFTP/login ditolak, data tetap tersimpan. Aktifkan kembali menjalankan `systemctl thaw`.
+- Hapus user membersihkan total: semua database MariaDB `cp_<user>_*` + akun DB, unit app/PHP, slice, config, socket, home, OS user, sesi, dan record panel.
 - OS user `web_<username>`, home `/home/hosting/<username>`, systemd slice `hosting-<username>.slice`.
 - File manager `/files` responsive + dark mode, dan SFTP embedded port `2222`.
 - Site static/PHP di `/sites` dengan label `<label>.chunk.my.id`; pilih versi PHP-FPM per situs (default 8.2–8.5), cek ketersediaan subdomain real-time.
-- App Node/Python di `/apps`: port `30000–39999`, systemd unit per app, pilih versi Node via nvm (20/22/24) atau Python via uv (3.11/3.12/3.13), start/stop/restart/log, reverse proxy + WebSocket.
+- App Node/Python di `/apps`: port `30000–39999`, systemd unit per app, pilih versi Node via nvm atau Python via uv, start/stop/restart/log, reverse proxy + WebSocket.
+- Admin dapat mengelola runtime di `/admin/runtimes`: install/hapus versi Node.js atau Python, serta update tool uv/nvm langsung dari web dengan job background.
 - Database MariaDB di `/databases`: kuota per user dari admin, akun `cp_<username>`, database `cp_<username>_<label>`, dan phpMyAdmin auto-login di `db.chunk.my.id`.
 - Host router: `panel.chunk.my.id` ke panel; `<label>.chunk.my.id` ke site/app; `db.chunk.my.id` ke phpMyAdmin; host asing/reserved/tak terdaftar 404.
 - Installer otomatis: preflight, PHP multi-versi (Ondrej PPA / deb.sury.org), Node via nvm system-wide, Python via uv, cloudflared, Cloudflare Tunnel/DNS via API token, updater CLI + UI admin `/admin/update`, uninstaller, release GitHub Actions.
@@ -162,10 +166,10 @@ Password dibaca dari stdin. Di terminal diminta dua kali tanpa echo; di pipe/scr
 
 ## Install, Update, Uninstall
 
-### Install v0.8.1
+### Install v0.9.0
 
 ```bash
-curl -fsSL -o install.sh https://raw.githubusercontent.com/arief05652/chunk-panel/v0.8.1/install.sh
+curl -fsSL -o install.sh https://raw.githubusercontent.com/arief05652/chunk-panel/v0.9.0/install.sh
 sudo bash install.sh --check
 sudo bash install.sh
 ```
@@ -199,7 +203,7 @@ Installer sekarang otomatis:
 
 Opsi utama: `--check`, `--upgrade`, `--uninstall`, `--yes`, `--domain`, `--panel-host`, `--http-addr`, `--sftp-port`, `--version`, `--cf-api-token`, `--reconfigure-tunnel`, `--force-dns`, `--admin-user`, `--php/--no-php`, `--node/--no-node`, `--python/--no-python`, `--node-version`.
 
-Env: `CHUNK_PANEL_VERSION` (default `v0.8.1`), `CF_API_TOKEN`, `ADMIN_USERNAME`, `WHATSAPP_NUMBER`, `NODE_MAJOR`, `PHP_VERSIONS`, `NODE_VERSIONS`, `PYTHON_VERSIONS`, `CHUNK_PANEL_REPO`.
+Env: `CHUNK_PANEL_VERSION` (default `v0.9.0`), `CF_API_TOKEN`, `ADMIN_USERNAME`, `WHATSAPP_NUMBER`, `NODE_MAJOR`, `PHP_VERSIONS`, `NODE_VERSIONS`, `PYTHON_VERSIONS`, `CHUNK_PANEL_REPO`.
 
 Izin API token Cloudflare: **Account: Cloudflare Tunnel: Edit**, **Zone: DNS: Edit**, **Zone: Zone: Read**. Token API harus **API Token** Cloudflare (format baru `cfut_`/`cfat_` atau format lama 40 karakter), bukan Global API Key. Installer juga menerima **Tunnel Token** Cloudflare (base64 JSON berisi `a`/`t`/`s`, biasanya dari dashboard **Install connector**): token itu hanya dipakai untuk menjalankan `cloudflared`, sedangkan ingress/DNS publik harus diatur manual di dashboard Cloudflare. Token hanya dipakai saat install, tidak ditulis ke config/log. State tunnel non-rahasia di `/etc/hosting-panel/cloudflare.env`; token tunnel di `/etc/cloudflared/tunnel.env` mode `0600`. Saat `--upgrade`, token tidak diminta lagi jika tunnel sudah tersimpan.
 
@@ -226,7 +230,7 @@ Dari SSH:
 ```bash
 sudo chunk-panel update --check
 sudo chunk-panel update --yes
-sudo chunk-panel update --version v0.8.1 --yes
+sudo chunk-panel update --version v0.9.0 --yes
 sudo chunk-panel update --dry-run
 ```
 
@@ -433,7 +437,7 @@ Local run: set `DATA_DIR` dan `HOSTING_ROOT` ke folder yang bisa ditulis, atau p
 Butuh root + `useradd` + `systemctl`. Jalankan sebagai root di server, atau uji di VM Ubuntu/Debian.
 
 **Preflight installer gagal di cek systemd**
-Pastikan systemd PID 1 (`cat /proc/1/comm` = `systemd`) dan `/run/systemd/system` ada. Installer `v0.8.1` sudah memakai cek direktori yang benar.
+Pastikan systemd PID 1 (`cat /proc/1/comm` = `systemd`) dan `/run/systemd/system` ada. Installer `v0.9.0` sudah memakai cek direktori yang benar.
 
 **Tidak mau ketik token di command line**
 Jalankan `sudo bash install.sh` biasa, lalu paste token saat installer meminta. Input tidak ditampilkan dan tidak disimpan. Jangan taruh token di `.bashrc`.
@@ -461,6 +465,18 @@ Buka menu **Domain & Situs** (`/admin/sites`). Ringkasan jumlah domain ada di da
 
 **App 502 atau tidak mau jalan**
 Cek `systemctl status hosting-app-<user>-<label>.service`, `journalctl -u hosting-app-<user>-<label>.service -n 100`, script `/etc/hosting-panel/apps/<user>/<label>.sh`, workdir, dan start command. Pastikan app listen di `HOST=127.0.0.1` dan `PORT` dari environment.
+
+**Akun terkunci karena sesi aktif di perangkat lain**
+Logout dari perangkat tersebut, atau admin membuka menu **Sesi Aktif** (`/admin/sessions`) lalu klik **Paksa Logout**. Jika admin sendiri terkunci, jalankan di server: `sudo chunk-panel admin logout --username <user>` atau reset password admin.
+
+**User nonaktif / freeze**
+User nonaktif tetap tercatat dan domainnya muncul di `/admin/sites` dengan status pemilik nonaktif. Proses dibekukan dengan `systemctl freeze hosting-<user>.slice`. Untuk mencairkan manual: `sudo systemctl thaw hosting-<user>.slice`.
+
+**Install/update runtime dari web**
+Buka **Runtime** (`/admin/runtimes`). Install Node.js/Python baru, hapus versi yang tidak dipakai, atau update uv/nvm. Proses berjalan background; log ada di `/var/lib/hosting-panel/runtime.log`. Jika tombol uninstall ditolak, versi masih dipakai aplikasi atau merupakan versi terakhir.
+
+**Hapus user gagal sebagian**
+Hapus user bersifat idempotent. Jika muncul pesan "Gagal menghapus tuntas", perbaiki error yang tertulis (mis. MariaDB mati) lalu ulangi hapus; data yang sudah terhapus aman dilewati.
 
 **Port 8080 sudah dipakai**
 Set `HTTP_ADDR=127.0.0.1:8081`, lalu restart.

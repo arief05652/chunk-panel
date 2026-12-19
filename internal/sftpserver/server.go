@@ -158,8 +158,9 @@ type Server struct {
 	sshConfig *ssh.ServerConfig
 	limiter   *loginLimiter
 
-	mu    sync.Mutex
-	conns map[net.Conn]struct{}
+	mu        sync.Mutex
+	conns     map[net.Conn]struct{}
+	userConns map[string]map[net.Conn]struct{}
 }
 
 func New(dataDir string, st *store.Store, fm *files.Manager) (*Server, error) {
@@ -171,10 +172,11 @@ func New(dataDir string, st *store.Store, fm *files.Manager) (*Server, error) {
 		return nil, err
 	}
 	s := &Server{
-		store:   st,
-		files:   fm,
-		limiter: newLoginLimiter(maxLoginAttempts, loginWindow),
-		conns:   map[net.Conn]struct{}{},
+		store:     st,
+		files:     fm,
+		limiter:   newLoginLimiter(maxLoginAttempts, loginWindow),
+		conns:     map[net.Conn]struct{}{},
+		userConns: map[string]map[net.Conn]struct{}{},
 	}
 	cfg := &ssh.ServerConfig{
 		ServerVersion:    "SSH-2.0-ChunkPanel",
@@ -223,6 +225,40 @@ func (s *Server) untrack(conn net.Conn) {
 	s.mu.Lock()
 	delete(s.conns, conn)
 	s.mu.Unlock()
+}
+
+func (s *Server) registerUserConn(username string, conn net.Conn) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	if s.userConns[username] == nil {
+		s.userConns[username] = map[net.Conn]struct{}{}
+	}
+	s.userConns[username][conn] = struct{}{}
+}
+
+func (s *Server) unregisterUserConn(username string, conn net.Conn) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	if set := s.userConns[username]; set != nil {
+		delete(set, conn)
+		if len(set) == 0 {
+			delete(s.userConns, username)
+		}
+	}
+}
+
+// DisconnectUser menutup semua koneksi SFTP milik user, misalnya saat user dinonaktifkan.
+func (s *Server) DisconnectUser(username string) {
+	s.mu.Lock()
+	var conns []net.Conn
+	for conn := range s.userConns[username] {
+		conns = append(conns, conn)
+	}
+	delete(s.userConns, username)
+	s.mu.Unlock()
+	for _, conn := range conns {
+		_ = conn.Close()
+	}
 }
 
 func (s *Server) closeConns() {
@@ -294,6 +330,8 @@ func (s *Server) handleConn(ctx context.Context, conn net.Conn) {
 	if username == "" {
 		return
 	}
+	s.registerUserConn(username, conn)
+	defer s.unregisterUserConn(username, conn)
 	for {
 		select {
 		case <-ctx.Done():

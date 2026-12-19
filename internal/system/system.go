@@ -62,19 +62,23 @@ func (ExecRunner) RunSQL(ctx context.Context, name, input string, args ...string
 }
 
 type Manager struct {
-	hostingRoot     string
-	unitDir         string
-	configDir       string
-	phpRunDir       string
-	cgroupRoot      string
-	phpBinaries     func() map[string]string
-	runtimeVersions func() RuntimeVersions
-	runtimeBinDir   func(runtime, version string) (string, error)
-	waitSocket      func(string, time.Duration) error
-	runner          Runner
-	mu              sync.Mutex
-	samples         map[string]cpuSample
-	now             func() time.Time
+	hostingRoot      string
+	unitDir          string
+	configDir        string
+	phpRunDir        string
+	cgroupRoot       string
+	phpBinaries      func() map[string]string
+	runtimeVersions  func() RuntimeVersions
+	runtimeBinDir    func(runtime, version string) (string, error)
+	nvmDir           string
+	uvPythonDir      string
+	uvBinary         string
+	defaultNodeMajor string
+	waitSocket       func(string, time.Duration) error
+	runner           Runner
+	mu               sync.Mutex
+	samples          map[string]cpuSample
+	now              func() time.Time
 }
 
 type cpuSample struct {
@@ -87,18 +91,22 @@ func NewManager(hostingRoot string, runner Runner) *Manager {
 		runner = ExecRunner{}
 	}
 	return &Manager{
-		hostingRoot:     hostingRoot,
-		unitDir:         "/etc/systemd/system",
-		configDir:       "/etc/hosting-panel",
-		phpRunDir:       "/run/hosting-php",
-		cgroupRoot:      "/sys/fs/cgroup",
-		phpBinaries:     discoverPHPBinaries,
-		runtimeVersions: discoverRuntimeVersions,
-		runtimeBinDir:   resolveRuntimeBinDir,
-		waitSocket:      waitUnixSocket,
-		runner:          runner,
-		samples:         map[string]cpuSample{},
-		now:             time.Now,
+		hostingRoot:      hostingRoot,
+		unitDir:          "/etc/systemd/system",
+		configDir:        "/etc/hosting-panel",
+		phpRunDir:        "/run/hosting-php",
+		cgroupRoot:       "/sys/fs/cgroup",
+		phpBinaries:      discoverPHPBinaries,
+		runtimeVersions:  discoverRuntimeVersions,
+		runtimeBinDir:    resolveRuntimeBinDir,
+		nvmDir:           "/opt/nvm",
+		uvPythonDir:      "/opt/uv/python",
+		uvBinary:         "/usr/local/bin/uv",
+		defaultNodeMajor: "24",
+		waitSocket:       waitUnixSocket,
+		runner:           runner,
+		samples:          map[string]cpuSample{},
+		now:              time.Now,
 	}
 }
 
@@ -307,7 +315,61 @@ func (m *Manager) ProvisionUser(ctx context.Context, username string) error {
 	return nil
 }
 
-// RemoveUser menghapus slice, konfigurasi, home, dan OS user milik user panel.
+func isMissingUnitError(err error) bool {
+	if err == nil {
+		return false
+	}
+	msg := strings.ToLower(err.Error())
+	return strings.Contains(msg, "not loaded") || strings.Contains(msg, "not found") || strings.Contains(msg, "not-found") || strings.Contains(msg, "no such file")
+}
+
+// FreezeUser membekukan seluruh proses user lewat systemd slice.
+func (m *Manager) FreezeUser(ctx context.Context, username string) error {
+	if err := validate.Username(username); err != nil {
+		return err
+	}
+	slice := SliceName(username)
+	if _, err := m.runner.Run(ctx, "systemctl", "freeze", slice); err == nil {
+		return nil
+	} else if isMissingUnitError(err) {
+		return nil
+	}
+	if _, err := m.runner.Run(ctx, "systemctl", "stop", slice); err != nil && !isMissingUnitError(err) {
+		return fmt.Errorf("freeze user %s: %w", username, err)
+	}
+	return nil
+}
+
+// UnfreezeUser mencairkan proses user dan menyalakan kembali service yang sebelumnya berhenti.
+func (m *Manager) UnfreezeUser(ctx context.Context, username string) error {
+	if err := validate.Username(username); err != nil {
+		return err
+	}
+	slice := SliceName(username)
+	if _, err := m.runner.Run(ctx, "systemctl", "thaw", slice); err == nil {
+		return nil
+	} else if isMissingUnitError(err) {
+		return nil
+	}
+	_, _ = m.runner.Run(ctx, "systemctl", "start", slice)
+	entries, _ := os.ReadDir(m.unitDir)
+	appPrefix := "hosting-app-" + username + "-"
+	phpPrefix := "hosting-php-" + username + "-"
+	for _, entry := range entries {
+		name := entry.Name()
+		if entry.IsDir() || !strings.HasSuffix(name, ".service") {
+			continue
+		}
+		if strings.HasPrefix(name, appPrefix) || strings.HasPrefix(name, phpPrefix) {
+			if _, err := m.runner.Run(ctx, "systemctl", "start", name); err != nil && !isMissingUnitError(err) {
+				return fmt.Errorf("start service %s: %w", name, err)
+			}
+		}
+	}
+	return nil
+}
+
+// RemoveUser menghapus slice, unit app/PHP, konfigurasi, socket, home, dan OS user milik user panel.
 func (m *Manager) RemoveUser(ctx context.Context, username string) error {
 	if err := validate.Username(username); err != nil {
 		return err
@@ -316,11 +378,26 @@ func (m *Manager) RemoveUser(ctx context.Context, username string) error {
 	slice := SliceName(username)
 	_, _ = m.runner.Run(ctx, "systemctl", "stop", slice)
 	_ = m.DisablePHP(ctx, username)
+
+	entries, _ := os.ReadDir(m.unitDir)
+	appPrefix := "hosting-app-" + username + "-"
+	for _, entry := range entries {
+		name := entry.Name()
+		if entry.IsDir() || !strings.HasPrefix(name, appPrefix) || !strings.HasSuffix(name, ".service") {
+			continue
+		}
+		_, _ = m.runner.Run(ctx, "systemctl", "disable", "--now", name)
+		_ = os.Remove(filepath.Join(m.unitDir, name))
+	}
 	_ = os.Remove(filepath.Join(m.unitDir, slice))
 	_ = os.RemoveAll(filepath.Join(m.configDir, "php", username))
 	_ = os.RemoveAll(filepath.Join(m.configDir, "apps", username))
-	_ = os.Remove(filepath.Join(m.phpRunDir, username+".sock"))
-	_ = os.Remove(filepath.Join(m.phpRunDir, username+".pid"))
+	for _, pattern := range []string{username + ".sock", username + ".pid", username + "-*.sock", username + "-*.pid"} {
+		matches, _ := filepath.Glob(filepath.Join(m.phpRunDir, pattern))
+		for _, path := range matches {
+			_ = os.Remove(path)
+		}
+	}
 	if _, err := m.runner.Run(ctx, "id", "-u", osName); err == nil {
 		if _, err := m.runner.Run(ctx, "userdel", osName); err != nil {
 			return fmt.Errorf("hapus OS user %s: %w", osName, err)

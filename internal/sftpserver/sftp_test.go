@@ -404,3 +404,34 @@ func TestSFTPRateLimitConnection(t *testing.T) {
 		t.Logf("error rate limit: %v", err)
 	}
 }
+
+func TestDisconnectUserClosesActiveSFTP(t *testing.T) {
+	env := newSFTPTestEnv(t, nil)
+	sshConn, err := dialSFTP(t, env.addr, "alice", "password123")
+	if err != nil {
+		t.Fatalf("login gagal: %v", err)
+	}
+	defer sshConn.Close()
+	client, err := psftp.NewClient(sshConn)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer client.Close()
+	if _, err := client.Getwd(); err != nil {
+		t.Fatalf("Getwd awal: %v", err)
+	}
+	env.srv.DisconnectUser("alice")
+	done := make(chan error, 1)
+	go func() {
+		_, err := client.Getwd()
+		done <- err
+	}()
+	select {
+	case err := <-done:
+		if err == nil {
+			t.Fatal("koneksi SFTP user yang diputus harus gagal")
+		}
+	case <-time.After(3 * time.Second):
+		t.Fatal("koneksi SFTP tidak tertutup setelah DisconnectUser")
+	}
+}

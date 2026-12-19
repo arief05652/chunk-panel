@@ -45,7 +45,11 @@ type updateView struct {
 }
 
 func fetchLatestRelease(ctx context.Context) (releaseInfo, error) {
-	req, err := http.NewRequestWithContext(ctx, http.MethodGet, latestReleaseURL, nil)
+	return fetchLatestReleaseURL(ctx, latestReleaseURL)
+}
+
+func fetchLatestReleaseURL(ctx context.Context, url string) (releaseInfo, error) {
+	req, err := http.NewRequestWithContext(ctx, http.MethodGet, url, nil)
 	if err != nil {
 		return releaseInfo{}, err
 	}
