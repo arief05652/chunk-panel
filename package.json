@@ -4,8 +4,8 @@
   "scripts": {
     "build:css": "tailwindcss -i ./internal/web/src/app.css -o ./internal/web/static/style.css --minify",
     "dev:css": "tailwindcss -i ./internal/web/src/app.css -o ./internal/web/static/style.css --watch",
-    "build:js": "esbuild ./internal/web/src/app.js --bundle --minify --format=iife --target=es2020 --outfile=./internal/web/static/app.js",
-    "dev:js": "esbuild ./internal/web/src/app.js --bundle --format=iife --target=es2020 --outfile=./internal/web/static/app.js --watch"
+    "build:js": "esbuild ./internal/web/src/app.js ./internal/web/src/editor.js --bundle --minify --format=iife --target=es2020 --outdir=./internal/web/static",
+    "dev:js": "esbuild ./internal/web/src/app.js ./internal/web/src/editor.js --bundle --format=iife --target=es2020 --outdir=./internal/web/static --watch"
   },
   "devDependencies": {
     "@tailwindcss/cli": "^4.3.5",
@@ -13,6 +13,16 @@
     "tailwindcss": "^4.3.5"
   },
   "dependencies": {
+    "@codemirror/lang-css": "^6.3.1",
+    "@codemirror/lang-html": "^6.4.12",
+    "@codemirror/lang-javascript": "^6.2.5",
+    "@codemirror/lang-json": "^6.0.2",
+    "@codemirror/lang-markdown": "^6.5.3",
+    "@codemirror/lang-php": "^6.0.2",
+    "@codemirror/lang-python": "^6.2.1",
+    "@codemirror/lang-sql": "^6.10.0",
+    "@codemirror/lang-xml": "^6.1.0",
+    "codemirror": "^6.0.2",
     "motion": "^15.0.3"
   }
 }

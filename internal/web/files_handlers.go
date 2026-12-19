@@ -30,6 +30,13 @@ type fileEntryView struct {
 	Kind  string
 }
 
+type fileTreeNode struct {
+	Name string `json:"name"`
+	Path string `json:"path"`
+	Type string `json:"type"`
+	Kind string `json:"kind"`
+}
+
 func fileKind(entry files.Entry) string {
 	if entry.IsDir {
 		return "folder"
@@ -216,6 +223,40 @@ func (s *Server) handleFiles(c *gin.Context, user store.User, sess store.Session
 		return
 	}
 	s.renderFiles(c, user, sess, http.StatusOK, p, "")
+}
+
+func (s *Server) handleFilesTree(c *gin.Context, user store.User, _ store.Session) {
+	clean, err := files.CleanPath(c.Query("path"))
+	if err != nil {
+		c.JSON(http.StatusBadRequest, gin.H{"error": fileErrorMessage(err)})
+		return
+	}
+	entries, err := s.files.List(user.Username, clean)
+	if err != nil {
+		status := http.StatusBadRequest
+		if os.IsNotExist(err) {
+			status = http.StatusNotFound
+		}
+		c.JSON(status, gin.H{"error": fileErrorMessage(err)})
+		return
+	}
+	nodes := make([]fileTreeNode, 0, len(entries))
+	for _, entry := range entries {
+		typ := "file"
+		kind := fileKind(entry)
+		if entry.IsDir {
+			typ = "dir"
+			kind = "dir"
+		}
+		nodes = append(nodes, fileTreeNode{
+			Name: entry.Name,
+			Path: entry.Path,
+			Type: typ,
+			Kind: kind,
+		})
+	}
+	c.Header("Cache-Control", "no-store")
+	c.JSON(http.StatusOK, gin.H{"path": clean, "entries": nodes})
 }
 
 func (s *Server) handleFilesMkdir(c *gin.Context, user store.User, sess store.Session) {

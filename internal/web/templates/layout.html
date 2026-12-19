@@ -6,6 +6,7 @@
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>{{.Title}} — Chunk Panel</title>
   <script src="/static/theme.js?v={{.AssetVersion}}"></script>
+  <link rel="icon" type="image/png" href="/static/logo.png?v={{.AssetVersion}}">
   <link rel="stylesheet" href="/static/style.css?v={{.AssetVersion}}">
 </head>
 <body class="{{if .IsLanding}}landing-body antialiased{{else}}panel-body{{end}}">
@@ -14,11 +15,8 @@
   <header class="fixed inset-x-0 top-0 z-50 border-b border-white/5 bg-[#09090b]/80 backdrop-blur-xl transition-all duration-300" data-site-header>
     <div class="mx-auto flex h-16 max-w-7xl items-center justify-between gap-4 px-4 sm:px-6 lg:px-8">
       <a class="group flex shrink-0 items-center gap-2.5" href="/">
-        <span class="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl bg-gradient-to-br from-stone-100 to-stone-400 text-sm font-bold text-slate-950 shadow-[0_0_20px_-10px_rgba(255,255,255,0.45)]">C</span>
-        <span class="flex flex-col leading-none">
-          <span class="whitespace-nowrap text-sm font-semibold tracking-tight text-white">Chunk Panel</span>
-          <span class="mt-1 hidden whitespace-nowrap text-[10px] uppercase tracking-[0.22em] text-slate-500 sm:block">Hosting OS</span>
-        </span>
+        <img class="h-9 w-9 shrink-0 object-contain" src="/static/logo.png?v={{.AssetVersion}}" alt="">
+        <span class="whitespace-nowrap text-sm font-semibold tracking-tight text-white">Chunk Panel</span>
       </a>
       <nav class="hidden items-center gap-7 text-sm text-slate-400 md:flex">
         <a class="transition hover:text-white" href="#fitur">Fitur</a>
@@ -43,7 +41,7 @@
     <div data-sidebar-overlay hidden class="fixed inset-0 z-30 bg-slate-900/50 backdrop-blur-sm lg:hidden"></div>
     <aside data-sidebar data-open="false" class="fixed inset-y-0 left-0 z-40 flex w-64 flex-col border-r border-panel-border bg-panel-surface">
       <div class="flex h-16 items-center gap-3 border-b border-panel-border px-5">
-        <span class="flex h-9 w-9 items-center justify-center rounded-lg bg-gradient-to-br from-stone-100 to-stone-400 text-sm font-bold text-stone-950">C</span>
+        <img class="h-9 w-9 shrink-0 object-contain" src="/static/logo.png?v={{.AssetVersion}}" alt="">
         <div class="min-w-0">
           <p class="text-sm font-semibold text-panel-text">Chunk Panel</p>
           <p class="truncate text-xs text-panel-muted">Hosting control panel</p>
@@ -133,7 +131,7 @@
               <h1 class="truncate text-base font-semibold text-panel-text">{{.Title}}</h1>
             </div>
           </div>
-          <div class="flex items-center gap-1.5 sm:gap-2">
+          <div class="flex shrink-0 items-center gap-1.5 sm:gap-2">
             <button type="button" data-theme-toggle aria-pressed="false" class="inline-flex h-9 w-9 cursor-pointer items-center justify-center gap-2 rounded-lg border border-panel-border bg-panel-surface px-3 text-xs font-medium text-panel-muted shadow-sm transition hover:bg-panel-subtle hover:text-panel-text focus:outline-none focus:ring-2 focus:ring-panel-accent/30 active:scale-95 sm:w-auto" aria-label="Ganti mode terang atau gelap" title="Ganti tema">
               <svg class="h-4 w-4 dark:hidden" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true"><path stroke-linecap="round" stroke-linejoin="round" d="M21.752 15.002A9.72 9.72 0 0 1 18 15.75 9.75 9.75 0 0 1 8.25 6c0-1.33.266-2.597.748-3.752A9.75 9.75 0 0 0 3 11.25 9.75 9.75 0 0 0 12.75 21a9.74 9.74 0 0 0 9.002-5.998Z"/></svg>
               <svg class="hidden h-4 w-4 dark:block" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true"><path stroke-linecap="round" stroke-linejoin="round" d="M12 3v2.25m6.364.386-1.591 1.591M21 12h-2.25m-.386 6.364-1.591-1.591M12 18.75V21m-4.773-4.227-1.591 1.591M5.25 12H3m4.227-4.773L5.636 5.636M15.75 12a3.75 3.75 0 1 1-7.5 0 3.75 3.75 0 0 1 7.5 0Z"/></svg>
@@ -156,7 +154,7 @@
   {{else}}
   <header class="border-b border-panel-border bg-panel-surface">
     <div class="mx-auto flex max-w-6xl items-center justify-between px-4 py-3">
-      <a class="text-lg font-bold text-panel-text" href="/">Chunk Panel</a>
+      <a class="flex items-center gap-2.5 text-lg font-bold text-panel-text" href="/"><img class="h-8 w-8 object-contain" src="/static/logo.png?v={{.AssetVersion}}" alt="">Chunk Panel</a>
       <button type="button" data-theme-toggle aria-pressed="false" class="inline-flex h-9 w-9 cursor-pointer items-center justify-center gap-2 rounded-lg border border-panel-border bg-panel-surface px-3 text-xs font-medium text-panel-muted shadow-sm transition hover:bg-panel-subtle hover:text-panel-text focus:outline-none focus:ring-2 focus:ring-panel-accent/30 active:scale-95 sm:w-auto" aria-label="Ganti mode terang atau gelap" title="Ganti tema">
         <svg class="h-4 w-4 dark:hidden" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true"><path stroke-linecap="round" stroke-linejoin="round" d="M21.752 15.002A9.72 9.72 0 0 1 18 15.75 9.75 9.75 0 0 1 8.25 6c0-1.33.266-2.597.748-3.752A9.75 9.75 0 0 0 3 11.25 9.75 9.75 0 0 0 12.75 21a9.74 9.74 0 0 0 9.002-5.998Z"/></svg>
         <svg class="hidden h-4 w-4 dark:block" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true"><path stroke-linecap="round" stroke-linejoin="round" d="M12 3v2.25m6.364.386-1.591 1.591M21 12h-2.25m-.386 6.364-1.591-1.591M12 18.75V21m-4.773-4.227-1.591 1.591M5.25 12H3m4.227-4.773L5.636 5.636M15.75 12a3.75 3.75 0 1 1-7.5 0 3.75 3.75 0 0 1 7.5 0Z"/></svg>
@@ -169,6 +167,7 @@
   </main>
   {{end}}
   <script defer src="/static/app.js?v={{.AssetVersion}}"></script>
+  {{if .EditPath}}<script defer src="/static/editor.js?v={{.AssetVersion}}"></script>{{end}}
   {{if .DevMode}}<script defer src="/__dev/reload.js"></script>{{end}}
 </body>
 </html>

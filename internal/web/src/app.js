@@ -79,6 +79,28 @@ function initLanding(root) {
 
   const marquee = root.querySelector("[data-marquee]");
   if (marquee) {
+    const container = marquee.parentElement;
+    const template = marquee.firstElementChild ? marquee.firstElementChild.cloneNode(true) : null;
+    const setupMarquee = () => {
+      if (!container || !template) return;
+      const containerWidth = container.clientWidth || 360;
+      const itemWidth = template.getBoundingClientRect().width || 520;
+      const copies = Math.max(1, Math.ceil(containerWidth / itemWidth));
+      const group = document.createElement("div");
+      group.className = "flex w-max";
+      for (let i = 0; i < copies; i += 1) {
+        group.appendChild(template.cloneNode(true));
+      }
+      const duplicate = group.cloneNode(true);
+      duplicate.setAttribute("aria-hidden", "true");
+      marquee.replaceChildren(group, duplicate);
+    };
+    setupMarquee();
+    let resizeTimer = 0;
+    window.addEventListener("resize", () => {
+      window.clearTimeout(resizeTimer);
+      resizeTimer = window.setTimeout(setupMarquee, 150);
+    }, { passive: true });
     animate(marquee, { x: ["0%", "-50%"] }, { duration: 28, repeat: Infinity, ease: "linear" });
   }
 

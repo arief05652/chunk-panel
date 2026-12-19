@@ -9,6 +9,7 @@ export function initPanel() {
   initUpdateConfirm();
   initConfirmForms();
   initFileDialogs();
+  initFileTree();
   initFileUpload();
   initSubdomainCheck();
   initRuntimeVersionSelect();
@@ -280,6 +281,158 @@ function initConfirmForms() {
       if (!window.confirm(message)) event.preventDefault();
     });
   });
+}
+
+function initFileTree() {
+  const root = document.querySelector("[data-file-tree]");
+  if (!root) return;
+  const list = root.querySelector("[data-tree-list]");
+  const toggle = root.querySelector("[data-tree-toggle]");
+  const body = root.querySelector("[data-tree-body]");
+  if (!list) return;
+
+  if (toggle && body) {
+    toggle.addEventListener("click", () => {
+      const hidden = body.classList.toggle("hidden");
+      toggle.textContent = hidden ? "Buka" : "Tutup";
+      toggle.setAttribute("aria-expanded", hidden ? "false" : "true");
+    });
+  }
+
+  const currentPath = (root.dataset.treeCurrent || ".").replace(/^\/+/, "") || ".";
+  const isEdit = root.dataset.treeMode === "edit";
+  const cache = new Map();
+  const expanded = new Set(["."]);
+  const parts = currentPath === "." ? [] : currentPath.split("/");
+  const expandCount = isEdit ? Math.max(0, parts.length - 1) : parts.length;
+  for (let i = 1; i <= expandCount; i += 1) {
+    expanded.add(parts.slice(0, i).join("/"));
+  }
+
+  const svg = {
+    chevron: '<svg class="h-3.5 w-3.5 transition-transform" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path stroke-linecap="round" stroke-linejoin="round" d="m9 5 7 7-7 7"/></svg>',
+    folder: '<svg class="h-4 w-4 shrink-0 text-panel-muted" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true"><path stroke-linecap="round" stroke-linejoin="round" d="M2.25 6.75A2.25 2.25 0 0 1 4.5 4.5h4.19a2.25 2.25 0 0 1 1.59.66l1.31 1.31a2.25 2.25 0 0 0 1.59.66h6.32a2.25 2.25 0 0 1 2.25 2.25v7.87a2.25 2.25 0 0 1-2.25 2.25H4.5a2.25 2.25 0 0 1-2.25-2.25V6.75Z"/></svg>',
+    file: '<svg class="h-4 w-4 shrink-0 text-panel-muted" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true"><path stroke-linecap="round" stroke-linejoin="round" d="M19.5 14.25v-2.625a3.375 3.375 0 0 0-3.375-3.375h-1.5A1.125 1.125 0 0 1 13.5 7.125v-1.5a3.375 3.375 0 0 0-3.375-3.375H8.25m2.25 0H5.625c-.621 0-1.125.504-1.125 1.125v17.25c0 .621.504 1.125 1.125 1.125h12.75c.621 0 1.125-.504 1.125-1.125V11.25a9 9 0 0 0-9-9Z"/></svg>',
+  };
+
+  const load = async (dir) => {
+    const key = dir || ".";
+    if (cache.has(key)) return cache.get(key);
+    const res = await fetch(`/api/files/tree?path=${encodeURIComponent(key)}`, {
+      cache: "no-store",
+      credentials: "same-origin",
+      headers: { Accept: "application/json" },
+    });
+    if (res.redirected && new URL(res.url, window.location.origin).pathname === "/login") {
+      window.location.href = "/login";
+      throw new Error("login");
+    }
+    const contentType = res.headers.get("content-type") || "";
+    if (!res.ok || !contentType.includes("application/json")) {
+      const text = await res.text();
+      throw new Error(text.trim() || "Gagal memuat folder.");
+    }
+    const data = await res.json();
+    const entries = Array.isArray(data.entries) ? data.entries : [];
+    cache.set(key, entries);
+    return entries;
+  };
+
+  const makeLink = (entry, depth) => {
+    const row = document.createElement("div");
+    row.className = "panel-tree-row";
+    row.style.setProperty("--tree-depth", String(depth));
+    if (entry.type === "dir") {
+      const button = document.createElement("button");
+      button.type = "button";
+      button.className = "panel-tree-toggle";
+      button.setAttribute("aria-label", `${expanded.has(entry.path) ? "Tutup" : "Buka"} folder ${entry.name}`);
+      button.setAttribute("aria-expanded", expanded.has(entry.path) ? "true" : "false");
+      button.innerHTML = svg.chevron;
+      if (expanded.has(entry.path)) button.classList.add("is-open");
+      button.addEventListener("click", () => {
+        if (expanded.has(entry.path)) expanded.delete(entry.path);
+        else expanded.add(entry.path);
+        renderTree();
+      });
+      row.appendChild(button);
+    } else {
+      const spacer = document.createElement("span");
+      spacer.className = "panel-tree-spacer";
+      row.appendChild(spacer);
+    }
+    const link = document.createElement("a");
+    const active = entry.path === currentPath;
+    link.className = `panel-tree-link${active ? " is-active" : ""}`;
+    link.href = entry.type === "dir"
+      ? `/files?path=${encodeURIComponent(entry.path)}`
+      : `/files/edit?path=${encodeURIComponent(entry.path)}`;
+    const icon = document.createElement("span");
+    icon.className = "panel-tree-icon";
+    icon.innerHTML = entry.type === "dir" ? svg.folder : svg.file;
+    const name = document.createElement("span");
+    name.className = "truncate";
+    name.textContent = entry.name;
+    link.append(icon, name);
+    row.appendChild(link);
+    return row;
+  };
+
+  let renderSeq = 0;
+  const renderTree = async () => {
+    const seq = ++renderSeq;
+    const fragment = document.createDocumentFragment();
+    const rootRow = document.createElement("a");
+    rootRow.className = `panel-tree-link panel-tree-home${currentPath === "." ? " is-active" : ""}`;
+    rootRow.href = "/files";
+    const rootIcon = document.createElement("span");
+    rootIcon.className = "panel-tree-icon";
+    rootIcon.innerHTML = svg.folder;
+    const rootLabel = document.createElement("span");
+    rootLabel.textContent = "Home";
+    rootRow.append(rootIcon, rootLabel);
+    fragment.appendChild(rootRow);
+
+    const renderDir = async (dir, depth, container) => {
+      let entries;
+      try {
+        entries = await load(dir);
+      } catch (error) {
+        if (seq !== renderSeq) return;
+        const message = document.createElement("p");
+        message.className = "panel-tree-empty text-red-500 dark:text-red-300";
+        message.textContent = error instanceof Error ? error.message : "Gagal memuat folder.";
+        container.appendChild(message);
+        return;
+      }
+      if (seq !== renderSeq) return;
+      if (!entries.length) {
+        const empty = document.createElement("p");
+        empty.className = "panel-tree-empty";
+        empty.textContent = "Folder kosong";
+        container.appendChild(empty);
+        return;
+      }
+      for (const entry of entries) {
+        if (seq !== renderSeq) return;
+        container.appendChild(makeLink(entry, depth));
+        if (entry.type === "dir" && expanded.has(entry.path)) {
+          const children = document.createElement("div");
+          children.className = "panel-tree-children";
+          container.appendChild(children);
+          await renderDir(entry.path, depth + 1, children);
+        }
+      }
+    };
+
+    const entriesContainer = document.createElement("div");
+    entriesContainer.className = "space-y-0.5";
+    fragment.appendChild(entriesContainer);
+    if (seq === renderSeq) list.replaceChildren(fragment);
+    await renderDir(".", 0, entriesContainer);
+  };
+
+  renderTree();
 }
 
 function initFileDialogs() {
