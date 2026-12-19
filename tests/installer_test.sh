@@ -437,6 +437,18 @@ fi
 exit 1
 EOF
 chmod 0755 "$TMP/composer-bad/php"
+mkdir -p "$TMP/composer-fix"
+printf '#!/bin/sh\nprintf "Composer version 2.8.0\\n"\n' >"$TMP/composer-fix/composer"
+chmod 0644 "$TMP/composer-fix/composer"
+if (
+  COMPOSER_BIN_DIR="$TMP/composer-fix"
+  install_composer >/dev/null
+  [[ -x "$TMP/composer-fix/composer" ]]
+); then
+  ok "composer non-executable diperbaiki permission-nya"
+else
+  fail "composer non-executable diperbaiki permission-nya"
+fi
 if (
   export PATH="$TMP/composer-bad:$TMP/composer-mock:/usr/bin:/bin"
   TMP_DIR="$TMP/composer-tmp"

@@ -1271,14 +1271,16 @@ install_php_packages() {
 
 install_composer() {
   local bin_dir="${COMPOSER_BIN_DIR:-/usr/local/bin}"
-  if [[ -n "${COMPOSER_BIN_DIR:-}" ]]; then
-    if [[ -x "${bin_dir}/composer" ]]; then
+  if [[ -f "${bin_dir}/composer" && -x "${bin_dir}/composer" && -r "${bin_dir}/composer" ]]; then
+    check_ok "Composer sudah terpasang: ${bin_dir}/composer"
+    return 0
+  fi
+  if [[ -e "${bin_dir}/composer" && ! -d "${bin_dir}/composer" ]]; then
+    chmod 0755 "${bin_dir}/composer" 2>/dev/null || true
+    if [[ -f "${bin_dir}/composer" && -x "${bin_dir}/composer" && -r "${bin_dir}/composer" ]]; then
       check_ok "Composer sudah terpasang: ${bin_dir}/composer"
       return 0
     fi
-  elif command -v composer >/dev/null 2>&1; then
-    check_ok "Composer sudah terpasang: $(command -v composer)"
-    return 0
   fi
   if ! apt_install_missing unzip git curl ca-certificates; then
     die "gagal memasang dependency Composer (unzip/git/curl/ca-certificates)"
