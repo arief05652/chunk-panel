@@ -1271,7 +1271,12 @@ install_php_packages() {
 
 install_composer() {
   local bin_dir="${COMPOSER_BIN_DIR:-/usr/local/bin}"
-  if command -v composer >/dev/null 2>&1; then
+  if [[ -n "${COMPOSER_BIN_DIR:-}" ]]; then
+    if [[ -x "${bin_dir}/composer" ]]; then
+      check_ok "Composer sudah terpasang: ${bin_dir}/composer"
+      return 0
+    fi
+  elif command -v composer >/dev/null 2>&1; then
     check_ok "Composer sudah terpasang: $(command -v composer)"
     return 0
   fi

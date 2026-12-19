@@ -427,12 +427,21 @@ if (
 else
   fail "installer Composer memverifikasi checksum dan memasang binary"
 fi
+mkdir -p "$TMP/composer-bad"
+cat >"$TMP/composer-bad/php" <<'EOF'
+#!/bin/sh
+if [ "$1" = "-r" ]; then
+  printf 'checksum-salah'
+  exit 0
+fi
+exit 1
+EOF
+chmod 0755 "$TMP/composer-bad/php"
 if (
-  export PATH="$TMP/composer-mock:/usr/bin:/bin"
+  export PATH="$TMP/composer-bad:$TMP/composer-mock:/usr/bin:/bin"
   TMP_DIR="$TMP/composer-tmp"
-  COMPOSER_BIN_DIR="$TMP/composer-bad"
+  COMPOSER_BIN_DIR="$TMP/composer-bad-bin"
   apt_install_missing() { return 0; }
-  php() { printf 'checksum-salah'; }
   install_composer >/dev/null 2>&1
 ); then
   fail "checksum Composer salah harus ditolak"
