@@ -371,6 +371,30 @@ else
   fail "pilih php-fpm versi tertinggi"
 fi
 
+echo "Retry apt-get update"
+mkdir -p "$TMP/apt-retry-bin"
+cat >"$TMP/apt-retry-bin/apt-get" <<'EOF'
+#!/bin/sh
+count_file="$TMP_APT_COUNT"
+n=0
+[ -f "$count_file" ] && n="$(cat "$count_file")"
+n=$((n + 1))
+printf '%s' "$n" >"$count_file"
+[ "$n" -ge 2 ]
+EOF
+chmod 0755 "$TMP/apt-retry-bin/apt-get"
+if (
+  export PATH="$TMP/apt-retry-bin:$PATH"
+  export TMP_APT_COUNT="$TMP/apt-count"
+  sleep() { :; }
+  apt_update_retry >/dev/null 2>&1
+  [[ "$(cat "$TMP/apt-count")" == "2" ]]
+); then
+  ok "apt-get update dicoba ulang saat gagal"
+else
+  fail "apt-get update dicoba ulang saat gagal"
+fi
+
 echo "Install Composer (mock curl/php)"
 mkdir -p "$TMP/composer-mock" "$TMP/composer-tmp"
 cat >"$TMP/composer-mock/curl" <<'EOF'

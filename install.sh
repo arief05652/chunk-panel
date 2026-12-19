@@ -1187,6 +1187,20 @@ run_checks() {
   return $((CHECKS_FAILED > 0 ? 1 : 0))
 }
 
+apt_update_retry() {
+  local attempt
+  for attempt in 1 2 3; do
+    if apt-get update -o Acquire::Retries=2; then
+      return 0
+    fi
+    if ((attempt < 3)); then
+      log "apt-get update gagal (percobaan ${attempt}/3), ulangi dalam 5 detik..."
+      sleep 5
+    fi
+  done
+  return 1
+}
+
 apt_install_missing() {
   local pkg
   local missing=()
@@ -1234,7 +1248,7 @@ install_php_repo() {
       die "repo PHP multi-versi hanya mendukung Ubuntu/Debian (terdeteksi: ${os_id:-unknown})"
       ;;
   esac
-  apt-get update || die "apt-get update setelah menambah repo PHP gagal"
+  apt_update_retry || die "apt-get update setelah menambah repo PHP gagal"
 }
 
 install_php_packages() {
@@ -1419,7 +1433,7 @@ install_cloudflared_package() {
   fi
   printf 'deb [signed-by=%s] https://pkg.cloudflare.com/cloudflared any main\n' "$key" > /etc/apt/sources.list.d/cloudflared.list
   chmod 0644 /etc/apt/sources.list.d/cloudflared.list
-  apt-get update || die "apt-get update setelah menambah repo cloudflared gagal"
+  apt_update_retry || die "apt-get update setelah menambah repo cloudflared gagal"
   apt-get install -y --no-install-recommends cloudflared || die "gagal memasang cloudflared"
   command -v cloudflared >/dev/null 2>&1 || die "cloudflared tidak ditemukan setelah install"
   check_ok "cloudflared terpasang: $(command -v cloudflared)"
@@ -1428,7 +1442,7 @@ install_cloudflared_package() {
 install_packages() {
   export DEBIAN_FRONTEND=noninteractive
   log "Update indeks package apt..."
-  apt-get update || die "apt-get update gagal"
+  apt_update_retry || die "apt-get update gagal"
   if ((INSTALL_PHP)); then
     install_php_packages
     install_composer
