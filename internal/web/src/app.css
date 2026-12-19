@@ -69,19 +69,19 @@
   }
 
   .panel-btn-primary {
-    @apply inline-flex items-center justify-center gap-2 rounded-lg bg-blue-600 px-4 py-2 text-sm font-medium text-white transition hover:bg-blue-700 focus:outline-none focus:ring-2 focus:ring-blue-400/60 focus:ring-offset-1 disabled:cursor-not-allowed disabled:opacity-50;
+    @apply inline-flex items-center justify-center gap-2 cursor-pointer rounded-lg bg-blue-600 px-4 py-2 text-sm font-medium text-white transition hover:bg-blue-700 focus:outline-none focus:ring-2 focus:ring-blue-400/60 focus:ring-offset-1 disabled:cursor-not-allowed disabled:opacity-50;
   }
 
   .panel-btn-secondary {
-    @apply inline-flex items-center justify-center gap-2 rounded-lg border border-panel-border bg-panel-surface px-4 py-2 text-sm font-medium text-panel-text transition hover:bg-panel-subtle focus:outline-none focus:ring-2 focus:ring-slate-400/40 focus:ring-offset-1 disabled:cursor-not-allowed disabled:opacity-50;
+    @apply inline-flex items-center justify-center gap-2 cursor-pointer rounded-lg border border-panel-border bg-panel-surface px-4 py-2 text-sm font-medium text-panel-text transition hover:bg-panel-subtle focus:outline-none focus:ring-2 focus:ring-slate-400/40 focus:ring-offset-1 disabled:cursor-not-allowed disabled:opacity-50;
   }
 
   .panel-btn-danger {
-    @apply inline-flex items-center justify-center gap-2 rounded-lg bg-red-600 px-4 py-2 text-sm font-medium text-white transition hover:bg-red-700 focus:outline-none focus:ring-2 focus:ring-red-400/50 focus:ring-offset-1 disabled:cursor-not-allowed disabled:opacity-50;
+    @apply inline-flex items-center justify-center gap-2 cursor-pointer rounded-lg bg-red-600 px-4 py-2 text-sm font-medium text-white transition hover:bg-red-700 focus:outline-none focus:ring-2 focus:ring-red-400/50 focus:ring-offset-1 disabled:cursor-not-allowed disabled:opacity-50;
   }
 
   .panel-btn-ghost {
-    @apply inline-flex items-center justify-center gap-2 rounded-lg px-3 py-2 text-sm font-medium text-panel-muted transition hover:bg-panel-subtle hover:text-panel-text focus:outline-none focus:ring-2 focus:ring-slate-400/40;
+    @apply inline-flex items-center justify-center gap-2 cursor-pointer rounded-lg px-3 py-2 text-sm font-medium text-panel-muted transition hover:bg-panel-subtle hover:text-panel-text focus:outline-none focus:ring-2 focus:ring-slate-400/40;
   }
 
   .panel-badge {
@@ -168,6 +168,22 @@
     @apply flex h-10 w-10 shrink-0 items-center justify-center rounded-lg bg-panel-subtle text-panel-muted ring-1 ring-inset ring-panel-border;
   }
 
+  .panel-icon-box-blue {
+    @apply flex h-10 w-10 shrink-0 items-center justify-center rounded-lg bg-blue-50 text-blue-600 ring-1 ring-inset ring-blue-200 dark:bg-blue-950/50 dark:text-blue-300 dark:ring-blue-900;
+  }
+
+  .panel-icon-box-emerald {
+    @apply flex h-10 w-10 shrink-0 items-center justify-center rounded-lg bg-emerald-50 text-emerald-600 ring-1 ring-inset ring-emerald-200 dark:bg-emerald-950/50 dark:text-emerald-300 dark:ring-emerald-900;
+  }
+
+  .panel-icon-box-amber {
+    @apply flex h-10 w-10 shrink-0 items-center justify-center rounded-lg bg-amber-50 text-amber-600 ring-1 ring-inset ring-amber-200 dark:bg-amber-950/50 dark:text-amber-300 dark:ring-amber-900;
+  }
+
+  .panel-icon-box-violet {
+    @apply flex h-10 w-10 shrink-0 items-center justify-center rounded-lg bg-violet-50 text-violet-600 ring-1 ring-inset ring-violet-200 dark:bg-violet-950/50 dark:text-violet-300 dark:ring-violet-900;
+  }
+
   .panel-icon-box-folder {
     @apply flex h-10 w-10 shrink-0 items-center justify-center rounded-lg bg-amber-50 text-amber-600 ring-1 ring-inset ring-amber-200 dark:bg-amber-950/50 dark:text-amber-300 dark:ring-amber-900;
   }
@@ -183,6 +199,49 @@
   .panel-icon-box-code {
     @apply flex h-10 w-10 shrink-0 items-center justify-center rounded-lg bg-sky-50 text-sky-600 ring-1 ring-inset ring-sky-200 dark:bg-sky-950/50 dark:text-sky-300 dark:ring-sky-900;
   }
+}
+
+.panel-donut-track {
+  fill: none;
+  stroke: var(--panel-border);
+}
+
+.panel-donut-value {
+  fill: none;
+  stroke-linecap: round;
+  transition: stroke-dasharray 400ms ease;
+}
+
+.panel-donut-blue {
+  stroke: #2563eb;
+}
+
+.dark .panel-donut-blue {
+  stroke: #60a5fa;
+}
+
+.panel-donut-emerald {
+  stroke: #059669;
+}
+
+.dark .panel-donut-emerald {
+  stroke: #34d399;
+}
+
+.panel-donut-amber {
+  stroke: #d97706;
+}
+
+.dark .panel-donut-amber {
+  stroke: #fbbf24;
+}
+
+.panel-donut-violet {
+  stroke: #7c3aed;
+}
+
+.dark .panel-donut-violet {
+  stroke: #a78bfa;
 }
 
 .panel-progress {

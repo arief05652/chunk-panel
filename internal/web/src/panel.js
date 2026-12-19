@@ -39,9 +39,13 @@ function initThemeToggle() {
   const media = window.matchMedia ? window.matchMedia("(prefers-color-scheme: dark)") : null;
   const apply = (dark) => {
     document.documentElement.classList.toggle("dark", dark);
+    const label = dark ? "Mode terang" : "Mode gelap";
     buttons.forEach((button) => {
       button.setAttribute("aria-pressed", dark ? "true" : "false");
-      button.title = dark ? "Ganti ke mode terang" : "Ganti ke mode gelap";
+      button.setAttribute("aria-label", label);
+      button.title = label;
+      const text = button.querySelector("[data-theme-label]");
+      if (text) text.textContent = label;
     });
   };
   apply(document.documentElement.classList.contains("dark"));
@@ -80,7 +84,8 @@ function initUsagePolling() {
     root.querySelectorAll("[data-usage-field]").forEach((el) => {
       const key = el.dataset.usageField;
       if (key && Object.prototype.hasOwnProperty.call(data, key)) {
-        el.textContent = data[key];
+        const value = data[key];
+        el.textContent = el.dataset.usageSuffix && typeof value === "number" ? `${value}${el.dataset.usageSuffix}` : String(value);
       }
     });
     root.querySelectorAll("[data-usage-bar]").forEach((el) => {
@@ -89,6 +94,8 @@ function initUsagePolling() {
       const clamped = Math.max(0, Math.min(100, Number.isFinite(value) ? value : 0));
       if (el instanceof HTMLProgressElement) {
         el.value = clamped;
+      } else if (el instanceof SVGElement) {
+        el.setAttribute("stroke-dasharray", `${clamped} 100`);
       }
     });
     if (errorEl) {

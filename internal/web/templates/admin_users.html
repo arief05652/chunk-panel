@@ -1,38 +1,73 @@
 {{define "content"}}
 <div class="space-y-5">
+  {{if .Notice}}<p class="panel-alert-success">{{.Notice}}</p>{{end}}
   <section class="space-y-4">
     <div>
-      <h2 class="text-lg font-semibold text-panel-text">Ringkasan Resource</h2>
-      <p class="text-sm text-panel-muted">Total user dan alokasi limit yang diberikan admin.</p>
+      <p class="text-xs font-semibold uppercase tracking-wider text-panel-accent">Ringkasan</p>
+      <h2 class="mt-1 text-xl font-bold text-panel-text">Ringkasan Resource</h2>
+      <p class="mt-1 text-sm text-panel-muted">Total user dan alokasi limit yang diberikan admin.</p>
     </div>
     <div class="grid grid-cols-1 gap-4 sm:grid-cols-2 xl:grid-cols-4">
-      <article class="panel-card p-5">
-        <p class="text-sm font-medium text-panel-muted">Total User</p>
-        <p class="mt-2 text-2xl font-semibold text-panel-text">{{.Summary.Total}}</p>
-        <p class="mt-2 text-xs text-panel-muted">{{.Summary.Active}} aktif · {{.Summary.Disabled}} nonaktif</p>
+      <article class="panel-card p-5 transition hover:border-panel-accent-border hover:shadow-md">
+        <div class="flex items-start justify-between gap-3">
+          <div>
+            <p class="text-sm font-medium text-panel-muted">Total User</p>
+            <p class="mt-2 text-3xl font-bold tracking-tight text-panel-text">{{.Summary.Total}}</p>
+          </div>
+          <span class="panel-icon-box-blue" aria-hidden="true">
+            <svg class="h-5 w-5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><path stroke-linecap="round" stroke-linejoin="round" d="M15 19.128a9.4 9.4 0 0 0 2.625.372 9.34 9.34 0 0 0 4.121-.952 4.125 4.125 0 0 0-7.533-2.493M15 19.128v-.003c0-1.113-.285-2.16-.786-3.07M15 19.128v.106A12.3 12.3 0 0 1 8.624 21c-2.331 0-4.512-.645-6.374-1.766l-.001-.109a6.375 6.375 0 0 1 11.964-3.07M12 6.375a3.375 3.375 0 1 1-6.75 0 3.375 3.375 0 0 1 6.75 0Zm8.25 2.25a2.625 2.625 0 1 1-5.25 0 2.625 2.625 0 0 1 5.25 0Z"/></svg>
+          </span>
+        </div>
+        <p class="mt-3 text-xs text-panel-muted"><span class="font-medium text-emerald-600 dark:text-emerald-400">{{.Summary.Active}} aktif</span> · {{.Summary.Disabled}} nonaktif</p>
       </article>
-      <article class="panel-card p-5">
-        <p class="text-sm font-medium text-panel-muted">Alokasi RAM</p>
-        <p class="mt-2 text-2xl font-semibold text-panel-text">{{.Summary.RAMAlloc}}</p>
-        <p class="mt-2 text-xs text-panel-muted">Total MemoryMax semua user</p>
+      <article class="panel-card p-5 transition hover:border-panel-accent-border hover:shadow-md">
+        <div class="flex items-start justify-between gap-3">
+          <div>
+            <p class="text-sm font-medium text-panel-muted">Alokasi RAM</p>
+            <p class="mt-2 text-3xl font-bold tracking-tight text-panel-text">{{.Summary.RAMAlloc}}</p>
+          </div>
+          <span class="panel-icon-box-emerald" aria-hidden="true">
+            <svg class="h-5 w-5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><path stroke-linecap="round" stroke-linejoin="round" d="M9 3.75H6.75A2.25 2.25 0 0 0 4.5 6v12a2.25 2.25 0 0 0 2.25 2.25H9m6 0h2.25a2.25 2.25 0 0 0 2.25-2.25V6a2.25 2.25 0 0 0-2.25-2.25H15M9 3.75v16.5m6-16.5v16.5"/></svg>
+          </span>
+        </div>
+        <p class="mt-3 text-xs text-panel-muted">Total MemoryMax semua user</p>
       </article>
-      <article class="panel-card p-5">
-        <p class="text-sm font-medium text-panel-muted">Alokasi CPU</p>
-        <p class="mt-2 text-2xl font-semibold text-panel-text">{{.Summary.CPUAlloc}}</p>
-        <p class="mt-2 text-xs text-panel-muted">Total CPUQuota semua user</p>
+      <article class="panel-card p-5 transition hover:border-panel-accent-border hover:shadow-md">
+        <div class="flex items-start justify-between gap-3">
+          <div>
+            <p class="text-sm font-medium text-panel-muted">Alokasi CPU</p>
+            <p class="mt-2 text-3xl font-bold tracking-tight text-panel-text">{{.Summary.CPUAlloc}}</p>
+          </div>
+          <span class="panel-icon-box-amber" aria-hidden="true">
+            <svg class="h-5 w-5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><path stroke-linecap="round" stroke-linejoin="round" d="M8.25 3v1.5M4.5 8.25H3m18 0h-1.5M4.5 12H3m18 0h-1.5m-15 3.75H3m18 0h-1.5M8.25 19.5V21M12 3v1.5m0 15V21m3.75-18v1.5m0 15V21m-9-1.5h10.5a2.25 2.25 0 0 0 2.25-2.25V6.75a2.25 2.25 0 0 0-2.25-2.25H6.75A2.25 2.25 0 0 0 4.5 6.75v10.5a2.25 2.25 0 0 0 2.25 2.25Z"/></svg>
+          </span>
+        </div>
+        <p class="mt-3 text-xs text-panel-muted">Total CPUQuota semua user</p>
       </article>
-      <article class="panel-card p-5">
-        <p class="text-sm font-medium text-panel-muted">Alokasi Disk</p>
-        <p class="mt-2 text-2xl font-semibold text-panel-text">{{.Summary.DiskAlloc}}</p>
-        <p class="mt-2 text-xs text-panel-muted">Total kuota disk semua user</p>
+      <article class="panel-card p-5 transition hover:border-panel-accent-border hover:shadow-md">
+        <div class="flex items-start justify-between gap-3">
+          <div>
+            <p class="text-sm font-medium text-panel-muted">Alokasi Disk</p>
+            <p class="mt-2 text-3xl font-bold tracking-tight text-panel-text">{{.Summary.DiskAlloc}}</p>
+          </div>
+          <span class="panel-icon-box-violet" aria-hidden="true">
+            <svg class="h-5 w-5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><path stroke-linecap="round" stroke-linejoin="round" d="M20.25 6.375c0 2.278-3.694 4.125-8.25 4.125S3.75 8.653 3.75 6.375m16.5 0c0-2.278-3.694-4.125-8.25-4.125S3.75 4.097 3.75 6.375m16.5 0v11.25c0 2.278-3.694 4.125-8.25 4.125s-8.25-1.847-8.25-4.125V6.375m16.5 5.625c0 2.278-3.694 4.125-8.25 4.125s-8.25-1.847-8.25-4.125"/></svg>
+          </span>
+        </div>
+        <p class="mt-3 text-xs text-panel-muted">Total kuota disk semua user</p>
       </article>
     </div>
   </section>
 
   <section class="panel-card p-4 sm:p-6">
-    <div class="mb-4">
-      <h2 class="text-lg font-semibold text-panel-text">Buat User Baru</h2>
-      <p class="mt-1 text-sm text-panel-muted">OS user <span class="font-mono">web_&lt;username&gt;</span> dan slice systemd dibuat otomatis.</p>
+    <div class="mb-5 flex items-start gap-3">
+      <span class="panel-icon-box-blue" aria-hidden="true">
+        <svg class="h-5 w-5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><path stroke-linecap="round" stroke-linejoin="round" d="M18 7.5v3m0 0v3m0-3h3m-3 0h-3m-2.25-4.125a3.375 3.375 0 1 1-6.75 0 3.375 3.375 0 0 1 6.75 0ZM3 19.235v-.11a6.375 6.375 0 0 1 12.75 0v.109A12.3 12.3 0 0 1 9.374 21c-2.331 0-4.512-.645-6.374-1.766Z"/></svg>
+      </span>
+      <div>
+        <h2 class="text-lg font-semibold text-panel-text">Buat User Baru</h2>
+        <p class="mt-1 text-sm text-panel-muted">OS user <span class="font-mono">web_&lt;username&gt;</span> dan slice systemd dibuat otomatis.</p>
+      </div>
     </div>
     {{if .Error}}<p class="panel-alert-error mb-4">{{.Error}}</p>{{end}}
     <form method="post" action="/admin/users" class="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-3">
@@ -68,7 +103,7 @@
         <span class="mt-1 block text-xs font-normal text-panel-muted">64–102400 MB.</span>
       </label>
       <div class="sm:col-span-2 lg:col-span-3">
-        <button class="panel-btn-primary" type="submit">Buat User</button>
+        <button class="panel-btn-primary w-full sm:w-auto" type="submit">Buat User</button>
       </div>
     </form>
   </section>
@@ -79,6 +114,7 @@
         <h2 class="text-lg font-semibold text-panel-text">Daftar User</h2>
         <p class="text-sm text-panel-muted">Pemakaian resource per user. Buka detail untuk mengubah limit dan kuota database.</p>
       </div>
+      <span class="panel-badge-slate">{{.Summary.Total}} user</span>
     </div>
     <div class="overflow-x-auto">
       <table class="panel-table">
@@ -97,8 +133,13 @@
           {{range .Users}}
           <tr>
             <td data-label="User">
-              <div class="font-medium text-panel-text">{{.Username}}</div>
-              <div class="text-xs capitalize text-panel-muted">{{.Role}}</div>
+              <div class="flex items-center gap-3">
+                <span class="flex h-8 w-8 shrink-0 items-center justify-center rounded-full bg-panel-accent-soft text-xs font-semibold uppercase text-panel-accent ring-1 ring-inset ring-panel-accent-border">{{slice .Username 0 1}}</span>
+                <div class="min-w-0">
+                  <div class="truncate font-medium text-panel-text">{{.Username}}</div>
+                  <div class="text-xs capitalize text-panel-muted">{{.Role}}</div>
+                </div>
+              </div>
             </td>
             <td data-label="Status">
               {{if .Disabled}}<span class="panel-badge-red">Nonaktif</span>{{else}}<span class="panel-badge-green">Aktif</span>{{end}}

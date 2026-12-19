@@ -322,3 +322,38 @@ func TestUsagePropagatesRunnerError(t *testing.T) {
 		t.Fatal("error systemctl harus diteruskan")
 	}
 }
+
+func TestRemoveUserAndDropDatabaseUser(t *testing.T) {
+	root := t.TempDir()
+	runner := &fakeRunner{userExists: true}
+	m := NewManager(root, runner)
+	m.configDir = t.TempDir()
+	m.unitDir = t.TempDir()
+	m.phpRunDir = t.TempDir()
+	home := filepath.Join(root, "alice")
+	if err := os.MkdirAll(filepath.Join(home, "sites"), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join(home, "sites", "index.html"), []byte("x"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	ctx := context.Background()
+	if err := m.RemoveUser(ctx, "alice"); err != nil {
+		t.Fatalf("RemoveUser: %v", err)
+	}
+	joined := strings.Join(runner.calls, "\n")
+	for _, want := range []string{"systemctl stop hosting-alice.slice", "userdel web_alice", "systemctl daemon-reload"} {
+		if !strings.Contains(joined, want) {
+			t.Errorf("RemoveUser tidak memanggil %q:\n%s", want, joined)
+		}
+	}
+	if _, err := os.Stat(home); !os.IsNotExist(err) {
+		t.Fatalf("home harus dihapus: %v", err)
+	}
+	if err := m.DropDatabaseUser(ctx, "alice"); err != nil {
+		t.Fatalf("DropDatabaseUser: %v", err)
+	}
+	if len(runner.sqlCalls) == 0 || !strings.Contains(runner.sqlCalls[len(runner.sqlCalls)-1], "DROP USER IF EXISTS 'cp_alice'@'localhost'") {
+		t.Fatalf("SQL drop user salah: %v", runner.sqlCalls)
+	}
+}

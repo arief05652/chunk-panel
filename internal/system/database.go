@@ -90,6 +90,16 @@ func (m *Manager) CreateDatabase(ctx context.Context, username, label, password 
 	return m.runMariaDB(ctx, sql)
 }
 
+// DropDatabaseUser menghapus akun MariaDB milik user panel.
+func (m *Manager) DropDatabaseUser(ctx context.Context, username string) error {
+	if err := validate.Username(username); err != nil {
+		return err
+	}
+	account := quoteSQLString(DBUsername(username))
+	sql := fmt.Sprintf("DROP USER IF EXISTS %s@'localhost';\nFLUSH PRIVILEGES;\n", account)
+	return m.runMariaDB(ctx, sql)
+}
+
 // DropDatabase menghapus database user.
 func (m *Manager) DropDatabase(ctx context.Context, username, label string) error {
 	if err := validate.Username(username); err != nil {

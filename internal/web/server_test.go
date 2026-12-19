@@ -52,7 +52,10 @@ type fakeHosting struct {
 	dbUsers       map[string]string
 	databases     []string
 	dropped       []string
+	droppedUsers  []string
+	removedUsers  []string
 	failDB        error
+	failRemove    error
 }
 
 func appKey(username, label string) string {
@@ -223,6 +226,22 @@ func (f *fakeHosting) DropDatabase(_ context.Context, username, label string) er
 	return nil
 }
 
+func (f *fakeHosting) DropDatabaseUser(_ context.Context, username string) error {
+	if f.failDB != nil {
+		return f.failDB
+	}
+	f.droppedUsers = append(f.droppedUsers, username)
+	return nil
+}
+
+func (f *fakeHosting) RemoveUser(_ context.Context, username string) error {
+	if f.failRemove != nil {
+		return f.failRemove
+	}
+	f.removedUsers = append(f.removedUsers, username)
+	return nil
+}
+
 type testEnv struct {
 	handler http.Handler
 	store   *store.Store
@@ -372,7 +391,7 @@ func TestLandingPagePublic(t *testing.T) {
 		t.Fatalf("GET / = %d, mau 200", rec.Code)
 	}
 	body := rec.Body.String()
-	for _, want := range []string{"Chunk Panel", "Masuk ke akun", "Fitur Chunk Panel", "wa.me/6281234567890", "Hubungi via WhatsApp", `src="/static/app.js"`} {
+	for _, want := range []string{"Chunk Panel", "Masuk ke akun", "Fitur Chunk Panel", "wa.me/6281234567890", "Hubungi via WhatsApp", `src="/static/app.js?`} {
 		if !strings.Contains(body, want) {
 			t.Errorf("landing tidak memuat %q", want)
 		}
@@ -384,6 +403,9 @@ func TestLandingPagePublic(t *testing.T) {
 	rec = doRequest(env.handler, http.MethodGet, "/static/app.js", nil, nil)
 	if rec.Code != http.StatusOK || rec.Body.Len() < 1000 {
 		t.Fatalf("GET /static/app.js = %d, %d byte", rec.Code, rec.Body.Len())
+	}
+	if rec.Header().Get("Cache-Control") != "no-store" {
+		t.Fatalf("Cache-Control static = %q, mau no-store", rec.Header().Get("Cache-Control"))
 	}
 }
 
@@ -900,7 +922,7 @@ func TestUsageMonitoringDashboardAdminAndAPI(t *testing.T) {
 	if rec.Code != http.StatusOK {
 		t.Fatalf("GET dashboard = %d", rec.Code)
 	}
-	for _, want := range []string{"Monitoring Resource", "Auto-refresh 5 detik", `data-usage-root`, `data-usage-url="/api/usage"`, "25.0%", "64.0 MB", "Slice aktif", `src="/static/app.js"`} {
+	for _, want := range []string{"Monitoring Resource", "Auto-refresh 5 detik", `data-usage-root`, `data-usage-url="/api/usage"`, "25.0%", "64.0 MB", "Slice aktif", `src="/static/app.js?`} {
 		if !strings.Contains(body, want) {
 			t.Errorf("dashboard tidak memuat %q", want)
 		}
@@ -911,8 +933,8 @@ func TestUsageMonitoringDashboardAdminAndAPI(t *testing.T) {
 	if strings.Contains(body, "ZgotmplZ") || strings.Contains(body, `style="width`) {
 		t.Error("dashboard memuat inline style yang diblokir CSP")
 	}
-	if !strings.Contains(body, `<progress class="panel-progress`) {
-		t.Error("dashboard tidak memuat progress bar native")
+	if !strings.Contains(body, `panel-donut`) {
+		t.Error("dashboard tidak memuat grafik donut")
 	}
 
 	// API hanya mengembalikan usage user sendiri, query username diabaikan.
@@ -951,10 +973,30 @@ func TestUsageMonitoringDashboardAdminAndAPI(t *testing.T) {
 	}
 	rec = doRequest(h, http.MethodGet, "/admin/users/alice", nil, []*http.Cookie{adminCookie})
 	body = rec.Body.String()
-	for _, want := range []string{"Monitoring Resource", "25.0%", "64.0 MB", "name=\"disk_mb\"", "value=\"1024\""} {
+	for _, want := range []string{"Monitoring Resource", "25.0%", "64.0 MB", "name=\"disk_mb\"", "value=\"1024\"", "panel-donut"} {
 		if !strings.Contains(body, want) {
 			t.Errorf("admin detail tidak memuat %q", want)
 		}
+	}
+
+	// Dashboard admin menampilkan agregat seluruh user, bukan hanya akun admin.
+	rec = doRequest(h, http.MethodGet, "/admin", nil, []*http.Cookie{adminCookie})
+	body = rec.Body.String()
+	if rec.Code != http.StatusOK {
+		t.Fatalf("GET /admin = %d", rec.Code)
+	}
+	for _, want := range []string{"Ringkasan Resource Semua User", "panel-donut", "64.0 MB", "25.0%", `data-usage-url="/api/admin/usage"`} {
+		if !strings.Contains(body, want) {
+			t.Errorf("dashboard admin tidak memuat %q", want)
+		}
+	}
+	rec = doRequest(h, http.MethodGet, "/api/admin/usage", nil, []*http.Cookie{adminCookie})
+	if rec.Code != http.StatusOK || !strings.Contains(rec.Body.String(), `"ram_used":"64.0 MB"`) || !strings.Contains(rec.Body.String(), `"cpu_used":"25.0%"`) {
+		t.Fatalf("GET /api/admin/usage = %d %s", rec.Code, rec.Body.String())
+	}
+	rec = doRequest(h, http.MethodGet, "/api/admin/usage", nil, []*http.Cookie{aliceCookie})
+	if rec.Code != http.StatusForbidden {
+		t.Fatalf("user biasa GET /api/admin/usage = %d, mau 403", rec.Code)
 	}
 
 	// Error monitoring tidak boleh membuat halaman gagal.
@@ -1000,5 +1042,61 @@ func TestAdminDiskQuotaUpdateValidation(t *testing.T) {
 	}
 	if env.hosting.slices["bob"] != [2]int{256, 50} {
 		t.Fatalf("slice tidak boleh berubah saat validasi gagal: %v", env.hosting.slices)
+	}
+}
+
+func TestAdminDeleteUser(t *testing.T) {
+	env := newTestEnv(t)
+	h := env.handler
+	adminCookie := loginAs(t, h, "admin", "password123")
+	csrf := pageCSRF(t, h, "/admin/users", adminCookie)
+	rec := doRequest(h, http.MethodPost, "/admin/users", url.Values{
+		"csrf_token":  {csrf},
+		"username":    {"alice"},
+		"password":    {"password123"},
+		"ram_mb":      {"256"},
+		"cpu_percent": {"50"},
+		"disk_mb":     {"1024"},
+	}, []*http.Cookie{adminCookie})
+	if rec.Code != http.StatusSeeOther {
+		t.Fatalf("create alice = %d %s", rec.Code, rec.Body.String())
+	}
+	ctx := context.Background()
+	alice, err := env.store.UserByUsername(ctx, "alice")
+	if err != nil {
+		t.Fatal(err)
+	}
+	addTestSite(t, env, alice, "blog", "static")
+	if _, err := env.store.CreateDatabase(ctx, alice.ID, "toko", "cp_alice_toko"); err != nil {
+		t.Fatal(err)
+	}
+
+	// Akun sendiri tidak bisa dihapus.
+	csrf = pageCSRF(t, h, "/admin/users/admin", adminCookie)
+	rec = doRequest(h, http.MethodPost, "/admin/users/admin/delete", url.Values{"csrf_token": {csrf}}, []*http.Cookie{adminCookie})
+	if rec.Code != http.StatusBadRequest || !strings.Contains(rec.Body.String(), "Tidak bisa menghapus akun sendiri.") {
+		t.Fatalf("hapus akun sendiri = %d %s", rec.Code, rec.Body.String())
+	}
+
+	csrf = pageCSRF(t, h, "/admin/users/alice", adminCookie)
+	rec = doRequest(h, http.MethodPost, "/admin/users/alice/delete", url.Values{"csrf_token": {csrf}}, []*http.Cookie{adminCookie})
+	if rec.Code != http.StatusSeeOther || rec.Header().Get("Location") != "/admin/users?deleted=1" {
+		t.Fatalf("hapus alice = %d %q %s", rec.Code, rec.Header().Get("Location"), rec.Body.String())
+	}
+	if _, err := env.store.UserByUsername(ctx, "alice"); !errors.Is(err, store.ErrNotFound) {
+		t.Fatalf("user alice masih ada: %v", err)
+	}
+	if len(env.hosting.dropped) != 1 || env.hosting.dropped[0] != "alice/toko" {
+		t.Fatalf("database tidak dihapus: %v", env.hosting.dropped)
+	}
+	if len(env.hosting.droppedUsers) != 1 || env.hosting.droppedUsers[0] != "alice" {
+		t.Fatalf("akun database tidak dihapus: %v", env.hosting.droppedUsers)
+	}
+	if len(env.hosting.removedUsers) != 1 || env.hosting.removedUsers[0] != "alice" {
+		t.Fatalf("user sistem tidak dihapus: %v", env.hosting.removedUsers)
+	}
+	rec = doRequest(h, http.MethodGet, "/admin/users?deleted=1", nil, []*http.Cookie{adminCookie})
+	if rec.Code != http.StatusOK || !strings.Contains(rec.Body.String(), "User berhasil dihapus.") {
+		t.Fatalf("notice hapus user = %d", rec.Code)
 	}
 }

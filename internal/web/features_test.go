@@ -41,8 +41,8 @@ func TestAdminBlockedFromHostingFeatures(t *testing.T) {
 		t.Fatalf("dashboard admin = %d %q", rec.Code, rec.Header().Get("Location"))
 	}
 	rec = doRequest(h, http.MethodGet, "/admin", nil, []*http.Cookie{adminCookie})
-	if rec.Code != http.StatusSeeOther || rec.Header().Get("Location") != "/admin/users" {
-		t.Fatalf("/admin = %d %q", rec.Code, rec.Header().Get("Location"))
+	if rec.Code != http.StatusOK || !strings.Contains(rec.Body.String(), "Ringkasan Resource Semua User") {
+		t.Fatalf("/admin = %d", rec.Code)
 	}
 	rec = doRequest(h, http.MethodGet, "/admin/users", nil, []*http.Cookie{adminCookie})
 	body := rec.Body.String()

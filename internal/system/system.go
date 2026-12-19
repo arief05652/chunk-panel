@@ -301,6 +301,32 @@ func (m *Manager) ProvisionUser(ctx context.Context, username string) error {
 	return nil
 }
 
+// RemoveUser menghapus slice, konfigurasi, home, dan OS user milik user panel.
+func (m *Manager) RemoveUser(ctx context.Context, username string) error {
+	if err := validate.Username(username); err != nil {
+		return err
+	}
+	osName := OSUsername(username)
+	slice := SliceName(username)
+	_, _ = m.runner.Run(ctx, "systemctl", "stop", slice)
+	_, _ = m.runner.Run(ctx, "systemctl", "disable", "--now", "hosting-php@"+username+".service")
+	_ = os.Remove(filepath.Join(m.unitDir, slice))
+	_ = os.RemoveAll(filepath.Join(m.configDir, "php", username))
+	_ = os.RemoveAll(filepath.Join(m.configDir, "apps", username))
+	_ = os.Remove(filepath.Join(m.phpRunDir, username+".sock"))
+	_ = os.Remove(filepath.Join(m.phpRunDir, username+".pid"))
+	if _, err := m.runner.Run(ctx, "id", "-u", osName); err == nil {
+		if _, err := m.runner.Run(ctx, "userdel", osName); err != nil {
+			return fmt.Errorf("hapus OS user %s: %w", osName, err)
+		}
+	}
+	_ = os.RemoveAll(m.HomeDir(username))
+	if _, err := m.runner.Run(ctx, "systemctl", "daemon-reload"); err != nil {
+		return fmt.Errorf("systemctl daemon-reload: %w", err)
+	}
+	return nil
+}
+
 // ApplyDiskQuota menerapkan user quota kernel jika filesystem mendukung.
 // Jika quota tidak aktif, fungsi ini no-op dan panel memakai fallback pemakaian.
 func (m *Manager) ApplyDiskQuota(ctx context.Context, username string, diskMB int) error {

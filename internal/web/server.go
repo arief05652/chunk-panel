@@ -3,7 +3,9 @@ package web
 import (
 	"bytes"
 	"context"
+	"crypto/sha256"
 	"embed"
+	"encoding/hex"
 	"errors"
 	"fmt"
 	"html/template"
@@ -65,6 +67,8 @@ type HostingManager interface {
 	SetDatabasePassword(ctx context.Context, username, password string) error
 	CreateDatabase(ctx context.Context, username, label, password string) error
 	DropDatabase(ctx context.Context, username, label string) error
+	DropDatabaseUser(ctx context.Context, username string) error
+	RemoveUser(ctx context.Context, username string) error
 }
 
 type Server struct {
@@ -90,6 +94,7 @@ type Server struct {
 	now              func() time.Time
 	phpMyAdminRoot   string
 	phpMyAdminSocket string
+	assetVersion     string
 }
 
 type ssoToken struct {
@@ -190,6 +195,7 @@ type pageData struct {
 	DevMode       bool
 	Active        string
 	Version       string
+	AssetVersion  string
 	Update        updateView
 	Users         []adminUserView
 	Summary       adminSummary
@@ -244,6 +250,7 @@ type usageView struct {
 	DiskBar       int    `json:"disk_bar"`
 	DiskLimit     string `json:"disk_limit"`
 	TasksDisplay  string `json:"tasks_display"`
+	TasksBar      int    `json:"tasks_bar"`
 	Error         string `json:"error,omitempty"`
 }
 
@@ -254,12 +261,34 @@ type adminUserView struct {
 }
 
 type adminSummary struct {
-	Total     int
-	Active    int
-	Disabled  int
-	RAMAlloc  string
-	CPUAlloc  string
-	DiskAlloc string
+	Total        int    `json:"total"`
+	Active       int    `json:"active"`
+	Disabled     int    `json:"disabled"`
+	RAMAlloc     string `json:"ram_alloc"`
+	CPUAlloc     string `json:"cpu_alloc"`
+	DiskAlloc    string `json:"disk_alloc"`
+	RAMUsed      string `json:"ram_used"`
+	CPUUsed      string `json:"cpu_used"`
+	DiskUsed     string `json:"disk_used"`
+	RAMPercent   string `json:"ram_percent"`
+	CPUPercent   string `json:"cpu_percent"`
+	DiskPercent  string `json:"disk_percent"`
+	DBPercent    string `json:"db_percent"`
+	RAMBar       int    `json:"ram_bar"`
+	CPUBar       int    `json:"cpu_bar"`
+	DiskBar      int    `json:"disk_bar"`
+	DBBar        int    `json:"db_bar"`
+	DatabaseUsed int    `json:"database_used"`
+	DatabaseMax  int    `json:"database_max"`
+}
+
+type usageRaw struct {
+	DiskKnown   bool
+	DiskBytes   int64
+	MemoryKnown bool
+	MemoryBytes int64
+	CPUKnown    bool
+	CPUPercent  float64
 }
 
 func New(cfg config.Config, st *store.Store, hosting HostingManager) (*Server, error) {
@@ -289,6 +318,10 @@ func NewWithFiles(cfg config.Config, st *store.Store, hosting HostingManager, fm
 	if err != nil {
 		return nil, fmt.Errorf("muat secret SSO: %w", err)
 	}
+	assetVersion, err := staticAssetVersion(staticFS)
+	if err != nil {
+		return nil, fmt.Errorf("hash static asset: %w", err)
+	}
 
 	s := &Server{
 		cfg:              cfg,
@@ -310,6 +343,7 @@ func NewWithFiles(cfg config.Config, st *store.Store, hosting HostingManager, fm
 		now:              time.Now,
 		phpMyAdminRoot:   cfg.PHPMYAdminRoot,
 		phpMyAdminSocket: cfg.PHPMYAdminSocket,
+		assetVersion:     assetVersion,
 	}
 	if cfg.DevMode {
 		s.devVersion = strconv.FormatInt(time.Now().UnixNano(), 10)
@@ -358,6 +392,7 @@ func NewWithFiles(cfg config.Config, st *store.Store, hosting HostingManager, fm
 	engine.POST("/databases/phpmyadmin", s.withUser(s.handleDatabasePHPMYAdmin))
 	engine.POST("/internal/sso/exchange", s.handleSSOExchange)
 
+	engine.GET("/api/admin/usage", s.handleAdminAPIUsage)
 	engine.GET("/admin", s.withAdmin(s.handleAdminHome))
 	engine.GET("/admin/users", s.withAdmin(s.handleAdminUsers))
 	engine.POST("/admin/users", s.withAdmin(s.handleAdminUserCreate))
@@ -365,6 +400,7 @@ func NewWithFiles(cfg config.Config, st *store.Store, hosting HostingManager, fm
 	engine.POST("/admin/users/:username/limits", s.withAdmin(s.handleAdminUserLimits))
 	engine.POST("/admin/users/:username/password", s.withAdmin(s.handleAdminUserPassword))
 	engine.POST("/admin/users/:username/status", s.withAdmin(s.handleAdminUserStatus))
+	engine.POST("/admin/users/:username/delete", s.withAdmin(s.handleAdminUserDelete))
 	engine.GET("/admin/update", s.withAdmin(s.handleAdminUpdateGet))
 	engine.GET("/admin/update/status", s.withAdmin(s.handleAdminUpdateStatus))
 	engine.POST("/admin/update", s.withAdmin(s.handleAdminUpdatePost))
@@ -379,19 +415,20 @@ func (s *Server) Handler() http.Handler {
 
 func parseTemplates() (map[string]*template.Template, error) {
 	pages := map[string][]string{
-		"landing":      {"templates/layout.html", "templates/landing.html"},
-		"login":        {"templates/layout.html", "templates/login.html"},
-		"dashboard":    {"templates/layout.html", "templates/dashboard.html"},
-		"account":      {"templates/layout.html", "templates/account.html"},
-		"sites":        {"templates/layout.html", "templates/sites.html"},
-		"apps":         {"templates/layout.html", "templates/apps.html"},
-		"app_logs":     {"templates/layout.html", "templates/app_logs.html"},
-		"files":        {"templates/layout.html", "templates/files.html"},
-		"file_edit":    {"templates/layout.html", "templates/file_edit.html"},
-		"databases":    {"templates/layout.html", "templates/databases.html"},
-		"admin_users":  {"templates/layout.html", "templates/admin_users.html"},
-		"admin_user":   {"templates/layout.html", "templates/admin_user.html"},
-		"admin_update": {"templates/layout.html", "templates/admin_update.html"},
+		"landing":         {"templates/layout.html", "templates/landing.html"},
+		"login":           {"templates/layout.html", "templates/login.html"},
+		"dashboard":       {"templates/layout.html", "templates/dashboard.html"},
+		"account":         {"templates/layout.html", "templates/account.html"},
+		"sites":           {"templates/layout.html", "templates/sites.html"},
+		"apps":            {"templates/layout.html", "templates/apps.html"},
+		"app_logs":        {"templates/layout.html", "templates/app_logs.html"},
+		"files":           {"templates/layout.html", "templates/files.html"},
+		"file_edit":       {"templates/layout.html", "templates/file_edit.html"},
+		"databases":       {"templates/layout.html", "templates/databases.html"},
+		"admin_dashboard": {"templates/layout.html", "templates/admin_dashboard.html"},
+		"admin_users":     {"templates/layout.html", "templates/admin_users.html"},
+		"admin_user":      {"templates/layout.html", "templates/admin_user.html"},
+		"admin_update":    {"templates/layout.html", "templates/admin_update.html"},
 	}
 	out := make(map[string]*template.Template, len(pages))
 	for name, files := range pages {
@@ -404,7 +441,22 @@ func parseTemplates() (map[string]*template.Template, error) {
 	return out, nil
 }
 
+func staticAssetVersion(staticFS fs.FS) (string, error) {
+	h := sha256.New()
+	for _, name := range []string{"style.css", "app.js", "theme.js"} {
+		data, err := fs.ReadFile(staticFS, name)
+		if err != nil {
+			return "", err
+		}
+		_, _ = h.Write(data)
+	}
+	return hex.EncodeToString(h.Sum(nil))[:12], nil
+}
+
 func securityHeaders(c *gin.Context) {
+	if strings.HasPrefix(c.Request.URL.Path, "/static/") {
+		c.Header("Cache-Control", "no-store")
+	}
 	c.Header("X-Content-Type-Options", "nosniff")
 	c.Header("X-Frame-Options", "DENY")
 	c.Header("Referrer-Policy", "same-origin")
@@ -424,6 +476,7 @@ func (s *Server) SetVersion(v string) {
 func (s *Server) render(c *gin.Context, status int, page string, data pageData) {
 	data.DevMode = s.cfg.DevMode
 	data.Version = s.version
+	data.AssetVersion = s.assetVersion
 	t, ok := s.templates[page]
 	if !ok {
 		c.String(http.StatusInternalServerError, "template tidak ditemukan")
@@ -766,8 +819,43 @@ func (s *Server) sftpHostPort() (string, string) {
 	return host, port
 }
 
-func (s *Server) handleAdminHome(c *gin.Context, _ store.User, _ store.Session) {
-	c.Redirect(http.StatusSeeOther, "/admin/users")
+func (s *Server) handleAdminHome(c *gin.Context, current store.User, sess store.Session) {
+	_, summary, err := s.collectAdminData(c.Request.Context())
+	if err != nil {
+		log.Printf("dashboard admin: %v", err)
+		c.String(http.StatusInternalServerError, "internal error")
+		return
+	}
+	s.render(c, http.StatusOK, "admin_dashboard", pageData{
+		Title:   "Dashboard Admin",
+		User:    &current,
+		CSRF:    sess.CSRF,
+		Active:  "admin_dashboard",
+		Summary: summary,
+	})
+}
+
+func (s *Server) handleAdminAPIUsage(c *gin.Context) {
+	user, _, ok := s.lookupSession(c.Request)
+	if !ok {
+		c.Header("Cache-Control", "no-store")
+		c.JSON(http.StatusUnauthorized, gin.H{"error": "unauthorized"})
+		return
+	}
+	if user.Role != "admin" {
+		c.Header("Cache-Control", "no-store")
+		c.JSON(http.StatusForbidden, gin.H{"error": "forbidden"})
+		return
+	}
+	_, summary, err := s.collectAdminData(c.Request.Context())
+	if err != nil {
+		log.Printf("api usage admin: %v", err)
+		c.Header("Cache-Control", "no-store")
+		c.JSON(http.StatusInternalServerError, gin.H{"error": "gagal membaca monitoring"})
+		return
+	}
+	c.Header("Cache-Control", "no-store")
+	c.JSON(http.StatusOK, summary)
 }
 
 func (s *Server) handleAdminUsers(c *gin.Context, current store.User, sess store.Session) {
@@ -775,27 +863,22 @@ func (s *Server) handleAdminUsers(c *gin.Context, current store.User, sess store
 }
 
 func (s *Server) renderAdminUsers(c *gin.Context, current store.User, sess store.Session, status int, errMsg, formUsername string, formRAM, formCPU, formDisk, formMaxDB int) {
-	ctx := c.Request.Context()
-	users, err := s.store.ListUsers(ctx)
+	views, summary, err := s.collectAdminData(c.Request.Context())
 	if err != nil {
 		log.Printf("list users: %v", err)
 		c.String(http.StatusInternalServerError, "internal error")
 		return
 	}
-	views := make([]adminUserView, 0, len(users))
-	for _, u := range users {
-		dbCount, err := s.store.CountDatabasesByUser(ctx, u.ID)
-		if err != nil {
-			log.Printf("hitung database %s: %v", u.Username, err)
-			dbCount = 0
-		}
-		views = append(views, adminUserView{User: u, Usage: s.buildUsageView(ctx, u), DatabaseCount: dbCount})
+	notice := ""
+	if c.Query("deleted") == "1" {
+		notice = "User berhasil dihapus."
 	}
 	s.render(c, status, "admin_users", pageData{
 		Title:     "Kelola User",
 		User:      &current,
 		CSRF:      sess.CSRF,
 		Active:    "admin_users",
+		Notice:    notice,
 		Error:     errMsg,
 		Username:  formUsername,
 		FormRAM:   formRAM,
@@ -803,7 +886,7 @@ func (s *Server) renderAdminUsers(c *gin.Context, current store.User, sess store
 		FormDisk:  formDisk,
 		FormMaxDB: formMaxDB,
 		Users:     views,
-		Summary:   summarizeUsers(users),
+		Summary:   summary,
 	})
 }
 
@@ -826,6 +909,54 @@ func summarizeUsers(users []store.User) adminSummary {
 	return summary
 }
 
+func (s *Server) collectAdminData(ctx context.Context) ([]adminUserView, adminSummary, error) {
+	users, err := s.store.ListUsers(ctx)
+	if err != nil {
+		return nil, adminSummary{}, err
+	}
+	summary := summarizeUsers(users)
+	views := make([]adminUserView, 0, len(users))
+	var ramUsed, diskUsed int64
+	var ramLimit, diskLimit int64
+	var cpuUsed float64
+	var cpuLimit int64
+	for _, u := range users {
+		dbCount, err := s.store.CountDatabasesByUser(ctx, u.ID)
+		if err != nil {
+			log.Printf("hitung database %s: %v", u.Username, err)
+			dbCount = 0
+		}
+		view, raw := s.buildUsageViewRaw(ctx, u)
+		views = append(views, adminUserView{User: u, Usage: view, DatabaseCount: dbCount})
+		summary.DatabaseUsed += dbCount
+		summary.DatabaseMax += u.MaxDatabases
+		ramLimit += int64(u.RAMMB) << 20
+		diskLimit += int64(u.DiskMB) << 20
+		cpuLimit += int64(u.CPUPercent)
+		if raw.MemoryKnown {
+			ramUsed += raw.MemoryBytes
+		}
+		if raw.DiskKnown {
+			diskUsed += raw.DiskBytes
+		}
+		if raw.CPUKnown {
+			cpuUsed += raw.CPUPercent
+		}
+	}
+	summary.RAMUsed = formatBytes(ramUsed)
+	summary.DiskUsed = formatBytes(diskUsed)
+	summary.CPUUsed = fmt.Sprintf("%.1f%%", cpuUsed)
+	summary.RAMBar = usageBar(ramUsed, ramLimit)
+	summary.DiskBar = usageBar(diskUsed, diskLimit)
+	summary.CPUBar = usageBar(int64(math.Round(cpuUsed*100)), cpuLimit*100)
+	summary.DBBar = usageBar(int64(summary.DatabaseUsed), int64(summary.DatabaseMax))
+	summary.RAMPercent = strconv.Itoa(summary.RAMBar) + "%"
+	summary.CPUPercent = strconv.Itoa(summary.CPUBar) + "%"
+	summary.DiskPercent = strconv.Itoa(summary.DiskBar) + "%"
+	summary.DBPercent = strconv.Itoa(summary.DBBar) + "%"
+	return views, summary, nil
+}
+
 func usageBar(used, limit int64) int {
 	if limit <= 0 || used <= 0 {
 		return 0
@@ -838,6 +969,12 @@ func usageBar(used, limit int64) int {
 }
 
 func (s *Server) buildUsageView(ctx context.Context, u store.User) usageView {
+	view, _ := s.buildUsageViewRaw(ctx, u)
+	return view
+}
+
+func (s *Server) buildUsageViewRaw(ctx context.Context, u store.User) (usageView, usageRaw) {
+	var raw usageRaw
 	view := usageView{
 		Username:      u.Username,
 		Status:        "Tidak tersedia",
@@ -854,6 +991,8 @@ func (s *Server) buildUsageView(ctx context.Context, u store.User) usageView {
 		log.Printf("usage disk %s: %v", u.Username, err)
 		view.Error = "Gagal membaca pemakaian disk."
 	} else {
+		raw.DiskKnown = true
+		raw.DiskBytes = diskUsed
 		view.DiskDisplay = formatBytes(diskUsed)
 		view.DiskBar = usageBar(diskUsed, int64(u.DiskMB)<<20)
 	}
@@ -865,11 +1004,11 @@ func (s *Server) buildUsageView(ctx context.Context, u store.User) usageView {
 		if view.Error == "" {
 			view.Error = "Monitoring systemd tidak tersedia."
 		}
-		return view
+		return view, raw
 	}
 	if !usage.Available {
 		view.Status = "Slice belum tersedia"
-		return view
+		return view, raw
 	}
 	view.Available = true
 	view.Status = "Slice aktif"
@@ -877,17 +1016,22 @@ func (s *Server) buildUsageView(ctx context.Context, u store.User) usageView {
 		view.Status = "Slice " + usage.ActiveState
 	}
 	if usage.CPUKnown {
+		raw.CPUKnown = true
+		raw.CPUPercent = usage.CPUPercent
 		view.CPUDisplay = fmt.Sprintf("%.1f%%", usage.CPUPercent)
 		view.CPUBar = usageBar(int64(math.Round(usage.CPUPercent*100)), int64(u.CPUPercent)*100)
 	}
 	if usage.MemoryKnown {
+		raw.MemoryKnown = true
+		raw.MemoryBytes = usage.MemoryBytes
 		view.MemoryDisplay = formatBytes(usage.MemoryBytes)
 		view.MemoryBar = usageBar(usage.MemoryBytes, int64(u.RAMMB)<<20)
 	}
 	if usage.TasksKnown {
 		view.TasksDisplay = strconv.Itoa(usage.Tasks)
+		view.TasksBar = usageBar(int64(usage.Tasks), 512)
 	}
-	return view
+	return view, raw
 }
 
 func (s *Server) handleAdminUserCreate(c *gin.Context, current store.User, sess store.Session) {
@@ -1053,6 +1197,63 @@ func (s *Server) handleAdminUserStatus(c *gin.Context, current store.User, sess 
 		}
 	}
 	c.Redirect(http.StatusSeeOther, "/admin/users/"+target.Username)
+}
+
+func (s *Server) handleAdminUserDelete(c *gin.Context, current store.User, sess store.Session) {
+	if !s.parsePostForm(c) || !s.checkSessionCSRF(c, sess) {
+		return
+	}
+	target, ok := s.lookupTarget(c)
+	if !ok {
+		return
+	}
+	if target.ID == current.ID {
+		s.renderAdminUser(c, current, sess, target, http.StatusBadRequest, "Tidak bisa menghapus akun sendiri.")
+		return
+	}
+	ctx := c.Request.Context()
+	apps, err := s.store.ListAppsByUser(ctx, target.ID)
+	if err != nil {
+		log.Printf("list app %s: %v", target.Username, err)
+		c.String(http.StatusInternalServerError, "internal error")
+		return
+	}
+	for _, app := range apps {
+		if err := s.hosting.DisableApp(ctx, target.Username, app.Label); err != nil {
+			log.Printf("disable app %s/%s: %v", target.Username, app.Label, err)
+		}
+	}
+	databases, err := s.store.ListDatabasesByUser(ctx, target.ID)
+	if err != nil {
+		log.Printf("list database %s: %v", target.Username, err)
+		c.String(http.StatusInternalServerError, "internal error")
+		return
+	}
+	for _, db := range databases {
+		if err := s.hosting.DropDatabase(ctx, target.Username, db.Label); err != nil {
+			log.Printf("hapus database %s: %v", db.DBName, err)
+			s.renderAdminUser(c, current, sess, target, http.StatusInternalServerError, "Gagal menghapus database user: "+err.Error())
+			return
+		}
+	}
+	if err := s.hosting.DisablePHP(ctx, target.Username); err != nil {
+		log.Printf("disable php %s: %v", target.Username, err)
+	}
+	if err := s.hosting.DropDatabaseUser(ctx, target.Username); err != nil {
+		log.Printf("hapus akun database %s: %v", target.Username, err)
+	}
+	if err := s.hosting.RemoveUser(ctx, target.Username); err != nil {
+		log.Printf("hapus user %s: %v", target.Username, err)
+		s.renderAdminUser(c, current, sess, target, http.StatusInternalServerError, "Gagal menghapus user: "+err.Error())
+		return
+	}
+	if err := s.store.DeleteUser(ctx, target.Username); err != nil {
+		log.Printf("hapus record user %s: %v", target.Username, err)
+		c.String(http.StatusInternalServerError, "internal error")
+		return
+	}
+	s.invalidateSSOTokens(target.ID)
+	c.Redirect(http.StatusSeeOther, "/admin/users?deleted=1")
 }
 
 func (s *Server) lookupTarget(c *gin.Context) (store.User, bool) {

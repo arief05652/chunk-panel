@@ -1,0 +1,128 @@
+{{define "content"}}
+<div class="space-y-6" data-usage-root data-usage-url="/api/admin/usage">
+  <section class="panel-card overflow-hidden">
+    <div class="flex flex-col gap-4 p-4 sm:flex-row sm:items-center sm:justify-between sm:p-6">
+      <div>
+        <p class="text-xs font-semibold uppercase tracking-wider text-panel-accent">Dashboard Admin</p>
+        <h2 class="mt-1 text-2xl font-bold text-panel-text">Ringkasan Resource Semua User</h2>
+        <p class="mt-2 max-w-2xl text-sm text-panel-muted">Pantau total pemakaian RAM, CPU, disk, dan database seluruh user. Data diperbarui otomatis setiap 5 detik.</p>
+      </div>
+      <div class="flex flex-wrap gap-2">
+        <a class="panel-btn-primary" href="/admin/users">Kelola User</a>
+        <a class="panel-btn-secondary" href="/admin/update">Update Panel</a>
+      </div>
+    </div>
+    <dl class="grid grid-cols-1 gap-4 border-t border-panel-border bg-panel-subtle px-4 py-4 text-sm sm:grid-cols-3 sm:px-6">
+      <div>
+        <dt class="text-panel-muted">Total User</dt>
+        <dd class="mt-0.5 text-lg font-semibold text-panel-text" data-usage-field="total">{{.Summary.Total}}</dd>
+      </div>
+      <div>
+        <dt class="text-panel-muted">User Aktif</dt>
+        <dd class="mt-0.5 text-lg font-semibold text-emerald-600 dark:text-emerald-400" data-usage-field="active">{{.Summary.Active}}</dd>
+      </div>
+      <div>
+        <dt class="text-panel-muted">User Nonaktif</dt>
+        <dd class="mt-0.5 text-lg font-semibold text-panel-muted" data-usage-field="disabled">{{.Summary.Disabled}}</dd>
+      </div>
+    </dl>
+  </section>
+
+  <section class="space-y-4">
+    <div class="flex flex-wrap items-end justify-between gap-2">
+      <div>
+        <h2 class="text-lg font-semibold text-panel-text">Monitoring Resource</h2>
+        <p class="text-sm text-panel-muted">Total pemakaian seluruh user dibanding total alokasi.</p>
+      </div>
+      <div class="text-right text-xs text-panel-muted">
+        <p>Auto-refresh 5 detik</p>
+        <p>Diperbarui: <span data-usage-updated>—</span></p>
+      </div>
+    </div>
+
+    <p data-usage-error class="panel-alert-error" hidden></p>
+
+    <div class="grid grid-cols-1 gap-4 sm:grid-cols-2 xl:grid-cols-4">
+      <article class="panel-card p-5 transition hover:border-panel-accent-border hover:shadow-md">
+        <div class="flex items-center gap-4">
+          <div class="relative h-24 w-24 shrink-0">
+            <svg viewBox="0 0 100 100" class="h-24 w-24 -rotate-90" aria-hidden="true">
+              <circle cx="50" cy="50" r="42" pathLength="100" class="panel-donut-track" stroke-width="10"></circle>
+              <circle cx="50" cy="50" r="42" pathLength="100" stroke-dasharray="{{.Summary.RAMBar}} 100" class="panel-donut-value panel-donut-blue" stroke-width="10" data-usage-bar="ram_bar"></circle>
+            </svg>
+            <div class="absolute inset-0 flex flex-col items-center justify-center">
+              <span class="text-lg font-bold text-panel-text" data-usage-field="ram_bar" data-usage-suffix="%">{{.Summary.RAMBar}}%</span>
+              <span class="text-[10px] font-medium uppercase tracking-wide text-panel-muted">RAM</span>
+            </div>
+          </div>
+          <div class="min-w-0">
+            <p class="text-sm font-medium text-panel-muted">RAM Terpakai</p>
+            <p class="mt-1 text-2xl font-semibold text-panel-text" data-usage-field="ram_used">{{.Summary.RAMUsed}}</p>
+            <p class="mt-1 text-xs text-panel-muted">dari <span data-usage-field="ram_alloc">{{.Summary.RAMAlloc}}</span> alokasi</p>
+          </div>
+        </div>
+      </article>
+
+      <article class="panel-card p-5 transition hover:border-panel-accent-border hover:shadow-md">
+        <div class="flex items-center gap-4">
+          <div class="relative h-24 w-24 shrink-0">
+            <svg viewBox="0 0 100 100" class="h-24 w-24 -rotate-90" aria-hidden="true">
+              <circle cx="50" cy="50" r="42" pathLength="100" class="panel-donut-track" stroke-width="10"></circle>
+              <circle cx="50" cy="50" r="42" pathLength="100" stroke-dasharray="{{.Summary.CPUBar}} 100" class="panel-donut-value panel-donut-emerald" stroke-width="10" data-usage-bar="cpu_bar"></circle>
+            </svg>
+            <div class="absolute inset-0 flex flex-col items-center justify-center">
+              <span class="text-lg font-bold text-panel-text" data-usage-field="cpu_bar" data-usage-suffix="%">{{.Summary.CPUBar}}%</span>
+              <span class="text-[10px] font-medium uppercase tracking-wide text-panel-muted">CPU</span>
+            </div>
+          </div>
+          <div class="min-w-0">
+            <p class="text-sm font-medium text-panel-muted">CPU Terpakai</p>
+            <p class="mt-1 text-2xl font-semibold text-panel-text" data-usage-field="cpu_used">{{.Summary.CPUUsed}}</p>
+            <p class="mt-1 text-xs text-panel-muted">dari <span data-usage-field="cpu_alloc">{{.Summary.CPUAlloc}}</span> alokasi</p>
+          </div>
+        </div>
+      </article>
+
+      <article class="panel-card p-5 transition hover:border-panel-accent-border hover:shadow-md">
+        <div class="flex items-center gap-4">
+          <div class="relative h-24 w-24 shrink-0">
+            <svg viewBox="0 0 100 100" class="h-24 w-24 -rotate-90" aria-hidden="true">
+              <circle cx="50" cy="50" r="42" pathLength="100" class="panel-donut-track" stroke-width="10"></circle>
+              <circle cx="50" cy="50" r="42" pathLength="100" stroke-dasharray="{{.Summary.DiskBar}} 100" class="panel-donut-value panel-donut-amber" stroke-width="10" data-usage-bar="disk_bar"></circle>
+            </svg>
+            <div class="absolute inset-0 flex flex-col items-center justify-center">
+              <span class="text-lg font-bold text-panel-text" data-usage-field="disk_bar" data-usage-suffix="%">{{.Summary.DiskBar}}%</span>
+              <span class="text-[10px] font-medium uppercase tracking-wide text-panel-muted">Disk</span>
+            </div>
+          </div>
+          <div class="min-w-0">
+            <p class="text-sm font-medium text-panel-muted">Disk Terpakai</p>
+            <p class="mt-1 text-2xl font-semibold text-panel-text" data-usage-field="disk_used">{{.Summary.DiskUsed}}</p>
+            <p class="mt-1 text-xs text-panel-muted">dari <span data-usage-field="disk_alloc">{{.Summary.DiskAlloc}}</span> alokasi</p>
+          </div>
+        </div>
+      </article>
+
+      <article class="panel-card p-5 transition hover:border-panel-accent-border hover:shadow-md">
+        <div class="flex items-center gap-4">
+          <div class="relative h-24 w-24 shrink-0">
+            <svg viewBox="0 0 100 100" class="h-24 w-24 -rotate-90" aria-hidden="true">
+              <circle cx="50" cy="50" r="42" pathLength="100" class="panel-donut-track" stroke-width="10"></circle>
+              <circle cx="50" cy="50" r="42" pathLength="100" stroke-dasharray="{{.Summary.DBBar}} 100" class="panel-donut-value panel-donut-violet" stroke-width="10" data-usage-bar="db_bar"></circle>
+            </svg>
+            <div class="absolute inset-0 flex flex-col items-center justify-center">
+              <span class="text-lg font-bold text-panel-text" data-usage-field="db_bar" data-usage-suffix="%">{{.Summary.DBBar}}%</span>
+              <span class="text-[10px] font-medium uppercase tracking-wide text-panel-muted">DB</span>
+            </div>
+          </div>
+          <div class="min-w-0">
+            <p class="text-sm font-medium text-panel-muted">Database Terpakai</p>
+            <p class="mt-1 text-2xl font-semibold text-panel-text"><span data-usage-field="database_used">{{.Summary.DatabaseUsed}}</span> / <span data-usage-field="database_max">{{.Summary.DatabaseMax}}</span></p>
+            <p class="mt-1 text-xs text-panel-muted">total database seluruh user</p>
+          </div>
+        </div>
+      </article>
+    </div>
+  </section>
+</div>
+{{end}}
