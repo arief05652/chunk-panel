@@ -68,6 +68,7 @@ type Manager struct {
 	phpRunDir        string
 	cgroupRoot       string
 	phpBinaries      func() map[string]string
+	phpCLIBinaries   func() map[string]string
 	runtimeVersions  func() RuntimeVersions
 	runtimeBinDir    func(runtime, version string) (string, error)
 	nvmDir           string
@@ -97,6 +98,7 @@ func NewManager(hostingRoot string, runner Runner) *Manager {
 		phpRunDir:        "/run/hosting-php",
 		cgroupRoot:       "/sys/fs/cgroup",
 		phpBinaries:      discoverPHPBinaries,
+		phpCLIBinaries:   discoverPHPCLIBinaries,
 		runtimeVersions:  discoverRuntimeVersions,
 		runtimeBinDir:    resolveRuntimeBinDir,
 		nvmDir:           "/opt/nvm",
@@ -380,10 +382,24 @@ func (m *Manager) RemoveUser(ctx context.Context, username string) error {
 	_ = m.DisablePHP(ctx, username)
 
 	entries, _ := os.ReadDir(m.unitDir)
-	appPrefix := "hosting-app-" + username + "-"
+	prefixes := []string{
+		"hosting-app-" + username + "-",
+		"hosting-queue-" + username + "-",
+		"hosting-scheduler-" + username + "-",
+	}
 	for _, entry := range entries {
 		name := entry.Name()
-		if entry.IsDir() || !strings.HasPrefix(name, appPrefix) || !strings.HasSuffix(name, ".service") {
+		if entry.IsDir() {
+			continue
+		}
+		matched := false
+		for _, prefix := range prefixes {
+			if strings.HasPrefix(name, prefix) && (strings.HasSuffix(name, ".service") || strings.HasSuffix(name, ".timer")) {
+				matched = true
+				break
+			}
+		}
+		if !matched {
 			continue
 		}
 		_, _ = m.runner.Run(ctx, "systemctl", "disable", "--now", name)

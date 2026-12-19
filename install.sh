@@ -1250,7 +1250,7 @@ install_php_packages() {
       "php${version}-fpm" "php${version}-cli" "php${version}-mbstring"
       "php${version}-xml" "php${version}-curl" "php${version}-zip"
       "php${version}-gd" "php${version}-mysql" "php${version}-sqlite3"
-      "php${version}-intl"
+      "php${version}-intl" "php${version}-bcmath" "php${version}-opcache"
     )
   done
   if ((${#skipped[@]} > 0)); then
@@ -1258,7 +1258,7 @@ install_php_packages() {
   fi
   if ((${#packages[@]} == 0)); then
     check_warn "Repo PHP tidak menyediakan versi yang diminta; memakai package PHP bawaan distro"
-    packages=(php-fpm php-cli php-mbstring php-xml php-curl php-zip php-gd php-mysql php-sqlite3 php-intl)
+    packages=(php-fpm php-cli php-mbstring php-xml php-curl php-zip php-gd php-mysql php-sqlite3 php-intl php-bcmath php-opcache)
     installed_versions=" distro"
   fi
   log "Memastikan package PHP-FPM${installed_versions} + ekstensi terpasang..."
@@ -1267,6 +1267,43 @@ install_php_packages() {
   else
     die "gagal memasang package PHP"
   fi
+}
+
+install_composer() {
+  local bin_dir="${COMPOSER_BIN_DIR:-/usr/local/bin}"
+  if command -v composer >/dev/null 2>&1; then
+    check_ok "Composer sudah terpasang: $(command -v composer)"
+    return 0
+  fi
+  if ! apt_install_missing unzip git curl ca-certificates; then
+    die "gagal memasang dependency Composer (unzip/git/curl/ca-certificates)"
+  fi
+  local php_bin="" version
+  if command -v php >/dev/null 2>&1; then
+    php_bin="$(command -v php)"
+  else
+    for version in $PHP_VERSIONS; do
+      if command -v "php${version}" >/dev/null 2>&1; then
+        php_bin="$(command -v "php${version}")"
+        break
+      fi
+    done
+  fi
+  [[ -n "$php_bin" ]] || die "PHP CLI tidak ditemukan untuk memasang Composer"
+  local installer="${TMP_DIR}/composer-setup.php" sig_file="${TMP_DIR}/composer-setup.sig"
+  log "Memasang Composer..."
+  curl -fsSL --retry 3 https://getcomposer.org/installer -o "$installer" || die "gagal mengunduh installer Composer"
+  curl -fsSL --retry 3 https://composer.github.io/installer.sig -o "$sig_file" || die "gagal mengunduh checksum Composer"
+  local expected actual
+  expected="$(tr -d '\r\n' <"$sig_file")"
+  actual="$("$php_bin" -r 'echo hash_file("sha384", $argv[1]);' "$installer")" || die "gagal menghitung checksum installer Composer"
+  if [[ -z "$expected" || "$expected" != "$actual" ]]; then
+    die "checksum installer Composer tidak cocok"
+  fi
+  install -d -m 0755 "$bin_dir"
+  "$php_bin" "$installer" --quiet --install-dir="$bin_dir" --filename=composer || die "gagal memasang Composer"
+  chmod 0755 "${bin_dir}/composer"
+  check_ok "Composer terpasang: $("$php_bin" "${bin_dir}/composer" --version 2>/dev/null | head -n1)"
 }
 
 install_database_packages() {
@@ -1387,6 +1424,7 @@ install_packages() {
   apt-get update || die "apt-get update gagal"
   if ((INSTALL_PHP)); then
     install_php_packages
+    install_composer
   fi
   install_database_packages
   if ((INSTALL_NODE)); then

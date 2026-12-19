@@ -4,7 +4,7 @@ Panel hosting berbasis Go single binary untuk Linux. Mengelola user hosting, SFT
 
 Stack: **Gin** + `html/template` + **Tailwind CSS** + **Motion**. Asset CSS/JS di-build saat development/CI lalu di-embed ke binary.
 
-Rencana lengkap: [PLAN.md](PLAN.md). Status: [PROGRESS.md](PROGRESS.md). Release terbaru: `v0.9.8`.
+Rencana lengkap: [PLAN.md](PLAN.md). Status: [PROGRESS.md](PROGRESS.md). Release terbaru: `v0.9.8`. Fitur framework situs dan runtime app terbaru ada di branch `feat/framework-runtimes` dan belum menjadi release/tag baru.
 
 ## Tentang Panel Ini
 
@@ -18,15 +18,18 @@ Chunk Panel adalah panel hosting mandiri untuk server Linux yang dijalankan seba
 - **Freeze dan hapus user**: menonaktifkan user membekukan proses lewat `systemctl freeze hosting-<user>.slice`; web/SFTP/login ditolak, data tetap tersimpan. Mengaktifkan kembali menjalankan `systemctl thaw`. Menghapus user membersihkan total: semua database MariaDB `cp_<user>_*` + akun DB, unit app/PHP, slice, config, socket, home, OS user, sesi, dan record panel.
 - **Isolasi sistem**: OS user `web_<username>`, home `/home/hosting/<username>`, systemd slice `hosting-<username>.slice`.
 - **File manager**: `/files` responsive + dark mode dengan sidebar folder & file tree, editor CodeMirror 6 (syntax highlight, search, Ctrl/Cmd+S), buat file baru, upload drag & drop multi-file, rename, hapus, extract zip, dan SFTP embedded port `2222`.
-- **Site static/PHP**: `/sites` dengan label `<label>.chunk.my.id`; pilih versi PHP-FPM per situs (default 8.2–8.5), cek ketersediaan subdomain real-time.
+- **Site static/PHP dan framework**: `/sites` dengan label `<label>.chunk.my.id`; pilih versi PHP-FPM per situs (default 8.2–8.5), cek ketersediaan subdomain real-time. Preset framework: **Static**, **PHP Native**, **Laravel** (docroot `sites/<label>/public`), **CodeIgniter 4** (`sites/<label>/public`), **CodeIgniter 3** (root), dan **PHP Custom** (subfolder docroot relatif seperti `public`, `webroot`, atau `public_html`; kosong = root). Folder dasar situs tetap `sites/<label>`; `sites.doc_root` menyimpan docroot aktual; hapus situs menghapus seluruh folder `sites/<label>`.
+- **Router situs dan proteksi file**: router menyajikan file static yang ada; untuk path PHP yang tidak ada, fallback ke `<docroot>/index.php`; directory index mencoba `index.php` lalu `index.html`; `.htaccess` diabaikan. Akses langsung ditolak untuk dotfile kecuali `.well-known`, `.env*`, `.git*`, `composer.json`/`composer.lock`, `artisan`, `package.json`/`package-lock.json`, `vendor/`, dan `node_modules/`; untuk CodeIgniter 3 juga ditolak `application/` dan `system/`.
+- **Detail dan aksi situs**: halaman `/sites/detail?id=<id>` menyediakan **Composer Install** (`composer.json` di root situs), siapkan folder writable (Laravel `storage`/`bootstrap/cache`, CI4 `writable`, CI3 `application` cache/logs), aksi Laravel artisan (`key:generate`, `migrate`, `storage:link`, `optimize`, `optimize:clear`), kolom perintah PHP/framework generik, toggle queue worker dan scheduler, serta log. Semua aksi berjalan sebagai `web_<user>` lewat `systemd-run` (tanpa `runuser`), timeout 10 menit, status/log job disimpan di memori.
+- **Queue dan scheduler Laravel**: unit systemd per situs `hosting-queue-<user>-<label>.service` dan `hosting-scheduler-<user>-<label>.service` + `.timer`; dibersihkan saat situs atau user dihapus. Migrasi `006_site_framework.sql` menambah `framework`, `queue_enabled`, dan `scheduler_enabled` ke tabel `sites`.
 - **Kuota subdomain**: admin mengatur **Maks Subdomain** per user di detail user (0–50, default 5). Kuota berlaku gabungan untuk situs dan aplikasi. Pemakaian tampil di `/sites`, `/apps`, `/account`, dan daftar user admin.
-- **App Node/Python**: `/apps` dengan port `30000–39999`, systemd unit per app, pilih versi Node via nvm atau Python via uv, start/stop/restart/log, reverse proxy + WebSocket. Python memakai venv `.venv` per app; Node memakai `node_modules` per app. Tombol **Install Dependencies** memasang `requirements.txt` atau `package.json` sebagai user app.
-- **Runtime**: admin dapat install/hapus versi Node.js atau Python dan update tool uv/nvm langsung dari web (`/admin/runtimes`) dengan job background.
+- **App Node/Python/PHP CLI/Custom**: `/apps` dengan port `30000–39999`, systemd unit per app, pilih runtime Node.js (versi via nvm), Python (versi via uv), PHP CLI (versi PHP), atau Custom/System (`custom`, tanpa versi; menjalankan executable/script/binary apa pun yang tersedia di server atau diupload), start/stop/restart/log, reverse proxy + WebSocket. Python memakai venv `.venv` per app; Node memakai `node_modules` per app. Tombol **Install Dependencies** memasang `requirements.txt` (Python), `package.json` (Node), atau `composer.json` (PHP) sebagai user app; runtime custom tidak punya tombol dependency. Perilaku Node/Python/static lama tetap sama.
+- **Runtime**: admin dapat install/hapus versi Node.js atau Python dan update tool uv/nvm langsung dari web (`/admin/runtimes`) dengan job background. Versi PHP tetap 8.2–8.5 saja; tidak ada UI admin untuk memasang bahasa baru/Ruby/Java/Go; runtime custom memakai tool yang sudah terpasang atau binary yang diupload.
 - **Database**: MariaDB di `/databases`: kuota per user dari admin, akun `cp_<username>`, database `cp_<username>_<label>`, dan phpMyAdmin auto-login di `db.chunk.my.id`. Pemakaian disk user menghitung file home + ukuran database `cp_<username>_*` (data + index), dan ikut masuk pengecekan kuota disk.
 - **Router host**: `panel.chunk.my.id` ke panel; `<label>.chunk.my.id` ke site/app; `db.chunk.my.id` ke phpMyAdmin; host asing/reserved/tak terdaftar 404. Record eksplisit `portofolio` dan `wirelab` tidak diubah.
-- **Installer otomatis**: preflight, PHP multi-versi (Ondrej PPA / deb.sury.org), Node via nvm system-wide, Python via uv, cloudflared, Cloudflare Tunnel/DNS via API token, updater CLI + UI admin `/admin/update`, uninstaller, dan release GitHub Actions.
+- **Installer otomatis**: preflight, PHP multi-versi (Ondrej PPA / deb.sury.org) dengan package `bcmath` dan `opcache`, Node via nvm system-wide, Python via uv, Composer ke `/usr/local/bin/composer` dengan verifikasi sha384, `unzip`, `git`, cloudflared, Cloudflare Tunnel/DNS via API token, updater CLI + UI admin `/admin/update`, uninstaller, dan release GitHub Actions. Binary PHP CLI per versi (`php8.x`) ditemukan dan di-wrapper di `/etc/hosting-panel/php-bin/<versi>/php` untuk perintah situs/app.
 
-Belum tersedia: uji installer di VM fresh dan kuota disk level kernel.
+Belum tersedia: uji installer di VM fresh dan kuota disk level kernel. CodeIgniter 3 yang butuh PHP <8.2 tidak didukung secara default karena PHP dibatasi 8.2–8.5.
 
 ## Kebutuhan
 
@@ -76,8 +79,9 @@ Yang dilakukan installer:
 
 - Prompt token Cloudflare tersembunyi saat interaktif jika token belum diberikan; Enter kosong = skip tunnel, format salah = diminta paste ulang.
 - Preflight distro/versi, systemd, cgroup v2, arsitektur, port, IP publik vs CGNAT/NAT, dukungan quota filesystem, dan izin token Cloudflare.
-- Install package secara idempotent: PHP-FPM multi-versi + ekstensi (Ondrej PPA di Ubuntu, deb.sury.org di Debian), Node.js via nvm system-wide di `/opt/nvm`, Python via uv di `/opt/uv/python`, dan `cloudflared`. Jika repo PHP belum menyediakan versi tertentu untuk distro (mis. Ubuntu 26.04/resolute), installer melewati versi itu dan memakai PHP bawaan distro.
+- Install package secara idempotent: PHP-FPM multi-versi + ekstensi termasuk `bcmath` dan `opcache` (Ondrej PPA di Ubuntu, deb.sury.org di Debian), Node.js via nvm system-wide di `/opt/nvm`, Python via uv di `/opt/uv/python`, Composer ke `/usr/local/bin/composer` dengan verifikasi sha384, `unzip`, `git`, dan `cloudflared`. Jika repo PHP belum menyediakan versi tertentu untuk distro (mis. Ubuntu 26.04/resolute), installer melewati versi itu dan memakai PHP bawaan distro.
 - Download binary + checksum, config `0600`, systemd unit, bootstrap admin, dan self-check health/listener.
+- Jika panel di-update lewat UI admin, jalankan juga `sudo bash install.sh --upgrade --yes` agar package baru seperti Composer, `unzip`, `bcmath`, dan `opcache` ikut terpasang.
 - Setup Cloudflare API: zone/account, tunnel, token, ingress `panel` + `*` + fallback 404, DNS CNAME proxied, reserved label dari DNS existing, dan A record `sftp` jika IP publik langsung (bukan CGNAT/NAT).
 - Jika tunnel gagal, panel tetap jalan di localhost dan installer mencetak cara mengulang.
 
@@ -110,11 +114,14 @@ Installer sudah memasang package runtime. Untuk memasang manual (atau jika memak
 ```bash
 sudo apt-get update
 sudo apt-get install -y php8.2-fpm php8.3-fpm php8.4-fpm php8.5-fpm \
-  php8.2-cli php8.2-mbstring php8.2-xml php8.2-curl php8.2-zip php8.2-gd php8.2-mysql php8.2-sqlite3 php8.2-intl \
-  php8.3-cli php8.3-mbstring php8.3-xml php8.3-curl php8.3-zip php8.3-gd php8.3-mysql php8.3-sqlite3 php8.3-intl \
-  php8.4-cli php8.4-mbstring php8.4-xml php8.4-curl php8.4-zip php8.4-gd php8.4-mysql php8.4-sqlite3 php8.4-intl \
-  php8.5-cli php8.5-mbstring php8.5-xml php8.5-curl php8.5-zip php8.5-gd php8.5-mysql php8.5-sqlite3 php8.5-intl \
-  python3 python3-venv python3-pip
+  php8.2-cli php8.2-mbstring php8.2-xml php8.2-curl php8.2-zip php8.2-gd php8.2-mysql php8.2-sqlite3 php8.2-intl php8.2-bcmath php8.2-opcache \
+  php8.3-cli php8.3-mbstring php8.3-xml php8.3-curl php8.3-zip php8.3-gd php8.3-mysql php8.3-sqlite3 php8.3-intl php8.3-bcmath php8.3-opcache \
+  php8.4-cli php8.4-mbstring php8.4-xml php8.4-curl php8.4-zip php8.4-gd php8.4-mysql php8.4-sqlite3 php8.4-intl php8.4-bcmath php8.4-opcache \
+  php8.5-cli php8.5-mbstring php8.5-xml php8.5-curl php8.5-zip php8.5-gd php8.5-mysql php8.5-sqlite3 php8.5-intl php8.5-bcmath php8.5-opcache \
+  python3 python3-venv python3-pip unzip git
+# Composer (installer memverifikasi sha384):
+sudo curl -fsSL https://getcomposer.org/installer -o /tmp/composer-setup.php
+sudo php /tmp/composer-setup.php --install-dir=/usr/local/bin --filename=composer
 # Node via nvm system-wide:
 sudo NVM_DIR=/opt/nvm bash -c 'curl -fsSL https://raw.githubusercontent.com/nvm-sh/nvm/v0.40.1/install.sh | bash'
 sudo NVM_DIR=/opt/nvm bash -c '. /opt/nvm/nvm.sh && nvm install 20 && nvm install 22 && nvm install 24'
@@ -363,7 +370,7 @@ bash -n install.sh run-local.sh
 bash tests/installer_test.sh
 ```
 
-Preflight installer di server (tidak mengubah sistem):
+Saat ini `go test ./...` mencakup 147 test di 13 paket dan `bash tests/installer_test.sh` mencakup 70 test. Preflight installer di server (tidak mengubah sistem):
 
 ```bash
 sudo bash install.sh --check
@@ -486,6 +493,12 @@ Cek `systemctl status cloudflared`, `journalctl -u cloudflared -n 100`, dan file
 
 **Site PHP 502 atau gagal dibuat**
 Pastikan versi PHP yang dipilih terpasang. Cek `systemctl status hosting-php-<username>-<versi>.service` (site lama tanpa versi memakai `hosting-php@<username>.service`), log `/home/hosting/<username>/.php-logs/fpm.log`, dan socket `/run/hosting-php/<username>-<versi>.sock` (legacy: `/run/hosting-php/<username>.sock`). Jika error `Permission denied` pada `/etc/hosting-panel/php`, jalankan `sudo bash install.sh --upgrade --yes` agar migrasi permission ikut diterapkan.
+
+**Aksi framework/Composer gagal**
+Pastikan `composer.json` ada di root situs `sites/<label>`, versi PHP CLI terpasang (`/etc/hosting-panel/php-bin/<versi>/php`), dan aksi dijalankan dari `/sites/detail?id=<id>`. Aksi berjalan sebagai `web_<user>` lewat `systemd-run` dengan timeout 10 menit; cek status/log job di halaman detail. Ingat hapus situs menghapus seluruh folder `sites/<label>`.
+
+**App PHP CLI atau Custom gagal**
+Runtime PHP CLI membutuhkan package `php8.x-cli` terpasang. Runtime Custom tidak memakai versi dan tidak punya tombol Install Dependencies; pastikan command/executable tersedia di server atau binary sudah diupload ke home user. Untuk CodeIgniter 3 yang membutuhkan PHP <8.2, gunakan PHP Custom/manual karena panel hanya mendukung PHP 8.2–8.5.
 
 **Versi PHP/Node/Python tidak muncul di form**
 Pastikan runtime terpasang: `ls /usr/sbin/php-fpm*` untuk PHP, `ls /opt/nvm/versions/node` untuk Node, dan `ls /opt/uv/python` untuk Python. Ulangi installer mode upgrade dengan `sudo bash install.sh --upgrade --yes`.

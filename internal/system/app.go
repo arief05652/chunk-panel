@@ -69,22 +69,30 @@ func (m *Manager) RefreshApp(ctx context.Context, username, label, workdir, comm
 	if port < 1 || port > 65535 {
 		return fmt.Errorf("port aplikasi tidak valid: %d", port)
 	}
-	if runtime != "" && runtime != "node" && runtime != "python" {
-		return fmt.Errorf("runtime aplikasi tidak dikenal: %q", runtime)
-	}
-	if (runtime == "") != (runtimeVersion == "") {
-		return errors.New("runtime dan versi harus diisi bersamaan")
-	}
 	var binDir string
-	if runtime != "" {
+	switch runtime {
+	case "", "custom":
+		if runtimeVersion != "" {
+			return errors.New("runtime custom tidak memakai versi")
+		}
+	case "node", "python", "php":
+		if runtimeVersion == "" {
+			return errors.New("versi runtime wajib diisi")
+		}
 		if !validRuntimeVersion(runtimeVersion) {
 			return fmt.Errorf("versi runtime tidak valid: %q", runtimeVersion)
 		}
 		var err error
-		binDir, err = m.runtimeBinDir(runtime, runtimeVersion)
+		if runtime == "php" {
+			binDir, err = m.ensurePHPWrapperDir(runtimeVersion)
+		} else {
+			binDir, err = m.runtimeBinDir(runtime, runtimeVersion)
+		}
 		if err != nil {
 			return err
 		}
+	default:
+		return fmt.Errorf("runtime aplikasi tidak dikenal: %q", runtime)
 	}
 	if runtime == "python" {
 		if err := m.ensurePythonVenv(ctx, username, workdir, runtimeVersion); err != nil {
@@ -111,7 +119,7 @@ func (m *Manager) RefreshApp(ctx context.Context, username, label, workdir, comm
 	scriptPath := m.appScriptPath(username, label)
 	var script strings.Builder
 	script.WriteString("#!/bin/sh\nset -eu\n")
-	if runtime != "" {
+	if binDir != "" {
 		fmt.Fprintf(&script, "export PATH=%s:$PATH\n", shellQuote(binDir))
 		if runtime == "python" {
 			script.WriteString("export UV_PYTHON_INSTALL_DIR=/opt/uv/python\n")

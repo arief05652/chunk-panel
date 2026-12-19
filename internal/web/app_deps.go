@@ -121,8 +121,8 @@ func (s *Server) handleAppInstallDeps(c *gin.Context, user store.User, sess stor
 		c.String(http.StatusInternalServerError, "internal error")
 		return
 	}
-	if app.Runtime != "python" && app.Runtime != "node" {
-		s.renderApps(c, user, sess, http.StatusBadRequest, "Aplikasi ini tidak memakai runtime Python atau Node.js.", "", "", "", "", "", "")
+	if app.Runtime != "python" && app.Runtime != "node" && app.Runtime != "php" {
+		s.renderApps(c, user, sess, http.StatusBadRequest, "Aplikasi ini tidak memakai runtime Python, Node.js, atau PHP.", "", "", "", "", "", "")
 		return
 	}
 	if err := s.startAppDepsJob(app, user); err != nil {

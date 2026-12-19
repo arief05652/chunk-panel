@@ -2,13 +2,13 @@
 
 Referensi rencana: [PLAN.md](PLAN.md)
 
-Terakhir diperbarui: 2026-12-18
+Terakhir diperbarui: 2026-12-19
 
 ## Ringkasan
 
-- Fase aktif: **Fase 8 selesai; tersisa uji VM fresh Fase 7**
+- Fase aktif: **Fase 8 selesai; tersisa uji VM fresh Fase 7; pekerjaan framework/runtime di branch `feat/framework-runtimes`**
 - Progress keseluruhan: **73/74 tugas (99%)**
-- Status: Fase 1–6 dan Fase 8 selesai. Fase 7 sudah mengimplementasikan installer otomatis: preflight distro/systemd/cgroup/port/IP-CGNAT/quota/token Cloudflare, install package PHP-FPM/Node LTS/Python/cloudflared idempotent, setup Cloudflare Tunnel + ingress + DNS wildcard + reserved label DNS + A record SFTP opsional, flag `--check`/`--upgrade`/`--reconfigure-tunnel`/`--force-dns` dan opsi runtime, serta test unit shell `tests/installer_test.sh`. Installer juga menerima tunnel token dan memasang paket `quota` saat filesystem mendukung quota kernel. Uninstaller ikut membersihkan cloudflared yang dikelola panel. Fase 8 menambahkan penerapan user quota kernel (`setquota`/`xfs_quota`) dengan fallback pemakaian panel, rate limit login HTTP, HSTS, hardening unit systemd, serta dokumentasi backup/restore. Yang belum: uji installer di VM fresh Ubuntu 22.04/24.04/26.04 dan Debian 12/13 serta validasi live quota kernel di server ber-quota.
+- Status: Fase 1–6 dan Fase 8 selesai. Fase 7 sudah mengimplementasikan installer otomatis: preflight distro/systemd/cgroup/port/IP-CGNAT/quota/token Cloudflare, install package PHP-FPM/Node LTS/Python/cloudflared idempotent, setup Cloudflare Tunnel + ingress + DNS wildcard + reserved label DNS + A record SFTP opsional, flag `--check`/`--upgrade`/`--reconfigure-tunnel`/`--force-dns` dan opsi runtime, serta test unit shell `tests/installer_test.sh`. Installer juga menerima tunnel token dan memasang paket `quota` saat filesystem mendukung quota kernel. Uninstaller ikut membersihkan cloudflared yang dikelola panel. Fase 8 menambahkan penerapan user quota kernel (`setquota`/`xfs_quota`) dengan fallback pemakaian panel, rate limit login HTTP, HSTS, hardening unit systemd, serta dokumentasi backup/restore. Release `v0.9.1`–`v0.9.8` sudah selesai (detail di bawah). Pekerjaan framework situs dan runtime app sudah diimplementasikan di branch `feat/framework-runtimes`; versi tetap `v0.9.8` dan belum ada tag/release baru. Yang belum: uji installer di VM fresh Ubuntu 22.04/24.04/26.04 dan Debian 12/13 serta validasi live quota kernel di server ber-quota.
 
 | Fase | Status | Progress |
 | --- | --- | --- |
@@ -22,6 +22,28 @@ Terakhir diperbarui: 2026-12-18
 | 8. Kuota, hardening, dokumentasi | Selesai | 7/7 |
 
 Legenda: `[x]` selesai, `[ ]` belum selesai.
+
+## Update Rilis v0.9.1–v0.9.8
+
+- [x] `v0.9.1`: buat file baru + upload drag-drop, perbaikan uninstall runtime dan installer
+- [x] `v0.9.2`: installer dependency app, pemakaian database masuk hitungan disk, hapus database saat uninstall
+- [x] `v0.9.3`: login admin baru menggantikan sesi admin lama
+- [x] `v0.9.4`: setup dependency app lewat `systemd-run` (bukan `runuser`)
+- [x] `v0.9.5`: kuota subdomain per user (gabungan situs + app)
+- [x] `v0.9.6`: redesign landing page dark parallax
+- [x] `v0.9.7`: perbaikan publish release CI idempotent
+- [x] `v0.9.8`: file tree + editor CodeMirror, branding dan responsivitas panel
+
+## Branch `feat/framework-runtimes` (belum rilis, versi tetap `v0.9.8`)
+
+- [x] Preset framework situs: Static, PHP Native, Laravel (`public`), CodeIgniter 4 (`public`), CodeIgniter 3 (root), PHP Custom docroot (subfolder relatif, kosong = root); folder dasar tetap `sites/<label>`, `sites.doc_root` menyimpan docroot aktual, hapus situs menghapus seluruh `sites/<label>`
+- [x] Router: static file yang ada dilayani, fallback PHP ke `<docroot>/index.php`, directory index `index.php` lalu `index.html`, `.htaccess` diabaikan; deny dotfile kecuali `.well-known`, `.env*`, `.git*`, `composer.json`/`composer.lock`, `artisan`, `package.json`/`package-lock.json`, `vendor/`, `node_modules/`, plus `application/` dan `system/` untuk CodeIgniter 3
+- [x] Halaman detail situs `/sites/detail?id=<id>`: Composer Install, prepare writable folders (Laravel/CI4/CI3), aksi artisan Laravel (`key:generate`, `migrate`, `storage:link`, `optimize`, `optimize:clear`), perintah PHP/framework generik, toggle queue/scheduler, log; semua aksi sebagai `web_<user>` via `systemd-run`, timeout 10 menit, status/log job in-memory
+- [x] Unit queue/scheduler Laravel per situs `hosting-queue-<user>-<label>.service`, `hosting-scheduler-<user>-<label>.service` + `.timer`; cleanup saat hapus situs dan hapus user; migrasi `006_site_framework.sql` (`framework`, `queue_enabled`, `scheduler_enabled`)
+- [x] Installer: Composer ke `/usr/local/bin/composer` dengan verifikasi sha384, `unzip`, `git`, PHP `bcmath`/`opcache`; wrapper PHP CLI per versi di `/etc/hosting-panel/php-bin/<versi>/php`
+- [x] App runtime: Node.js, Python, PHP CLI (versi PHP), Custom/System (`custom`, tanpa versi); dependency `requirements.txt` (Python), `package.json` (Node), `composer.json` (PHP); custom tanpa tombol dependency; perilaku Node/Python/static lama tetap
+- [x] Batasan: PHP tetap 8.2–8.5; CodeIgniter 3 yang butuh PHP <8.2 tidak didukung default; tidak ada UI admin install bahasa baru/Ruby/Java/Go
+- [x] Test: `go test ./...` 147 lulus di 13 paket; `bash tests/installer_test.sh` 70 lulus; `just check` lulus
 
 ## Fase 1 — Skeleton dan CLI
 
@@ -199,3 +221,4 @@ Target: batas resource dan keamanan siap, dokumentasi deploy dan backup lengkap.
 1. Uji installer Fase 7 di VM fresh Ubuntu 22.04/24.04/26.04 dan Debian 12/13: `--check`, install dengan/tanpa token Cloudflare, `--upgrade`, `--reconfigure-tunnel`, kegagalan token/port/CGNAT/quota, dan rerun idempotent.
 2. Validasi di server testing: package PHP/Node/Python, Cloudflare Tunnel otomatis, HTTPS, reserved DNS, dan uninstaller cloudflared.
 3. Fase 8 — Kuota, hardening, dokumentasi: user quota kernel, audit keamanan, backup/restore, hardening unit, dan test suite lengkap.
+4. Validasi branch `feat/framework-runtimes` di server testing: preset framework situs, halaman detail situs dan aksi Composer/artisan, queue/scheduler Laravel, app PHP CLI/Custom, serta installer Composer/`bcmath`/`opcache`/wrapper PHP CLI; buat release/tag baru setelah lulus.

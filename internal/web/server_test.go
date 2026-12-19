@@ -10,6 +10,7 @@ import (
 	"os"
 	"path/filepath"
 	"regexp"
+	"strconv"
 	"strings"
 	"testing"
 
@@ -78,6 +79,13 @@ type fakeHosting struct {
 	runtimeUninstalls []string
 	runtimeUpdates    []string
 	failRuntime       error
+	siteCommands      []string
+	siteDepsInstalled []string
+	sitePrepared      []string
+	siteServices      []string
+	siteRemoved       []string
+	siteLogs          map[string]string
+	failSiteAction    error
 }
 
 func appKey(username, label string) string {
@@ -363,6 +371,50 @@ type testEnv struct {
 	hosting *fakeHosting
 	files   *files.Manager
 	server  *Server
+}
+
+func (f *fakeHosting) RunSiteCommand(_ context.Context, username, label, phpVersion, command string) (string, error) {
+	if f.failSiteAction != nil {
+		return "", f.failSiteAction
+	}
+	f.siteCommands = append(f.siteCommands, username+":"+label+":"+phpVersion+":"+command)
+	return "ok", nil
+}
+
+func (f *fakeHosting) InstallSiteDependencies(_ context.Context, username, label, phpVersion string) (string, error) {
+	if f.failSiteAction != nil {
+		return "", f.failSiteAction
+	}
+	f.siteDepsInstalled = append(f.siteDepsInstalled, username+":"+label+":"+phpVersion)
+	return "composer ok", nil
+}
+
+func (f *fakeHosting) PrepareSite(_ context.Context, username, label, phpVersion, framework string) (string, error) {
+	if f.failSiteAction != nil {
+		return "", f.failSiteAction
+	}
+	f.sitePrepared = append(f.sitePrepared, username+":"+label+":"+framework)
+	return "prepare ok", nil
+}
+
+func (f *fakeHosting) ApplySiteServices(_ context.Context, username, label, phpVersion string, queue, scheduler bool) error {
+	if f.failSiteAction != nil {
+		return f.failSiteAction
+	}
+	f.siteServices = append(f.siteServices, username+":"+label+":"+strconv.FormatBool(queue)+":"+strconv.FormatBool(scheduler))
+	return nil
+}
+
+func (f *fakeHosting) RemoveSiteServices(_ context.Context, username, label string) error {
+	f.siteRemoved = append(f.siteRemoved, username+":"+label)
+	return nil
+}
+
+func (f *fakeHosting) SiteServiceLogs(_ context.Context, username, label, kind string, _ int) (string, error) {
+	if f.siteLogs != nil {
+		return f.siteLogs[username+"/"+label+"/"+kind], nil
+	}
+	return "", nil
 }
 
 func newTestEnv(t *testing.T) testEnv {

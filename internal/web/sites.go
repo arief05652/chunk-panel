@@ -29,9 +29,10 @@ import (
 
 type siteView struct {
 	store.Site
-	Hostname  string
-	URL       string
-	TypeLabel string
+	Hostname       string
+	URL            string
+	TypeLabel      string
+	FrameworkLabel string
 }
 
 func (s *Server) handleSites(c *gin.Context, user store.User, sess store.Session) {
@@ -42,12 +43,15 @@ func (s *Server) handleSites(c *gin.Context, user store.User, sess store.Session
 	case "deleted":
 		notice = "Situs dihapus."
 	}
-	s.renderSites(c, user, sess, http.StatusOK, "", "", "static", "", notice)
+	s.renderSites(c, user, sess, http.StatusOK, "", "", "static", "", "static", "", notice)
 }
 
-func (s *Server) renderSites(c *gin.Context, user store.User, sess store.Session, status int, errMsg, formLabel, formType, formPHPVersion, notice string) {
+func (s *Server) renderSites(c *gin.Context, user store.User, sess store.Session, status int, errMsg, formLabel, formType, formPHPVersion, formFramework, formDocRoot, notice string) {
 	if formType != "php" {
 		formType = "static"
+	}
+	if formFramework == "" {
+		formFramework = formType
 	}
 	versions := s.hosting.RuntimeVersions()
 	if formPHPVersion == "" && len(versions.PHP) > 0 {
@@ -70,15 +74,12 @@ func (s *Server) renderSites(c *gin.Context, user store.User, sess store.Session
 			continue
 		}
 		hostname := site.Label + "." + s.cfg.Domain
-		typeLabel := "Static"
-		if site.Type == "php" {
-			typeLabel = "PHP"
-		}
 		views = append(views, siteView{
-			Site:      site,
-			Hostname:  hostname,
-			URL:       "https://" + hostname,
-			TypeLabel: typeLabel,
+			Site:           site,
+			Hostname:       hostname,
+			URL:            "https://" + hostname,
+			TypeLabel:      frameworkLabel(site.Framework, site.Type),
+			FrameworkLabel: frameworkLabel(site.Framework, site.Type),
 		})
 	}
 	s.render(c, status, "sites", pageData{
@@ -92,6 +93,9 @@ func (s *Server) renderSites(c *gin.Context, user store.User, sess store.Session
 		FormLabel:      formLabel,
 		FormType:       formType,
 		FormPHPVersion: formPHPVersion,
+		FormFramework:  formFramework,
+		FormDocRoot:    formDocRoot,
+		Frameworks:     siteFrameworkOptions,
 		PHPVersions:    versions.PHP,
 		Sites:          views,
 		SubdomainUsed:  subdomainUsed,
@@ -104,30 +108,56 @@ func (s *Server) handleSiteCreate(c *gin.Context, user store.User, sess store.Se
 		return
 	}
 	label := strings.ToLower(strings.TrimSpace(c.Request.PostFormValue("label")))
-	siteType := strings.ToLower(strings.TrimSpace(c.Request.PostFormValue("type")))
+	rawType := strings.ToLower(strings.TrimSpace(c.Request.PostFormValue("type")))
+	frameworkKey := strings.ToLower(strings.TrimSpace(c.Request.PostFormValue("framework")))
 	phpVersion := strings.TrimSpace(c.Request.PostFormValue("php_version"))
-	if siteType == "" {
-		siteType = "static"
+	customDocRoot := strings.TrimSpace(c.Request.PostFormValue("docroot"))
+	siteType := "static"
+	framework := "static"
+	subdir := ""
+	if frameworkKey != "" {
+		opt, ok := siteFrameworkByKey(frameworkKey)
+		if !ok {
+			s.renderSites(c, user, sess, http.StatusBadRequest, "Framework situs tidak dikenal.", label, "static", phpVersion, "static", customDocRoot, "")
+			return
+		}
+		framework = opt.Key
+		siteType = opt.Type
+		subdir = opt.Subdir
+		if opt.Key == "custom" {
+			clean, valid := validCustomDocRoot(customDocRoot)
+			if !valid {
+				s.renderSites(c, user, sess, http.StatusBadRequest, "Document root custom tidak valid. Gunakan subfolder relatif tanpa .. atau path absolut.", label, "php", phpVersion, framework, customDocRoot, "")
+				return
+			}
+			subdir = clean
+		}
+	} else {
+		if rawType == "" {
+			rawType = "static"
+		}
+		if rawType != "static" && rawType != "php" {
+			s.renderSites(c, user, sess, http.StatusBadRequest, "Tipe site harus static atau php.", label, "static", phpVersion, "static", customDocRoot, "")
+			return
+		}
+		siteType = rawType
+		framework = rawType
 	}
 	if err := validate.SubdomainWithReserved(label, s.cfg.ReservedSubdomains); err != nil {
-		s.renderSites(c, user, sess, http.StatusBadRequest, err.Error(), label, "static", phpVersion, "")
-		return
-	}
-	if siteType != "static" && siteType != "php" {
-		s.renderSites(c, user, sess, http.StatusBadRequest, "Tipe site harus static atau php.", label, "static", phpVersion, "")
+		s.renderSites(c, user, sess, http.StatusBadRequest, err.Error(), label, siteType, phpVersion, framework, customDocRoot, "")
 		return
 	}
 	if siteType == "php" {
 		versions := s.hosting.RuntimeVersions().PHP
 		if len(versions) == 0 {
-			s.renderSites(c, user, sess, http.StatusBadRequest, "PHP-FPM belum tersedia di server.", label, siteType, phpVersion, "")
+			s.renderSites(c, user, sess, http.StatusBadRequest, "PHP-FPM belum tersedia di server.", label, siteType, phpVersion, framework, customDocRoot, "")
 			return
 		}
 		if phpVersion == "" {
 			phpVersion = versions[0]
 		}
 		if !slices.Contains(versions, phpVersion) {
-			s.renderSites(c, user, sess, http.StatusBadRequest, "Versi PHP tidak tersedia di server.", label, siteType, phpVersion, "")
+			s.renderSites(c, user, sess, http.StatusBadRequest, "Versi PHP tidak tersedia di server.", label, siteType, phpVersion, framework, customDocRoot, "")
 			return
 		}
 	} else {
@@ -142,7 +172,7 @@ func (s *Server) handleSiteCreate(c *gin.Context, user store.User, sess store.Se
 		return
 	}
 	if count >= user.MaxSubdomains {
-		s.renderSites(c, user, sess, http.StatusBadRequest, "Kuota subdomain sudah penuh. Minta admin menambah batas subdomain.", label, siteType, phpVersion, "")
+		s.renderSites(c, user, sess, http.StatusBadRequest, "Kuota subdomain sudah penuh. Minta admin menambah batas subdomain.", label, siteType, phpVersion, framework, customDocRoot, "")
 		return
 	}
 	checkCtx, cancel := context.WithTimeout(ctx, 2*time.Second)
@@ -152,44 +182,55 @@ func (s *Server) handleSiteCreate(c *gin.Context, user store.User, sess store.Se
 		log.Printf("cek DNS %s.%s: %v", label, s.cfg.Domain, err)
 	}
 	if conflict {
-		s.renderSites(c, user, sess, http.StatusConflict, "Subdomain sudah memiliki record DNS.", label, siteType, phpVersion, "")
+		s.renderSites(c, user, sess, http.StatusConflict, "Subdomain sudah memiliki record DNS.", label, siteType, phpVersion, framework, customDocRoot, "")
 		return
 	}
 
-	docRoot := path.Join("sites", label)
-	site, err := s.store.CreateSiteWithPHP(ctx, user.ID, label, siteType, docRoot, phpVersion)
+	baseRoot := path.Join("sites", label)
+	docRoot := baseRoot
+	if subdir != "" {
+		docRoot = path.Join(baseRoot, subdir)
+	}
+	site, err := s.store.CreateSiteWithOptions(ctx, user.ID, label, siteType, docRoot, phpVersion, framework)
 	if err != nil {
 		if errors.Is(err, store.ErrConflict) {
-			s.renderSites(c, user, sess, http.StatusConflict, "Subdomain sudah dipakai.", label, siteType, phpVersion, "")
+			s.renderSites(c, user, sess, http.StatusConflict, "Subdomain sudah dipakai.", label, siteType, phpVersion, framework, customDocRoot, "")
 			return
 		}
 		log.Printf("buat site %s: %v", label, err)
 		c.String(http.StatusInternalServerError, "internal error")
 		return
 	}
-	createdDocRoot := false
-	cleanup := func(removeDocRoot bool) {
-		if removeDocRoot && createdDocRoot {
-			_ = s.files.Remove(user.Username, docRoot, true)
+	createdRoot := false
+	cleanup := func(removeRoot bool) {
+		if removeRoot && createdRoot {
+			_ = s.files.Remove(user.Username, baseRoot, true)
 		}
 		_ = s.store.DeleteSite(ctx, site.ID, user.ID)
 	}
 	if err := s.files.Mkdir(user.Username, "sites"); err != nil && !os.IsExist(err) {
 		cleanup(false)
-		s.renderSites(c, user, sess, http.StatusInternalServerError, "Gagal membuat folder situs: "+fileErrorMessage(err), label, siteType, phpVersion, "")
+		s.renderSites(c, user, sess, http.StatusInternalServerError, "Gagal membuat folder situs: "+fileErrorMessage(err), label, siteType, phpVersion, framework, customDocRoot, "")
 		return
 	}
-	if err := s.files.Mkdir(user.Username, docRoot); err != nil {
+	if err := s.files.Mkdir(user.Username, baseRoot); err != nil {
 		cleanup(false)
-		s.renderSites(c, user, sess, http.StatusInternalServerError, "Gagal membuat document root: "+fileErrorMessage(err), label, siteType, phpVersion, "")
+		s.renderSites(c, user, sess, http.StatusInternalServerError, "Gagal membuat folder situs: "+fileErrorMessage(err), label, siteType, phpVersion, framework, customDocRoot, "")
 		return
 	}
-	createdDocRoot = true
+	createdRoot = true
+	if docRoot != baseRoot {
+		if err := s.files.Mkdir(user.Username, docRoot); err != nil && !os.IsExist(err) {
+			cleanup(true)
+			s.renderSites(c, user, sess, http.StatusInternalServerError, "Gagal membuat document root: "+fileErrorMessage(err), label, siteType, phpVersion, framework, customDocRoot, "")
+			return
+		}
+	}
 	if siteType == "php" {
 		if err := s.hosting.ApplyPHP(ctx, user.Username, user.RAMMB, phpVersion); err != nil {
 			cleanup(true)
 			log.Printf("apply php %s: %v", user.Username, err)
-			s.renderSites(c, user, sess, http.StatusInternalServerError, "Gagal menyiapkan PHP-FPM: "+err.Error(), label, siteType, phpVersion, "")
+			s.renderSites(c, user, sess, http.StatusInternalServerError, "Gagal menyiapkan PHP-FPM: "+err.Error(), label, siteType, phpVersion, framework, customDocRoot, "")
 			return
 		}
 	}
@@ -202,7 +243,7 @@ func (s *Server) handleSiteDelete(c *gin.Context, user store.User, sess store.Se
 	}
 	id, err := strconv.ParseInt(strings.TrimSpace(c.Request.PostFormValue("id")), 10, 64)
 	if err != nil || id <= 0 {
-		s.renderSites(c, user, sess, http.StatusBadRequest, "ID situs tidak valid.", "", "static", "", "")
+		s.renderSites(c, user, sess, http.StatusBadRequest, "ID situs tidak valid.", "", "static", "", "static", "", "")
 		return
 	}
 	ctx := c.Request.Context()
@@ -220,13 +261,19 @@ func (s *Server) handleSiteDelete(c *gin.Context, user store.User, sess store.Se
 		c.String(http.StatusBadRequest, "Gunakan menu Aplikasi untuk menghapus app.")
 		return
 	}
+	if remover, ok := s.hosting.(siteHosting); ok {
+		if err := remover.RemoveSiteServices(ctx, user.Username, site.Label); err != nil {
+			log.Printf("hapus layanan situs %s/%s: %v", user.Username, site.Label, err)
+		}
+	}
 	if err := s.store.DeleteSite(ctx, site.ID, user.ID); err != nil {
 		log.Printf("hapus site %d: %v", id, err)
 		c.String(http.StatusInternalServerError, "internal error")
 		return
 	}
-	if err := s.files.Remove(user.Username, site.DocRoot, true); err != nil && !os.IsNotExist(err) {
-		log.Printf("hapus docroot %s %s: %v", user.Username, site.DocRoot, err)
+	baseRoot := path.Join("sites", site.Label)
+	if err := s.files.Remove(user.Username, baseRoot, true); err != nil && !os.IsNotExist(err) {
+		log.Printf("hapus folder situs %s %s: %v", user.Username, baseRoot, err)
 	}
 	if site.Type == "php" {
 		sites, listErr := s.store.ListSitesByUser(ctx, user.ID)
@@ -337,6 +384,10 @@ func (s *Server) serveSite(w http.ResponseWriter, r *http.Request, label string)
 	}
 	cleanURL := path.Clean("/" + r.URL.Path)
 	relURL := strings.TrimPrefix(cleanURL, "/")
+	if deniedSitePath(site, relURL) {
+		http.NotFound(w, r)
+		return
+	}
 	scriptRel, scriptName, pathInfo, info, found := s.resolveSiteFile(site, relURL)
 	if !found {
 		http.NotFound(w, r)
@@ -378,6 +429,34 @@ func siteScriptName(docRoot, fileRel string) string {
 		return "/"
 	}
 	return "/" + rel
+}
+
+func deniedSitePath(site store.Site, relURL string) bool {
+	clean := strings.TrimPrefix(path.Clean("/"+relURL), "/")
+	if clean == "" || clean == "." {
+		return false
+	}
+	parts := strings.Split(clean, "/")
+	if parts[0] == ".well-known" {
+		return false
+	}
+	for _, part := range parts {
+		lower := strings.ToLower(part)
+		if strings.HasPrefix(part, ".") {
+			return true
+		}
+		switch lower {
+		case "vendor", "node_modules", "composer.json", "composer.lock", "artisan", "package.json", "package-lock.json", "yarn.lock", "pnpm-lock.yaml":
+			return true
+		}
+	}
+	if site.Framework == "codeigniter3" {
+		switch parts[0] {
+		case "application", "system":
+			return true
+		}
+	}
+	return false
 }
 
 func (s *Server) resolveSiteFile(site store.Site, relURL string) (scriptRel, scriptName, pathInfo string, info fs.FileInfo, found bool) {

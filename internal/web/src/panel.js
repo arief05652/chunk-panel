@@ -15,25 +15,71 @@ export function initPanel() {
   initRuntimeVersionSelect();
   initRuntimeJobWait();
   initAppDepsPolling();
+  initSiteJobPolling();
   initSiteTypeToggle();
   initSecretToggle();
 }
 
 function initSiteTypeToggle() {
-  document.querySelectorAll("[data-site-type-select]").forEach((typeSelect) => {
-    const form = typeSelect.closest("form");
-    const field = form ? form.querySelector("[data-php-version-field]") : null;
-    if (!field) return;
+  document.querySelectorAll("[data-framework-select]").forEach((frameworkSelect) => {
+    const form = frameworkSelect.closest("form");
+    if (!form) return;
+    const phpField = form.querySelector("[data-php-version-field]");
+    const docField = form.querySelector("[data-docroot-field]");
     const sync = () => {
-      const isPHP = typeSelect.value === "php";
-      field.hidden = !isPHP;
-      field.querySelectorAll("select, input").forEach((control) => {
-        control.disabled = !isPHP;
-      });
+      const framework = frameworkSelect.value;
+      const isPHP = framework !== "static";
+      const isCustom = framework === "custom";
+      if (phpField) {
+        phpField.hidden = !isPHP;
+        phpField.querySelectorAll("select, input").forEach((control) => {
+          control.disabled = !isPHP;
+        });
+      }
+      if (docField) {
+        docField.hidden = !isCustom;
+        docField.querySelectorAll("select, input").forEach((control) => {
+          control.disabled = !isCustom;
+        });
+      }
     };
-    typeSelect.addEventListener("change", sync);
+    frameworkSelect.addEventListener("change", sync);
     sync();
   });
+}
+
+function initSiteJobPolling() {
+  const node = document.querySelector('[data-site-job][data-running="true"]');
+  if (!node) return;
+  const id = node.dataset.siteJob;
+  if (!id) return;
+  const message = node.querySelector("[data-site-job-message]");
+  const poll = async () => {
+    try {
+      const res = await fetch(`/sites/jobs/status?id=${encodeURIComponent(id)}`, {
+        cache: "no-store",
+        credentials: "same-origin",
+        headers: { Accept: "application/json" },
+      });
+      if (res.redirected && new URL(res.url, window.location.origin).pathname === "/login") {
+        window.location.href = "/login";
+        return;
+      }
+      const contentType = res.headers.get("content-type") || "";
+      if (res.ok && contentType.includes("application/json")) {
+        const data = await res.json();
+        if (message && data.message) message.textContent = data.message;
+        if (!data.running) {
+          window.location.reload();
+          return;
+        }
+      }
+    } catch {
+      // Coba lagi selama job berjalan.
+    }
+    window.setTimeout(poll, 2000);
+  };
+  window.setTimeout(poll, 1000);
 }
 
 function initRuntimeJobWait() {

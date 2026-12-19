@@ -2,12 +2,14 @@
 
 Backup mencakup data yang tidak bisa dibuat ulang oleh installer:
 
-- `/etc/hosting-panel` — config panel, state Cloudflare, config PHP/app, phpMyAdmin, key enkripsi `db.key`, dan secret SSO `sso.key` (mode `0600`).
+- `/etc/hosting-panel` — config panel, state Cloudflare, config PHP/app, phpMyAdmin, wrapper PHP CLI `/etc/hosting-panel/php-bin/<versi>/php`, key enkripsi `db.key`, dan secret SSO `sso.key` (mode `0600`).
 - `/var/lib/hosting-panel` — `panel.db`, host key SSH SFTP.
 - MariaDB — semua database user `cp_<username>_<label>` dan akun `cp_<username>`.
-- `/home/hosting` — file, site, dan app semua user.
-- `/etc/systemd/system/hosting-*` — slice user, unit PHP, dan unit app.
+- `/home/hosting` — file, site, dan app semua user, termasuk cache/home Composer di `.composer` dan `.cache/composer`.
+- `/etc/systemd/system/hosting-*` — slice user, unit PHP, unit app, dan unit queue/scheduler situs (`hosting-queue-*`, `hosting-scheduler-*`).
 - `/etc/cloudflared/tunnel.env` — token tunnel Cloudflare (rahasia, mode `0600`).
+
+Binary Composer di `/usr/local/bin/composer` tidak perlu di-backup; installer memasangnya ulang (dengan verifikasi sha384) saat install/upgrade.
 
 Jangan menyalin `panel.db` saat panel sedang menulis. Hentikan service dulu atau pakai `sqlite3 .backup` jika tersedia.
 
@@ -25,7 +27,7 @@ sudo tar -C / -czf "/root/backups/chunk-panel-${STAMP}.tar.gz" \
   var/lib/hosting-panel \
   home/hosting
 
-# Unit systemd dinamis (slice, PHP, app).
+# Unit systemd dinamis (slice, PHP, app, queue/scheduler situs).
 sudo bash -c "tar -C / -czf /root/backups/chunk-panel-units-${STAMP}.tar.gz etc/systemd/system/hosting-*"
 
 sudo systemctl start hosting-panel
@@ -124,7 +126,7 @@ sudo systemctl status mariadb hosting-phpmyadmin hosting-panel cloudflared --no-
 curl -fsS http://127.0.0.1:8080/healthz
 ```
 
-Untuk memulihkan PHP/app per user, buka panel lalu simpan ulang limit/site/app, atau pastikan unit `hosting-php@<user>.service` dan `hosting-app-*.service` ikut ter-restore. Setelah restore, cek login panel, file manager, SFTP, dan akses subdomain.
+Untuk memulihkan PHP/app per user, buka panel lalu simpan ulang limit/site/app, atau pastikan unit `hosting-php@<user>.service`, `hosting-app-*.service`, dan unit queue/scheduler situs ikut ter-restore. Wrapper `/etc/hosting-panel/php-bin/<versi>/php` ikut ter-restore dari `/etc/hosting-panel`, tetapi menunjuk ke binary PHP CLI di host; jika versi PHP belum terpasang, jalankan installer mode upgrade atau buka aksi situs untuk membuat ulang wrapper. Binary Composer di `/usr/local/bin/composer` dipasang ulang oleh installer (`sudo bash install.sh --upgrade --yes`). Setelah restore, cek login panel, file manager, SFTP, dan akses subdomain.
 
 ## Verifikasi
 

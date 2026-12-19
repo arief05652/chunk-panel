@@ -264,3 +264,66 @@ func TestInstallAppDependenciesPythonAndNode(t *testing.T) {
 		t.Fatalf("install dependency tidak boleh memakai runuser:\n%s", joined)
 	}
 }
+
+func TestApplyAppPHPAndCustomRuntime(t *testing.T) {
+	root := t.TempDir()
+	runner := &fakeRunner{}
+	m := NewManager(root, runner)
+	m.unitDir = t.TempDir()
+	m.configDir = t.TempDir()
+	m.phpCLIBinaries = func() map[string]string { return map[string]string{"8.3": "/usr/bin/php8.3"} }
+	ctx := context.Background()
+	if err := m.ApplyApp(ctx, "alice", "phpapp", "apps/phpapp", "php app.php", 30003, "php", "8.3"); err != nil {
+		t.Fatalf("ApplyApp php: %v", err)
+	}
+	phpScript, err := os.ReadFile(filepath.Join(m.configDir, "apps", "alice", "phpapp.sh"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, want := range []string{
+		"export PATH='" + filepath.Join(m.configDir, "php-bin", "8.3") + "':$PATH",
+		"export PORT=30003",
+		"exec php app.php",
+	} {
+		if !strings.Contains(string(phpScript), want) {
+			t.Errorf("script php tidak memuat %q:\n%s", want, phpScript)
+		}
+	}
+	if err := m.ApplyApp(ctx, "alice", "custom", "apps/custom", "./run.sh", 30004, "custom", ""); err != nil {
+		t.Fatalf("ApplyApp custom: %v", err)
+	}
+	customScript, err := os.ReadFile(filepath.Join(m.configDir, "apps", "alice", "custom.sh"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if strings.Contains(string(customScript), "export PATH=") || !strings.Contains(string(customScript), "exec ./run.sh") {
+		t.Errorf("script custom salah:\n%s", customScript)
+	}
+	if err := m.ApplyApp(ctx, "alice", "custom2", "apps/custom", "./run.sh", 30005, "custom", "8.3"); err == nil {
+		t.Fatal("runtime custom dengan versi harus ditolak")
+	}
+	if err := m.ApplyApp(ctx, "alice", "php2", "apps/phpapp", "php app.php", 30006, "php", "8.4"); err == nil {
+		t.Fatal("PHP CLI tidak tersedia harus ditolak")
+	}
+
+	workdir := filepath.Join(root, "alice", "apps", "phpapp")
+	if err := os.MkdirAll(workdir, 0o755); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join(workdir, "composer.json"), []byte("{}"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := m.InstallAppDependencies(ctx, "alice", "apps/phpapp", "php", "8.3"); err != nil {
+		t.Fatalf("InstallAppDependencies php: %v", err)
+	}
+	joined := strings.Join(runner.calls, "\n")
+	for _, want := range []string{
+		"--uid=web_alice --gid=web_alice",
+		"--working-directory=" + workdir,
+		"composer install --no-interaction --prefer-dist --optimize-autoloader",
+	} {
+		if !strings.Contains(joined, want) {
+			t.Errorf("install dependency php tidak memuat %q:\n%s", want, joined)
+		}
+	}
+}

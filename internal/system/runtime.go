@@ -20,6 +20,7 @@ type RuntimeVersions struct {
 var (
 	runtimeVersionRe = regexp.MustCompile(`^[0-9]+(\.[0-9]+)*$`)
 	phpFPMNameRe     = regexp.MustCompile(`^php-fpm([0-9]+\.[0-9]+)$`)
+	phpCLINameRe     = regexp.MustCompile(`^php([0-9]+\.[0-9]+)$`)
 	nodeDirRe        = regexp.MustCompile(`^v([0-9]+)\.([0-9]+)\.([0-9]+)$`)
 	pythonDirRe      = regexp.MustCompile(`^(?:cpython-)?([0-9]+(?:\.[0-9]+)*)`)
 )
@@ -77,6 +78,31 @@ func discoverPHPBinaries() map[string]string {
 		}
 		for _, entry := range entries {
 			match := phpFPMNameRe.FindStringSubmatch(entry.Name())
+			if match == nil {
+				continue
+			}
+			path := filepath.Join(dir, entry.Name())
+			info, err := os.Stat(path)
+			if err != nil || info.IsDir() || info.Mode()&0o111 == 0 {
+				continue
+			}
+			if _, exists := out[match[1]]; !exists {
+				out[match[1]] = path
+			}
+		}
+	}
+	return out
+}
+
+func discoverPHPCLIBinaries() map[string]string {
+	out := map[string]string{}
+	for _, dir := range []string{"/usr/bin", "/usr/local/bin"} {
+		entries, err := os.ReadDir(dir)
+		if err != nil {
+			continue
+		}
+		for _, entry := range entries {
+			match := phpCLINameRe.FindStringSubmatch(entry.Name())
 			if match == nil {
 				continue
 			}
