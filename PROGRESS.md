@@ -6,9 +6,9 @@ Terakhir diperbarui: 2026-12-19
 
 ## Ringkasan
 
-- Fase aktif: **Fase 8 selesai; tersisa uji VM fresh Fase 7; pekerjaan framework/runtime di branch `feat/framework-runtimes`**
+- Fase aktif: **Fase 8 selesai; tersisa uji VM fresh Fase 7; rilis `v0.10.0` sudah disiapkan**
 - Progress keseluruhan: **73/74 tugas (99%)**
-- Status: Fase 1–6 dan Fase 8 selesai. Fase 7 sudah mengimplementasikan installer otomatis: preflight distro/systemd/cgroup/port/IP-CGNAT/quota/token Cloudflare, install package PHP-FPM/Node LTS/Python/cloudflared idempotent, setup Cloudflare Tunnel + ingress + DNS wildcard + reserved label DNS + A record SFTP opsional, flag `--check`/`--upgrade`/`--reconfigure-tunnel`/`--force-dns` dan opsi runtime, serta test unit shell `tests/installer_test.sh`. Installer juga menerima tunnel token dan memasang paket `quota` saat filesystem mendukung quota kernel. Uninstaller ikut membersihkan cloudflared yang dikelola panel. Fase 8 menambahkan penerapan user quota kernel (`setquota`/`xfs_quota`) dengan fallback pemakaian panel, rate limit login HTTP, HSTS, hardening unit systemd, serta dokumentasi backup/restore. Release `v0.9.1`–`v0.9.8` sudah selesai (detail di bawah). Pekerjaan framework situs dan runtime app sudah diimplementasikan di branch `feat/framework-runtimes`; versi tetap `v0.9.8` dan belum ada tag/release baru. Yang belum: uji installer di VM fresh Ubuntu 22.04/24.04/26.04 dan Debian 12/13 serta validasi live quota kernel di server ber-quota.
+- Status: Fase 1–6 dan Fase 8 selesai. Fase 7 sudah mengimplementasikan installer otomatis: preflight distro/systemd/cgroup/port/IP-CGNAT/quota/token Cloudflare, install package PHP-FPM/Node LTS/Python/cloudflared idempotent, setup Cloudflare Tunnel + ingress + DNS wildcard + reserved label DNS + A record SFTP opsional, flag `--check`/`--upgrade`/`--reconfigure-tunnel`/`--force-dns` dan opsi runtime, serta test unit shell `tests/installer_test.sh`. Installer juga menerima tunnel token dan memasang paket `quota` saat filesystem mendukung quota kernel. Uninstaller ikut membersihkan cloudflared yang dikelola panel. Fase 8 menambahkan penerapan user quota kernel (`setquota`/`xfs_quota`) dengan fallback pemakaian panel, rate limit login HTTP, HSTS, hardening unit systemd, serta dokumentasi backup/restore. Release `v0.9.1`–`v0.10.0` sudah selesai (detail di bawah), termasuk framework situs Laravel/CodeIgniter/custom docroot, Composer/artisan runner, queue/scheduler Laravel, dan runtime app PHP CLI/Custom. Yang belum: uji installer di VM fresh Ubuntu 22.04/24.04/26.04 dan Debian 12/13 serta validasi live quota kernel di server ber-quota.
 
 | Fase | Status | Progress |
 | --- | --- | --- |
@@ -23,7 +23,7 @@ Terakhir diperbarui: 2026-12-19
 
 Legenda: `[x]` selesai, `[ ]` belum selesai.
 
-## Update Rilis v0.9.1–v0.9.8
+## Update Rilis v0.9.1–v0.10.0
 
 - [x] `v0.9.1`: buat file baru + upload drag-drop, perbaikan uninstall runtime dan installer
 - [x] `v0.9.2`: installer dependency app, pemakaian database masuk hitungan disk, hapus database saat uninstall
@@ -33,8 +33,9 @@ Legenda: `[x]` selesai, `[ ]` belum selesai.
 - [x] `v0.9.6`: redesign landing page dark parallax
 - [x] `v0.9.7`: perbaikan publish release CI idempotent
 - [x] `v0.9.8`: file tree + editor CodeMirror, branding dan responsivitas panel
+- [x] `v0.10.0`: preset framework situs (Laravel, CodeIgniter, PHP custom docroot), Composer/artisan runner, queue/scheduler Laravel, runtime app PHP CLI/Custom
 
-## Branch `feat/framework-runtimes` (belum rilis, versi tetap `v0.9.8`)
+## Detail Fitur `v0.10.0`
 
 - [x] Preset framework situs: Static, PHP Native, Laravel (`public`), CodeIgniter 4 (`public`), CodeIgniter 3 (root), PHP Custom docroot (subfolder relatif, kosong = root); folder dasar tetap `sites/<label>`, `sites.doc_root` menyimpan docroot aktual, hapus situs menghapus seluruh `sites/<label>`
 - [x] Router: static file yang ada dilayani, fallback PHP ke `<docroot>/index.php`, directory index `index.php` lalu `index.html`, `.htaccess` diabaikan; deny dotfile kecuali `.well-known`, `.env*`, `.git*`, `composer.json`/`composer.lock`, `artisan`, `package.json`/`package-lock.json`, `vendor/`, `node_modules/`, plus `application/` dan `system/` untuk CodeIgniter 3
