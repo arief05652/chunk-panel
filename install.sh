@@ -3,7 +3,7 @@
 set -Eeuo pipefail
 
 REPO="${CHUNK_PANEL_REPO:-arief05652/chunk-panel}"
-VERSION="${CHUNK_PANEL_VERSION:-v0.9.0}"
+VERSION="${CHUNK_PANEL_VERSION:-v0.9.1}"
 CONFIG_DIR="/etc/hosting-panel"
 CONFIG_FILE="${CONFIG_DIR}/config.env"
 CLOUDFLARE_STATE_FILE="${CONFIG_DIR}/cloudflare.env"
@@ -94,7 +94,7 @@ Opsi:
   --panel-host <host>        Host panel (default: panel.<domain>)
   --http-addr <host:port>    Alamat HTTP panel (default: 127.0.0.1:8080)
   --sftp-port <port>         Port SFTP (default: 2222)
-  --version <tag>            Tag release yang diunduh (default: v0.9.0)
+  --version <tag>            Tag release yang diunduh (default: v0.9.1)
   --cf-api-token <token>     API token atau tunnel token Cloudflare (atau env CF_API_TOKEN)
                              Jika kosong saat interaktif, installer meminta paste token
                              tersembunyi; Enter kosong = lewati tunnel
@@ -108,7 +108,7 @@ Opsi:
   -h, --help                 Tampilkan bantuan ini
 
 Environment:
-  CHUNK_PANEL_VERSION        Tag release (default: v0.9.0)
+  CHUNK_PANEL_VERSION        Tag release (default: v0.9.1)
   CHUNK_PANEL_REPO           Repo GitHub (default: arief05652/chunk-panel)
   ADMIN_USERNAME             Username admin (default: admin)
   WHATSAPP_NUMBER            Nomor WhatsApp landing page
@@ -1542,8 +1542,19 @@ restart_php_services() {
 }
 
 find_php_fpm_bin() {
-  local p
-  for p in $(ls -1 /usr/sbin/php-fpm* /usr/local/sbin/php-fpm* 2>/dev/null | sort -Vr); do
+  local p dir
+  local -a dirs=(/usr/sbin /usr/local/sbin)
+  if (($# > 0)); then
+    dirs=("$@")
+  fi
+  local -a candidates=()
+  for dir in "${dirs[@]}"; do
+    [[ -d "$dir" ]] || continue
+    while IFS= read -r p; do
+      [[ -n "$p" ]] && candidates+=("$p")
+    done < <(compgen -G "$dir/php-fpm*" || true)
+  done
+  for p in $(printf '%s\n' "${candidates[@]}" | sort -Vr); do
     if [[ -x "$p" && ! -d "$p" ]]; then
       printf '%s' "$p"
       return 0

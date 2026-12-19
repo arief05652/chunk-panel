@@ -129,6 +129,35 @@ func TestUploadAndOpenRead(t *testing.T) {
 	}
 }
 
+func TestCreateFile(t *testing.T) {
+	m, root := newTestManager(t)
+	if err := m.Mkdir("alice", "site"); err != nil {
+		t.Fatal(err)
+	}
+	if err := m.CreateFile("alice", "site/index.html", 1); err != nil {
+		t.Fatalf("CreateFile: %v", err)
+	}
+	info, err := os.Stat(filepath.Join(root, "alice", "site", "index.html"))
+	if err != nil || !info.Mode().IsRegular() || info.Size() != 0 {
+		t.Fatalf("file baru = %v, %v", info, err)
+	}
+	if err := m.CreateFile("alice", "site/index.html", 1); !errors.Is(err, os.ErrExist) {
+		t.Fatalf("CreateFile duplikat err = %v, mau os.ErrExist", err)
+	}
+	if err := m.CreateFile("alice", "site", 1); !errors.Is(err, os.ErrExist) {
+		t.Fatalf("CreateFile folder err = %v, mau os.ErrExist", err)
+	}
+	if err := m.CreateFile("alice", ".", 1); !errors.Is(err, ErrInvalidPath) {
+		t.Fatalf("CreateFile root err = %v, mau ErrInvalidPath", err)
+	}
+	if err := m.WriteText("alice", "isi.txt", "x", 1); err != nil {
+		t.Fatal(err)
+	}
+	if err := m.CreateFile("alice", "baru.txt", 0); !errors.Is(err, ErrQuota) {
+		t.Fatalf("CreateFile kuota err = %v, mau ErrQuota", err)
+	}
+}
+
 func TestTextLimitAndQuota(t *testing.T) {
 	m, _ := newTestManager(t)
 	big := strings.Repeat("a", int(MaxTextBytes)+1)

@@ -83,6 +83,11 @@ func (m *Manager) refreshNodeSymlinks(ctx context.Context) error {
 			return fmt.Errorf("symlink %s: %w", name, err)
 		}
 	}
+	exact := strings.TrimPrefix(filepath.Base(filepath.Dir(binDir)), "v")
+	script := `set -eu; . "$NVM_DIR/nvm.sh" --no-use; nvm alias default "$1" >/dev/null`
+	if _, err := m.runner.Run(ctx, "env", "NVM_DIR="+m.nvmDir, "bash", "-c", script, "_", exact); err != nil {
+		return fmt.Errorf("atur default Node.js: %w", err)
+	}
 	return nil
 }
 
@@ -128,7 +133,7 @@ func (m *Manager) UninstallRuntime(ctx context.Context, runtime, version string)
 			return fmt.Errorf("Node.js versi %s tidak terpasang", version)
 		}
 		exact := strings.TrimPrefix(filepath.Base(filepath.Dir(binDir)), "v")
-		script := `set -eu; . "$NVM_DIR/nvm.sh"; nvm uninstall "$1"`
+		script := `set -eu; . "$NVM_DIR/nvm.sh" --no-use; nvm uninstall "$1"`
 		if _, err := m.runner.Run(ctx, "env", "NVM_DIR="+m.nvmDir, "bash", "-c", script, "_", exact); err != nil {
 			return fmt.Errorf("hapus Node.js %s: %w", version, err)
 		}

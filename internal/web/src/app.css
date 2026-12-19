@@ -166,6 +166,14 @@
     background: rgb(15 23 42 / 0.55);
   }
 
+  .panel-dropzone {
+    @apply rounded-lg border border-dashed border-panel-border bg-panel-surface px-4 py-4 transition;
+  }
+
+  .panel-dropzone[data-dragging="true"] {
+    @apply border-panel-accent bg-panel-accent-soft;
+  }
+
   .panel-icon-box {
     @apply flex h-10 w-10 shrink-0 items-center justify-center rounded-lg bg-panel-subtle text-panel-muted ring-1 ring-inset ring-panel-border;
   }

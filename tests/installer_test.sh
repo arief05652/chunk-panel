@@ -265,7 +265,7 @@ DOMAIN_SET=0
 PANEL_HOST_SET=0
 HTTP_ADDR_SET=0
 SFTP_PORT_SET=0
-VERSION="v0.9.0"
+VERSION="v0.9.1"
 NODE_MAJOR="22"
 CF_API_TOKEN_VALUE=""
 resolve_settings
@@ -348,6 +348,23 @@ echo "Filter package PHP tersedia"
   install_php_packages >/dev/null
   grep -q 'php-fpm php-cli' "$TMP/php-pkg-fallback.log"
 ) && ok "fallback package PHP distro" || fail "fallback package PHP distro"
+
+echo "Cari binary php-fpm"
+mkdir -p "$TMP/php-a" "$TMP/php-b"
+printf '#!/bin/sh\n' >"$TMP/php-a/php-fpm8.4"
+printf '#!/bin/sh\n' >"$TMP/php-a/php-fpm8.5"
+printf '#!/bin/sh\n' >"$TMP/php-b/php-fpm8.6"
+chmod 0755 "$TMP/php-a/php-fpm8.4" "$TMP/php-a/php-fpm8.5" "$TMP/php-b/php-fpm8.6"
+if got="$(find_php_fpm_bin "$TMP/php-a" "$TMP/php-missing")" && [[ "$got" == "$TMP/php-a/php-fpm8.5" ]]; then
+  ok "glob kosong tidak menggagalkan pencarian php-fpm"
+else
+  fail "glob kosong tidak menggagalkan pencarian php-fpm"
+fi
+if got="$(find_php_fpm_bin "$TMP/php-a" "$TMP/php-b")" && [[ "$got" == "$TMP/php-b/php-fpm8.6" ]]; then
+  ok "pilih php-fpm versi tertinggi"
+else
+  fail "pilih php-fpm versi tertinggi"
+fi
 
 printf '\n%s test lulus, %s gagal\n' "$passed" "$failed"
 ((failed == 0))

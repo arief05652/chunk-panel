@@ -9,6 +9,7 @@ export function initPanel() {
   initUpdateConfirm();
   initConfirmForms();
   initFileDialogs();
+  initFileUpload();
   initSubdomainCheck();
   initRuntimeVersionSelect();
   initRuntimeJobWait();
@@ -287,6 +288,124 @@ function initFileDialogs() {
       if (event.target === deleteDialog) deleteDialog.close();
     });
   }
+}
+
+function initFileUpload() {
+  const form = document.querySelector("[data-upload-form]");
+  if (!form) return;
+  const dropzone = form.querySelector("[data-upload-dropzone]");
+  const input = form.querySelector("[data-upload-input]");
+  const submit = form.querySelector("[data-upload-submit]");
+  const status = form.querySelector("[data-upload-status]");
+  if (!dropzone || !input) return;
+  const csrfInput = form.querySelector('input[name="csrf_token"]');
+  const pathInput = form.querySelector('input[name="path"]');
+  let uploading = false;
+  let dragDepth = 0;
+
+  const setStatus = (message, isError = false) => {
+    if (!status) return;
+    status.hidden = !message;
+    status.textContent = message || "";
+    status.className = message ? `mt-2 ${isError ? "panel-alert-error" : "panel-alert-info"}` : "mt-2 hidden text-xs text-panel-muted";
+  };
+
+  const uploadFiles = async (files) => {
+    const list = Array.from(files || []).filter(Boolean);
+    if (!list.length || uploading) return;
+    uploading = true;
+    if (submit) submit.disabled = true;
+    input.disabled = true;
+    const csrf = csrfInput ? csrfInput.value : "";
+    const dir = pathInput ? pathInput.value : ".";
+    let okCount = 0;
+    const errors = [];
+    for (let i = 0; i < list.length; i += 1) {
+      const file = list[i];
+      setStatus(`Mengunggah ${i + 1}/${list.length}: ${file.name}`);
+      const data = new FormData();
+      data.append("csrf_token", csrf);
+      data.append("path", dir);
+      data.append("file", file, file.name);
+      try {
+        const res = await fetch("/files/upload", {
+          method: "POST",
+          body: data,
+          credentials: "same-origin",
+          headers: { Accept: "application/json" },
+        });
+        if (res.redirected && new URL(res.url, window.location.origin).pathname === "/login") {
+          window.location.href = "/login";
+          return;
+        }
+        const contentType = res.headers.get("content-type") || "";
+        if (!contentType.includes("application/json")) {
+          const text = await res.text();
+          throw new Error(text.trim() || "Respons server tidak valid. Muat ulang halaman.");
+        }
+        const result = await res.json();
+        if (!res.ok) throw new Error(result.error || "Upload gagal.");
+        okCount += 1;
+      } catch (error) {
+        errors.push(`${file.name}: ${error instanceof Error ? error.message : "Upload gagal."}`);
+      }
+    }
+    uploading = false;
+    if (submit) submit.disabled = false;
+    input.disabled = false;
+    input.value = "";
+    if (errors.length === 0) {
+      setStatus(`Berhasil mengunggah ${okCount} file. Memuat ulang...`);
+      window.location.reload();
+      return;
+    }
+    const successText = okCount > 0 ? `${okCount} file berhasil. ` : "";
+    setStatus(`${successText}Gagal: ${errors.join("; ")}`, true);
+  };
+
+  form.addEventListener("submit", (event) => {
+    if (!input.files || !input.files.length) return;
+    event.preventDefault();
+    uploadFiles(input.files);
+  });
+
+  input.addEventListener("change", () => {
+    const count = input.files ? input.files.length : 0;
+    if (count > 1) setStatus(`${count} file dipilih. Klik Upload untuk mengunggah.`);
+    else setStatus("");
+  });
+
+  dropzone.addEventListener("dragenter", (event) => {
+    event.preventDefault();
+    dragDepth += 1;
+    dropzone.dataset.dragging = "true";
+  });
+  dropzone.addEventListener("dragover", (event) => {
+    event.preventDefault();
+    if (event.dataTransfer) event.dataTransfer.dropEffect = "copy";
+    dropzone.dataset.dragging = "true";
+  });
+  dropzone.addEventListener("dragleave", () => {
+    dragDepth = Math.max(0, dragDepth - 1);
+    if (dragDepth === 0) delete dropzone.dataset.dragging;
+  });
+  dropzone.addEventListener("drop", (event) => {
+    event.preventDefault();
+    dragDepth = 0;
+    delete dropzone.dataset.dragging;
+    const files = event.dataTransfer ? event.dataTransfer.files : null;
+    if (files && files.length) uploadFiles(files);
+  });
+
+  const hasFiles = (event) => {
+    if (!event.dataTransfer) return false;
+    return Array.from(event.dataTransfer.types || []).includes("Files");
+  };
+  ["dragover", "drop"].forEach((type) => {
+    window.addEventListener(type, (event) => {
+      if (hasFiles(event)) event.preventDefault();
+    });
+  });
 }
 
 function initSubdomainCheck() {

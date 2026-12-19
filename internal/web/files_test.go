@@ -13,6 +13,11 @@ import (
 
 func doMultipartRequest(t *testing.T, h http.Handler, target string, fields map[string]string, fileField, fileName string, content []byte, cookies []*http.Cookie) *httptest.ResponseRecorder {
 	t.Helper()
+	return doMultipartRequestHeaders(t, h, target, fields, fileField, fileName, content, cookies, nil)
+}
+
+func doMultipartRequestHeaders(t *testing.T, h http.Handler, target string, fields map[string]string, fileField, fileName string, content []byte, cookies []*http.Cookie, headers map[string]string) *httptest.ResponseRecorder {
+	t.Helper()
 	var buf bytes.Buffer
 	mw := multipart.NewWriter(&buf)
 	for k, v := range fields {
@@ -35,6 +40,9 @@ func doMultipartRequest(t *testing.T, h http.Handler, target string, fields map[
 	req := httptest.NewRequest(http.MethodPost, target, &buf)
 	req.Host = "panel.chunk.my.id"
 	req.Header.Set("Content-Type", mw.FormDataContentType())
+	for k, v := range headers {
+		req.Header.Set(k, v)
+	}
 	for _, c := range cookies {
 		req.AddCookie(c)
 	}
@@ -194,6 +202,66 @@ func TestFileManagerHTTPFlow(t *testing.T) {
 	rec = doRequest(h, http.MethodGet, "/files/download?path=../admin/site/home.html", nil, []*http.Cookie{cookie})
 	if rec.Code != http.StatusBadRequest {
 		t.Fatalf("download traversal = %d", rec.Code)
+	}
+}
+
+func TestFileManagerCreateFileAndJSONUpload(t *testing.T) {
+	env := newTestEnv(t)
+	h := env.handler
+	createSiteUser(t, env, "alice")
+	cookie := loginAs(t, h, "alice", "password123")
+	csrf := pageCSRF(t, h, "/files", cookie)
+
+	rec := doRequest(h, http.MethodGet, "/files", nil, []*http.Cookie{cookie})
+	if rec.Code != http.StatusOK || !strings.Contains(rec.Body.String(), "File baru") || !strings.Contains(rec.Body.String(), "Tarik &amp; lepas") {
+		t.Fatalf("form file manager tidak lengkap: %d %s", rec.Code, rec.Body.String())
+	}
+
+	rec = doRequest(h, http.MethodPost, "/files/create", url.Values{
+		"csrf_token": {csrf},
+		"path":       {"."},
+		"name":       {"catatan.txt"},
+	}, []*http.Cookie{cookie})
+	if rec.Code != http.StatusSeeOther || rec.Header().Get("Location") != "/files/edit?path=catatan.txt" {
+		t.Fatalf("create file = %d %q %s", rec.Code, rec.Header().Get("Location"), rec.Body.String())
+	}
+	rec = doRequest(h, http.MethodGet, "/files/edit?path=catatan.txt", nil, []*http.Cookie{cookie})
+	if rec.Code != http.StatusOK || !strings.Contains(rec.Body.String(), "Edit File") {
+		t.Fatalf("edit file baru = %d %s", rec.Code, rec.Body.String())
+	}
+	rec = doRequest(h, http.MethodPost, "/files/create", url.Values{
+		"csrf_token": {csrf},
+		"path":       {"."},
+		"name":       {"catatan.txt"},
+	}, []*http.Cookie{cookie})
+	if rec.Code != http.StatusBadRequest || !strings.Contains(rec.Body.String(), "sudah ada") {
+		t.Fatalf("create file duplikat = %d %s", rec.Code, rec.Body.String())
+	}
+	rec = doRequest(h, http.MethodPost, "/files/create", url.Values{
+		"path": {"."},
+		"name": {"tanpa-csrf.txt"},
+	}, []*http.Cookie{cookie})
+	if rec.Code != http.StatusForbidden {
+		t.Fatalf("create file tanpa csrf = %d", rec.Code)
+	}
+
+	rec = doMultipartRequestHeaders(t, h, "/files/upload", map[string]string{
+		"csrf_token": csrf,
+		"path":       ".",
+	}, "file", "halo.txt", []byte("isi json"), []*http.Cookie{cookie}, map[string]string{"Accept": "application/json"})
+	if rec.Code != http.StatusOK || !strings.Contains(rec.Header().Get("Content-Type"), "application/json") || !strings.Contains(rec.Body.String(), `"ok":true`) {
+		t.Fatalf("upload json = %d %q %s", rec.Code, rec.Header().Get("Content-Type"), rec.Body.String())
+	}
+	rec = doRequest(h, http.MethodGet, "/files/download?path=halo.txt", nil, []*http.Cookie{cookie})
+	if rec.Code != http.StatusOK || rec.Body.String() != "isi json" {
+		t.Fatalf("file hasil upload json = %d %q", rec.Code, rec.Body.String())
+	}
+	rec = doMultipartRequestHeaders(t, h, "/files/upload", map[string]string{
+		"csrf_token": csrf,
+		"path":       ".",
+	}, "file", "", nil, []*http.Cookie{cookie}, map[string]string{"Accept": "application/json"})
+	if rec.Code != http.StatusBadRequest || !strings.Contains(rec.Header().Get("Content-Type"), "application/json") || !strings.Contains(rec.Body.String(), "File wajib dipilih") {
+		t.Fatalf("upload json tanpa file = %d %q %s", rec.Code, rec.Header().Get("Content-Type"), rec.Body.String())
 	}
 }
 

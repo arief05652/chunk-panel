@@ -536,9 +536,44 @@ func TestUninstallRuntimeNodeAndPython(t *testing.T) {
 		t.Fatalf("UninstallRuntime python: %v", err)
 	}
 	joined := strings.Join(runner.calls, "\n")
-	for _, want := range []string{"nvm uninstall", "22.1.0", "python uninstall 3.13"} {
+	for _, want := range []string{"nvm uninstall", "22.1.0", "nvm.sh\" --no-use; nvm uninstall", "nvm alias default", "python uninstall 3.13"} {
 		if !strings.Contains(joined, want) {
 			t.Errorf("uninstall tidak memuat %q:\n%s", want, joined)
 		}
+	}
+}
+
+func TestRefreshNodeSymlinksSetsDefaultAlias(t *testing.T) {
+	root := t.TempDir()
+	nvmDir := filepath.Join(root, "nvm")
+	for _, version := range []string{"v22.1.0", "v24.2.0"} {
+		binDir := filepath.Join(nvmDir, "versions", "node", version, "bin")
+		if err := os.MkdirAll(binDir, 0o755); err != nil {
+			t.Fatal(err)
+		}
+		if err := os.WriteFile(filepath.Join(binDir, "node"), []byte("#!/bin/sh\n"), 0o755); err != nil {
+			t.Fatal(err)
+		}
+	}
+	runner := &fakeRunner{}
+	m := NewManager(root, runner)
+	m.nvmDir = nvmDir
+	if err := m.refreshNodeSymlinks(context.Background()); err != nil {
+		t.Fatalf("refreshNodeSymlinks: %v", err)
+	}
+	joined := strings.Join(runner.calls, "\n")
+	if !strings.Contains(joined, "nvm alias default \"$1\"") || !strings.Contains(joined, " _ 24.2.0") {
+		t.Fatalf("alias default tidak memilih 24.2.0:\n%s", joined)
+	}
+	if err := os.RemoveAll(filepath.Join(nvmDir, "versions", "node", "v24.2.0")); err != nil {
+		t.Fatal(err)
+	}
+	runner.calls = nil
+	if err := m.refreshNodeSymlinks(context.Background()); err != nil {
+		t.Fatalf("refreshNodeSymlinks fallback: %v", err)
+	}
+	joined = strings.Join(runner.calls, "\n")
+	if !strings.Contains(joined, " _ 22.1.0") {
+		t.Fatalf("alias default fallback tidak memilih 22.1.0:\n%s", joined)
 	}
 }

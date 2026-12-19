@@ -245,6 +245,45 @@ func (s *Server) handleFilesMkdir(c *gin.Context, user store.User, sess store.Se
 	redirectFiles(c, clean)
 }
 
+func (s *Server) handleFilesCreate(c *gin.Context, user store.User, sess store.Session) {
+	if !s.parsePostForm(c) || !s.checkSessionCSRF(c, sess) {
+		return
+	}
+	dir := c.Request.PostFormValue("path")
+	name := strings.TrimSpace(c.Request.PostFormValue("name"))
+	if err := files.ValidateName(name); err != nil {
+		s.renderFiles(c, user, sess, http.StatusBadRequest, dir, fileErrorMessage(err))
+		return
+	}
+	clean, err := files.CleanPath(dir)
+	if err != nil {
+		s.renderFiles(c, user, sess, http.StatusBadRequest, ".", fileErrorMessage(err))
+		return
+	}
+	target := name
+	if clean != "." {
+		target = path.Join(clean, name)
+	}
+	if err := s.files.CreateFile(user.Username, target, user.DiskMB); err != nil {
+		log.Printf("create file %s %s: %v", user.Username, target, err)
+		s.renderFiles(c, user, sess, http.StatusBadRequest, clean, fileErrorMessage(err))
+		return
+	}
+	c.Redirect(http.StatusSeeOther, "/files/edit?path="+url.QueryEscape(target))
+}
+
+func uploadWantsJSON(c *gin.Context) bool {
+	return strings.Contains(c.GetHeader("Accept"), "application/json")
+}
+
+func (s *Server) renderUploadError(c *gin.Context, user store.User, sess store.Session, status int, dir, msg string) {
+	if uploadWantsJSON(c) {
+		c.JSON(status, gin.H{"error": msg})
+		return
+	}
+	s.renderFiles(c, user, sess, status, dir, msg)
+}
+
 func (s *Server) handleFilesUpload(c *gin.Context, user store.User, sess store.Session) {
 	c.Request.Body = http.MaxBytesReader(c.Writer, c.Request.Body, files.MaxUploadBytes+(1<<20))
 	if err := c.Request.ParseMultipartForm(8 << 20); err != nil {
@@ -253,7 +292,7 @@ func (s *Server) handleFilesUpload(c *gin.Context, user store.User, sess store.S
 		if errors.As(err, &maxErr) {
 			msg = "File terlalu besar."
 		}
-		s.renderFiles(c, user, sess, http.StatusBadRequest, ".", msg)
+		s.renderUploadError(c, user, sess, http.StatusBadRequest, ".", msg)
 		return
 	}
 	if c.Request.MultipartForm != nil {
@@ -265,23 +304,27 @@ func (s *Server) handleFilesUpload(c *gin.Context, user store.User, sess store.S
 	dir := c.Request.FormValue("path")
 	file, header, err := c.Request.FormFile("file")
 	if err != nil {
-		s.renderFiles(c, user, sess, http.StatusBadRequest, dir, "File wajib dipilih.")
+		s.renderUploadError(c, user, sess, http.StatusBadRequest, dir, "File wajib dipilih.")
 		return
 	}
 	defer file.Close()
 	filename := path.Base(strings.ReplaceAll(header.Filename, "\\", "/"))
 	if err := files.ValidateName(filename); err != nil {
-		s.renderFiles(c, user, sess, http.StatusBadRequest, dir, fileErrorMessage(err))
+		s.renderUploadError(c, user, sess, http.StatusBadRequest, dir, fileErrorMessage(err))
 		return
 	}
 	clean, err := files.CleanPath(dir)
 	if err != nil {
-		s.renderFiles(c, user, sess, http.StatusBadRequest, ".", fileErrorMessage(err))
+		s.renderUploadError(c, user, sess, http.StatusBadRequest, ".", fileErrorMessage(err))
 		return
 	}
 	if _, err := s.files.Upload(user.Username, clean, filename, file, user.DiskMB); err != nil {
 		log.Printf("upload %s %s/%s: %v", user.Username, clean, filename, err)
-		s.renderFiles(c, user, sess, http.StatusBadRequest, clean, fileErrorMessage(err))
+		s.renderUploadError(c, user, sess, http.StatusBadRequest, clean, fileErrorMessage(err))
+		return
+	}
+	if uploadWantsJSON(c) {
+		c.JSON(http.StatusOK, gin.H{"ok": true, "name": filename})
 		return
 	}
 	redirectFiles(c, clean)

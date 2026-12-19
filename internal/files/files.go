@@ -443,6 +443,51 @@ func (m *Manager) Mkdir(username, p string) error {
 	return nil
 }
 
+func (m *Manager) CreateFile(username, p string, quotaMB int) error {
+	rel, err := CleanPath(p)
+	if err != nil {
+		return err
+	}
+	if rel == "." {
+		return ErrInvalidPath
+	}
+	if err := ValidateName(path.Base(rel)); err != nil {
+		return err
+	}
+	unlock := m.lock(username)
+	defer unlock()
+	root, err := m.openRoot(username)
+	if err != nil {
+		return err
+	}
+	defer root.Close()
+	if _, err := root.Lstat(rel); err == nil {
+		return os.ErrExist
+	} else if !os.IsNotExist(err) {
+		return err
+	}
+	if err := m.checkQuota(root, username, rel, 0, quotaMB); err != nil {
+		return err
+	}
+	uid, gid, err := m.ownerIDs(username)
+	if err != nil {
+		return err
+	}
+	f, err := root.OpenFile(rel, os.O_WRONLY|os.O_CREATE|os.O_EXCL, 0o644)
+	if err != nil {
+		return err
+	}
+	if err := f.Close(); err != nil {
+		_ = root.Remove(rel)
+		return err
+	}
+	if err := m.chown(root, rel, uid, gid); err != nil {
+		_ = root.Remove(rel)
+		return err
+	}
+	return nil
+}
+
 func (m *Manager) Rename(username, oldPath, newPath string) error {
 	oldRel, err := CleanPath(oldPath)
 	if err != nil {
