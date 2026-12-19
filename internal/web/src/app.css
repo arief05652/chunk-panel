@@ -13,37 +13,40 @@
   --color-panel-accent: var(--panel-accent);
   --color-panel-accent-soft: var(--panel-accent-soft);
   --color-panel-accent-border: var(--panel-accent-border);
+  --color-panel-accent-contrast: var(--panel-accent-contrast);
   --color-panel-input: var(--panel-input);
   --color-panel-danger: var(--panel-danger);
 }
 
 :root {
   color-scheme: light;
-  --panel-bg: #f1f5f9;
+  --panel-bg: #f5f5f4;
   --panel-surface: #ffffff;
-  --panel-subtle: #f8fafc;
-  --panel-border: #e2e8f0;
-  --panel-text: #0f172a;
-  --panel-muted: #64748b;
-  --panel-accent: #1d4ed8;
-  --panel-accent-soft: #eff6ff;
-  --panel-accent-border: #bfdbfe;
+  --panel-subtle: #fafaf9;
+  --panel-border: #e7e5e4;
+  --panel-text: #1c1917;
+  --panel-muted: #78716c;
+  --panel-accent: #44403c;
+  --panel-accent-soft: #f5f5f4;
+  --panel-accent-border: #d6d3d1;
+  --panel-accent-contrast: #ffffff;
   --panel-input: #ffffff;
   --panel-danger: #b91c1c;
 }
 
 .dark {
   color-scheme: dark;
-  --panel-bg: #0b1120;
-  --panel-surface: #111827;
-  --panel-subtle: #172033;
-  --panel-border: #263247;
-  --panel-text: #f1f5f9;
-  --panel-muted: #94a3b8;
-  --panel-accent: #93c5fd;
-  --panel-accent-soft: #172554;
-  --panel-accent-border: #1e40af;
-  --panel-input: #0f172a;
+  --panel-bg: #09090b;
+  --panel-surface: #111113;
+  --panel-subtle: #18181b;
+  --panel-border: #27272a;
+  --panel-text: #f4f4f5;
+  --panel-muted: #a1a1aa;
+  --panel-accent: #e7e5e4;
+  --panel-accent-soft: #1c1c1f;
+  --panel-accent-border: #3f3f46;
+  --panel-accent-contrast: #0c0a09;
+  --panel-input: #0f0f11;
   --panel-danger: #fca5a5;
 }
 
@@ -61,27 +64,27 @@
   }
 
   .panel-input {
-    @apply mt-1 block w-full rounded-lg border border-panel-border bg-panel-input px-3 py-2 text-sm text-panel-text outline-none transition placeholder:text-panel-muted focus:border-blue-500 focus:ring-2 focus:ring-blue-500/20;
+    @apply mt-1 block w-full rounded-lg border border-panel-border bg-panel-input px-3 py-2 text-sm text-panel-text outline-none transition placeholder:text-panel-muted focus:border-panel-accent focus:ring-2 focus:ring-panel-accent/20;
   }
 
   .panel-textarea {
-    @apply block w-full rounded-lg border border-panel-border bg-panel-input px-3 py-3 font-mono text-sm leading-relaxed text-panel-text outline-none transition focus:border-blue-500 focus:ring-2 focus:ring-blue-500/20;
+    @apply block w-full rounded-lg border border-panel-border bg-panel-input px-3 py-3 font-mono text-sm leading-relaxed text-panel-text outline-none transition focus:border-panel-accent focus:ring-2 focus:ring-panel-accent/20;
   }
 
   .panel-btn-primary {
-    @apply inline-flex items-center justify-center gap-2 cursor-pointer rounded-lg bg-blue-600 px-4 py-2 text-sm font-medium text-white transition hover:bg-blue-700 focus:outline-none focus:ring-2 focus:ring-blue-400/60 focus:ring-offset-1 disabled:cursor-not-allowed disabled:opacity-50;
+    @apply inline-flex cursor-pointer items-center justify-center gap-2 rounded-lg bg-panel-accent px-4 py-2 text-sm font-medium text-panel-accent-contrast transition hover:opacity-90 focus:outline-none focus:ring-2 focus:ring-panel-accent/40 focus:ring-offset-1 disabled:cursor-not-allowed disabled:opacity-50;
   }
 
   .panel-btn-secondary {
-    @apply inline-flex items-center justify-center gap-2 cursor-pointer rounded-lg border border-panel-border bg-panel-surface px-4 py-2 text-sm font-medium text-panel-text transition hover:bg-panel-subtle focus:outline-none focus:ring-2 focus:ring-slate-400/40 focus:ring-offset-1 disabled:cursor-not-allowed disabled:opacity-50;
+    @apply inline-flex cursor-pointer items-center justify-center gap-2 rounded-lg border border-panel-border bg-panel-surface px-4 py-2 text-sm font-medium text-panel-text transition hover:bg-panel-subtle focus:outline-none focus:ring-2 focus:ring-panel-accent/30 focus:ring-offset-1 disabled:cursor-not-allowed disabled:opacity-50;
   }
 
   .panel-btn-danger {
-    @apply inline-flex items-center justify-center gap-2 cursor-pointer rounded-lg bg-red-600 px-4 py-2 text-sm font-medium text-white transition hover:bg-red-700 focus:outline-none focus:ring-2 focus:ring-red-400/50 focus:ring-offset-1 disabled:cursor-not-allowed disabled:opacity-50;
+    @apply inline-flex cursor-pointer items-center justify-center gap-2 rounded-lg bg-red-700 px-4 py-2 text-sm font-medium text-white transition hover:bg-red-800 focus:outline-none focus:ring-2 focus:ring-red-400/50 focus:ring-offset-1 disabled:cursor-not-allowed disabled:opacity-50 dark:bg-red-800 dark:hover:bg-red-700;
   }
 
   .panel-btn-ghost {
-    @apply inline-flex items-center justify-center gap-2 cursor-pointer rounded-lg px-3 py-2 text-sm font-medium text-panel-muted transition hover:bg-panel-subtle hover:text-panel-text focus:outline-none focus:ring-2 focus:ring-slate-400/40;
+    @apply inline-flex cursor-pointer items-center justify-center gap-2 rounded-lg px-3 py-2 text-sm font-medium text-panel-muted transition hover:bg-panel-subtle hover:text-panel-text focus:outline-none focus:ring-2 focus:ring-panel-accent/30;
   }
 
   .panel-badge {
@@ -89,7 +92,7 @@
   }
 
   .panel-badge-green {
-    @apply inline-flex items-center gap-1 rounded-full bg-emerald-50 px-2.5 py-0.5 text-xs font-medium text-emerald-700 ring-1 ring-inset ring-emerald-200 dark:bg-emerald-950/60 dark:text-emerald-300 dark:ring-emerald-800;
+    @apply inline-flex items-center gap-1 rounded-full bg-emerald-50 px-2.5 py-0.5 text-xs font-medium text-emerald-700 ring-1 ring-inset ring-emerald-200 dark:bg-emerald-500/10 dark:text-emerald-300 dark:ring-emerald-500/20;
   }
 
   .panel-badge-slate {
@@ -97,7 +100,7 @@
   }
 
   .panel-badge-red {
-    @apply inline-flex items-center gap-1 rounded-full bg-red-50 px-2.5 py-0.5 text-xs font-medium text-red-700 ring-1 ring-inset ring-red-200 dark:bg-red-950/60 dark:text-red-300 dark:ring-red-900;
+    @apply inline-flex items-center gap-1 rounded-full bg-red-50 px-2.5 py-0.5 text-xs font-medium text-red-700 ring-1 ring-inset ring-red-200 dark:bg-red-500/10 dark:text-red-300 dark:ring-red-500/20;
   }
 
   .panel-badge-blue {
@@ -105,7 +108,7 @@
   }
 
   .panel-badge-amber {
-    @apply inline-flex items-center gap-1 rounded-full bg-amber-50 px-2.5 py-0.5 text-xs font-medium text-amber-700 ring-1 ring-inset ring-amber-200 dark:bg-amber-950/60 dark:text-amber-300 dark:ring-amber-800;
+    @apply inline-flex items-center gap-1 rounded-full bg-amber-50 px-2.5 py-0.5 text-xs font-medium text-amber-700 ring-1 ring-inset ring-amber-200 dark:bg-amber-500/10 dark:text-amber-300 dark:ring-amber-500/20;
   }
 
   .panel-nav-link {
@@ -114,10 +117,11 @@
 
   .panel-nav-link-active {
     @apply flex items-center gap-3 rounded-lg bg-panel-accent-soft px-3 py-2 text-sm font-medium text-panel-accent ring-1 ring-inset ring-panel-accent-border;
+    box-shadow: inset 2px 0 0 var(--panel-accent);
   }
 
   .panel-alert-error {
-    @apply rounded-lg border border-red-200 bg-red-50 px-3 py-2 text-sm text-red-700 dark:border-red-900 dark:bg-red-950/60 dark:text-red-300;
+    @apply rounded-lg border border-red-200 bg-red-50 px-3 py-2 text-sm text-red-700 dark:border-red-500/20 dark:bg-red-500/10 dark:text-red-300;
   }
 
   .panel-alert-info {
@@ -125,11 +129,11 @@
   }
 
   .panel-alert-warning {
-    @apply rounded-lg border border-amber-200 bg-amber-50 px-3 py-2 text-sm text-amber-800 dark:border-amber-800 dark:bg-amber-950/50 dark:text-amber-200;
+    @apply rounded-lg border border-amber-200 bg-amber-50 px-3 py-2 text-sm text-amber-800 dark:border-amber-500/20 dark:bg-amber-500/10 dark:text-amber-200;
   }
 
   .panel-alert-success {
-    @apply rounded-lg border border-emerald-200 bg-emerald-50 px-3 py-2 text-sm text-emerald-700 dark:border-emerald-800 dark:bg-emerald-950/50 dark:text-emerald-300;
+    @apply rounded-lg border border-emerald-200 bg-emerald-50 px-3 py-2 text-sm text-emerald-700 dark:border-emerald-500/20 dark:bg-emerald-500/10 dark:text-emerald-300;
   }
 
   .panel-table {
@@ -163,7 +167,7 @@
   }
 
   .panel-dialog::backdrop {
-    background: rgb(15 23 42 / 0.55);
+    background: rgb(0 0 0 / 0.62);
   }
 
   .panel-dropzone {
@@ -174,40 +178,16 @@
     @apply border-panel-accent bg-panel-accent-soft;
   }
 
-  .panel-icon-box {
-    @apply flex h-10 w-10 shrink-0 items-center justify-center rounded-lg bg-panel-subtle text-panel-muted ring-1 ring-inset ring-panel-border;
-  }
-
-  .panel-icon-box-blue {
-    @apply flex h-10 w-10 shrink-0 items-center justify-center rounded-lg bg-blue-50 text-blue-600 ring-1 ring-inset ring-blue-200 dark:bg-blue-950/50 dark:text-blue-300 dark:ring-blue-900;
-  }
-
-  .panel-icon-box-emerald {
-    @apply flex h-10 w-10 shrink-0 items-center justify-center rounded-lg bg-emerald-50 text-emerald-600 ring-1 ring-inset ring-emerald-200 dark:bg-emerald-950/50 dark:text-emerald-300 dark:ring-emerald-900;
-  }
-
-  .panel-icon-box-amber {
-    @apply flex h-10 w-10 shrink-0 items-center justify-center rounded-lg bg-amber-50 text-amber-600 ring-1 ring-inset ring-amber-200 dark:bg-amber-950/50 dark:text-amber-300 dark:ring-amber-900;
-  }
-
-  .panel-icon-box-violet {
-    @apply flex h-10 w-10 shrink-0 items-center justify-center rounded-lg bg-violet-50 text-violet-600 ring-1 ring-inset ring-violet-200 dark:bg-violet-950/50 dark:text-violet-300 dark:ring-violet-900;
-  }
-
-  .panel-icon-box-folder {
-    @apply flex h-10 w-10 shrink-0 items-center justify-center rounded-lg bg-amber-50 text-amber-600 ring-1 ring-inset ring-amber-200 dark:bg-amber-950/50 dark:text-amber-300 dark:ring-amber-900;
-  }
-
-  .panel-icon-box-archive {
-    @apply flex h-10 w-10 shrink-0 items-center justify-center rounded-lg bg-violet-50 text-violet-600 ring-1 ring-inset ring-violet-200 dark:bg-violet-950/50 dark:text-violet-300 dark:ring-violet-900;
-  }
-
-  .panel-icon-box-image {
-    @apply flex h-10 w-10 shrink-0 items-center justify-center rounded-lg bg-emerald-50 text-emerald-600 ring-1 ring-inset ring-emerald-200 dark:bg-emerald-950/50 dark:text-emerald-300 dark:ring-emerald-900;
-  }
-
+  .panel-icon-box,
+  .panel-icon-box-blue,
+  .panel-icon-box-emerald,
+  .panel-icon-box-amber,
+  .panel-icon-box-violet,
+  .panel-icon-box-folder,
+  .panel-icon-box-archive,
+  .panel-icon-box-image,
   .panel-icon-box-code {
-    @apply flex h-10 w-10 shrink-0 items-center justify-center rounded-lg bg-sky-50 text-sky-600 ring-1 ring-inset ring-sky-200 dark:bg-sky-950/50 dark:text-sky-300 dark:ring-sky-900;
+    @apply flex h-10 w-10 shrink-0 items-center justify-center rounded-lg bg-panel-subtle text-panel-text ring-1 ring-inset ring-panel-border;
   }
 }
 
@@ -223,35 +203,35 @@
 }
 
 .panel-donut-blue {
-  stroke: #2563eb;
+  stroke: #64748b;
 }
 
 .dark .panel-donut-blue {
-  stroke: #60a5fa;
+  stroke: #94a3b8;
 }
 
 .panel-donut-emerald {
-  stroke: #059669;
+  stroke: #4d7c5f;
 }
 
 .dark .panel-donut-emerald {
-  stroke: #34d399;
+  stroke: #86a789;
 }
 
 .panel-donut-amber {
-  stroke: #d97706;
+  stroke: #92734b;
 }
 
 .dark .panel-donut-amber {
-  stroke: #fbbf24;
+  stroke: #c4a87a;
 }
 
 .panel-donut-violet {
-  stroke: #7c3aed;
+  stroke: #6b6f8a;
 }
 
 .dark .panel-donut-violet {
-  stroke: #a78bfa;
+  stroke: #a5a9c4;
 }
 
 .panel-progress {
@@ -273,37 +253,37 @@
 
 .panel-progress::-webkit-progress-value {
   border-radius: 9999px;
-  background-color: rgb(37 99 235);
+  background-color: rgb(100 116 139);
   transition: width 500ms ease;
 }
 
 .panel-progress::-moz-progress-bar {
   border-radius: 9999px;
-  background-color: rgb(37 99 235);
+  background-color: rgb(100 116 139);
 }
 
 .panel-progress-blue::-webkit-progress-value {
-  background-color: rgb(37 99 235);
+  background-color: rgb(100 116 139);
 }
 
 .panel-progress-blue::-moz-progress-bar {
-  background-color: rgb(37 99 235);
+  background-color: rgb(100 116 139);
 }
 
 .panel-progress-emerald::-webkit-progress-value {
-  background-color: rgb(16 185 129);
+  background-color: rgb(77 124 95);
 }
 
 .panel-progress-emerald::-moz-progress-bar {
-  background-color: rgb(16 185 129);
+  background-color: rgb(77 124 95);
 }
 
 .panel-progress-amber::-webkit-progress-value {
-  background-color: rgb(245 158 11);
+  background-color: rgb(146 115 75);
 }
 
 .panel-progress-amber::-moz-progress-bar {
-  background-color: rgb(245 158 11);
+  background-color: rgb(146 115 75);
 }
 
 [data-sidebar] {
@@ -363,38 +343,38 @@ summary::-webkit-details-marker {
 }
 
 .landing-body {
-  background-color: #05070d;
+  background-color: #09090b;
   color: #e2e8f0;
   overflow-x: clip;
 }
 
 .landing-body ::selection {
-  background-color: rgb(34 211 238 / 0.3);
+  background-color: rgb(255 255 255 / 0.14);
   color: #fff;
 }
 
 .landing-grid {
   background-image:
-    linear-gradient(rgb(148 163 184 / 0.07) 1px, transparent 1px),
-    linear-gradient(90deg, rgb(148 163 184 / 0.07) 1px, transparent 1px);
+    linear-gradient(rgb(255 255 255 / 0.05) 1px, transparent 1px),
+    linear-gradient(90deg, rgb(255 255 255 / 0.05) 1px, transparent 1px);
   background-size: 64px 64px;
   mask-image: radial-gradient(ellipse 80% 70% at 50% 30%, black 20%, transparent 75%);
   -webkit-mask-image: radial-gradient(ellipse 80% 70% at 50% 30%, black 20%, transparent 75%);
 }
 
 .hero-orb-blue {
-  background: radial-gradient(circle closest-side at center, rgb(56 189 248 / 0.3) 0%, rgb(59 130 246 / 0.13) 40%, transparent 70%);
-  filter: blur(6px);
+  background: radial-gradient(circle closest-side at center, rgb(148 163 184 / 0.16) 0%, rgb(100 116 139 / 0.06) 42%, transparent 72%);
+  filter: blur(10px);
 }
 
 .hero-orb-emerald {
-  background: radial-gradient(circle closest-side at center, rgb(52 211 153 / 0.24) 0%, rgb(16 185 129 / 0.1) 40%, transparent 70%);
-  filter: blur(6px);
+  background: radial-gradient(circle closest-side at center, rgb(168 162 158 / 0.12) 0%, rgb(120 113 108 / 0.05) 42%, transparent 72%);
+  filter: blur(10px);
 }
 
 .hero-orb-violet {
-  background: radial-gradient(circle closest-side at center, rgb(139 92 246 / 0.2) 0%, rgb(99 102 241 / 0.08) 40%, transparent 70%);
-  filter: blur(8px);
+  background: radial-gradient(circle closest-side at center, rgb(120 113 108 / 0.1) 0%, rgb(87 83 78 / 0.04) 42%, transparent 72%);
+  filter: blur(12px);
 }
 
 .hero-spotlight {
@@ -402,17 +382,17 @@ summary::-webkit-details-marker {
   top: 35%;
   margin-left: -17rem;
   margin-top: -17rem;
-  background: radial-gradient(circle, rgb(56 189 248 / 0.16) 0%, rgb(52 211 153 / 0.06) 35%, transparent 65%);
+  background: radial-gradient(circle, rgb(255 255 255 / 0.06) 0%, rgb(214 211 209 / 0.025) 35%, transparent 65%);
   will-change: transform;
 }
 
 .hero-card-glow {
-  background: radial-gradient(ellipse closest-side at center, rgb(56 189 248 / 0.24) 0%, rgb(52 211 153 / 0.12) 42%, transparent 72%);
-  filter: blur(18px);
+  background: radial-gradient(ellipse closest-side at center, rgb(255 255 255 / 0.08) 0%, rgb(168 162 158 / 0.04) 42%, transparent 72%);
+  filter: blur(20px);
 }
 
 .landing-gradient-text {
-  background: linear-gradient(95deg, #67e8f9 0%, #60a5fa 45%, #34d399 100%);
+  background: linear-gradient(100deg, #fafaf9 0%, #e7e5e4 48%, #a8a29e 100%);
   -webkit-background-clip: text;
   background-clip: text;
   color: transparent;
@@ -437,31 +417,31 @@ summary::-webkit-details-marker {
 }
 
 .landing-btn-primary {
-  background: linear-gradient(95deg, #34d399, #22d3ee);
-  color: #031018;
-  box-shadow: 0 14px 40px -14px rgb(52 211 153 / 0.75);
+  background: linear-gradient(100deg, #f5f5f4, #d6d3d1);
+  color: #0c0a09;
+  box-shadow: 0 10px 30px -18px rgb(0 0 0 / 0.9);
 }
 
 .landing-btn-primary:hover {
-  transform: translateY(-2px);
-  box-shadow: 0 20px 50px -14px rgb(34 211 238 / 0.8);
+  transform: translateY(-1px);
+  box-shadow: 0 14px 34px -20px rgb(0 0 0 / 0.95);
 }
 
 .landing-btn-secondary {
-  border: 1px solid rgb(255 255 255 / 0.12);
-  background-color: rgb(255 255 255 / 0.04);
-  color: #e2e8f0;
+  border: 1px solid rgb(255 255 255 / 0.1);
+  background-color: rgb(255 255 255 / 0.03);
+  color: #e7e5e4;
 }
 
 .landing-btn-secondary:hover {
-  transform: translateY(-2px);
-  border-color: rgb(255 255 255 / 0.24);
-  background-color: rgb(255 255 255 / 0.08);
+  transform: translateY(-1px);
+  border-color: rgb(255 255 255 / 0.2);
+  background-color: rgb(255 255 255 / 0.06);
 }
 
 .landing-btn-primary:focus-visible,
 .landing-btn-secondary:focus-visible {
-  outline: 2px solid rgb(103 232 249 / 0.8);
+  outline: 2px solid rgb(255 255 255 / 0.55);
   outline-offset: 3px;
 }
 
@@ -471,22 +451,21 @@ summary::-webkit-details-marker {
 }
 
 .landing-glass {
-  border: 1px solid rgb(255 255 255 / 0.09);
-  background: linear-gradient(145deg, rgb(255 255 255 / 0.07), rgb(255 255 255 / 0.02));
+  border: 1px solid rgb(255 255 255 / 0.08);
+  background: linear-gradient(145deg, rgb(255 255 255 / 0.045), rgb(255 255 255 / 0.012));
   box-shadow:
-    0 24px 70px -34px rgb(0 0 0 / 0.9),
-    inset 0 1px 0 rgb(255 255 255 / 0.06);
-  backdrop-filter: blur(16px);
+    0 24px 60px -38px rgb(0 0 0 / 0.95),
+    inset 0 1px 0 rgb(255 255 255 / 0.05);
+  backdrop-filter: blur(14px);
 }
 
 .landing-glass-strong {
-  border: 1px solid rgb(148 163 184 / 0.16);
-  background: linear-gradient(160deg, rgb(15 23 42 / 0.92), rgb(2 6 23 / 0.94));
+  border: 1px solid rgb(255 255 255 / 0.1);
+  background: linear-gradient(160deg, rgb(24 24 27 / 0.94), rgb(9 9 11 / 0.96));
   box-shadow:
-    0 36px 90px -30px rgb(0 0 0 / 0.95),
-    0 0 80px -40px rgb(34 211 238 / 0.4),
-    inset 0 1px 0 rgb(255 255 255 / 0.08);
-  backdrop-filter: blur(20px);
+    0 36px 90px -34px rgb(0 0 0 / 0.95),
+    inset 0 1px 0 rgb(255 255 255 / 0.07);
+  backdrop-filter: blur(18px);
 }
 
 .landing-perspective {
@@ -512,7 +491,7 @@ summary::-webkit-details-marker {
   position: absolute;
   inset: 0;
   opacity: 0;
-  background: radial-gradient(420px circle at 85% 0%, rgb(34 211 238 / 0.12), transparent 65%);
+  background: radial-gradient(420px circle at 85% 0%, rgb(255 255 255 / 0.055), transparent 65%);
   transition: opacity 300ms ease;
   pointer-events: none;
 }
@@ -528,8 +507,8 @@ summary::-webkit-details-marker {
   align-items: center;
   justify-content: center;
   border-radius: 0.75rem;
-  border: 1px solid rgb(255 255 255 / 0.1);
-  background-color: rgb(255 255 255 / 0.05);
+  border: 1px solid rgb(255 255 255 / 0.08);
+  background-color: rgb(255 255 255 / 0.04);
 }
 
 .marquee-mask {
@@ -539,24 +518,24 @@ summary::-webkit-details-marker {
 }
 
 .landing-terminal {
-  border: 1px solid rgb(255 255 255 / 0.1);
-  background: linear-gradient(180deg, rgb(15 23 42 / 0.92), rgb(2 6 23 / 0.96));
+  border: 1px solid rgb(255 255 255 / 0.08);
+  background: linear-gradient(180deg, rgb(24 24 27 / 0.94), rgb(9 9 11 / 0.97));
   box-shadow:
-    0 30px 80px -32px rgb(0 0 0 / 0.95),
-    inset 0 1px 0 rgb(255 255 255 / 0.06);
+    0 30px 80px -36px rgb(0 0 0 / 0.95),
+    inset 0 1px 0 rgb(255 255 255 / 0.05);
 }
 
 .landing-cta {
-  border: 1px solid rgb(255 255 255 / 0.1);
-  background: linear-gradient(135deg, rgb(37 99 235 / 0.16), rgb(2 6 23 / 0.86) 46%, rgb(16 185 129 / 0.12));
+  border: 1px solid rgb(255 255 255 / 0.08);
+  background: linear-gradient(135deg, rgb(255 255 255 / 0.045), rgb(9 9 11 / 0.9) 45%, rgb(168 162 158 / 0.06));
   box-shadow:
-    0 30px 90px -38px rgb(0 0 0 / 0.95),
-    inset 0 1px 0 rgb(255 255 255 / 0.07);
+    0 30px 90px -40px rgb(0 0 0 / 0.95),
+    inset 0 1px 0 rgb(255 255 255 / 0.06);
 }
 
 [data-site-header].is-scrolled {
   border-color: rgb(255 255 255 / 0.08);
-  background-color: rgb(5 7 13 / 0.9);
+  background-color: rgb(9 9 11 / 0.92);
   box-shadow: 0 18px 50px -30px rgb(0 0 0 / 0.9);
 }
 
@@ -567,8 +546,8 @@ summary::-webkit-details-marker {
 }
 
 [data-faq][open] {
-  border-color: rgb(34 211 238 / 0.2);
-  background: linear-gradient(145deg, rgb(34 211 238 / 0.08), rgb(255 255 255 / 0.02));
+  border-color: rgb(255 255 255 / 0.16);
+  background: linear-gradient(145deg, rgb(255 255 255 / 0.055), rgb(255 255 255 / 0.015));
 }
 
 [data-faq-icon] {
@@ -606,9 +585,9 @@ summary::-webkit-details-marker {
 
   [data-card-hover]:hover {
     translate: 0 -6px;
-    border-color: rgb(103 232 249 / 0.24);
+    border-color: rgb(255 255 255 / 0.18);
     box-shadow:
-      0 24px 60px -30px rgb(0 0 0 / 0.95),
-      0 0 50px -28px rgb(34 211 238 / 0.5);
+      0 24px 60px -34px rgb(0 0 0 / 0.95),
+      0 0 40px -30px rgb(255 255 255 / 0.18);
   }
 }

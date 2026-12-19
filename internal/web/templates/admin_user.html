@@ -202,7 +202,7 @@
     </div>
   </section>
 
-  <section class="panel-card border-red-200 p-4 dark:border-red-900 sm:p-6">
+  <section class="panel-card border-red-200/70 p-4 dark:border-red-500/20 sm:p-6">
     <h2 class="text-lg font-semibold text-red-700 dark:text-red-300">Hapus User</h2>
     <p class="mt-1 text-sm text-panel-muted">Menghapus user akan menghapus OS user, home, situs, aplikasi, dan database milik user secara permanen.</p>
     <form method="post" action="/admin/users/{{.Target.Username}}/delete" class="mt-4" data-confirm="Hapus user {{.Target.Username}} beserta seluruh data, aplikasi, dan database-nya? Tindakan ini tidak bisa dibatalkan.">
