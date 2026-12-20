@@ -1310,6 +1310,10 @@ install_composer() {
       return 0
     fi
   fi
+  if [[ -z "${COMPOSER_BIN_DIR:-}" && -f /usr/bin/composer && -x /usr/bin/composer && -r /usr/bin/composer ]]; then
+    check_ok "Composer sudah terpasang: /usr/bin/composer"
+    return 0
+  fi
   if ! apt_install_missing unzip git curl ca-certificates; then
     die "gagal memasang dependency Composer (unzip/git/curl/ca-certificates)"
   fi
@@ -1325,20 +1329,41 @@ install_composer() {
     done
   fi
   [[ -n "$php_bin" ]] || die "PHP CLI tidak ditemukan untuk memasang Composer"
-  local installer="${TMP_DIR}/composer-setup.php" sig_file="${TMP_DIR}/composer-setup.sig"
-  log "Memasang Composer..."
-  curl -fsSL --retry 3 https://getcomposer.org/installer -o "$installer" || die "gagal mengunduh installer Composer"
-  curl -fsSL --retry 3 https://composer.github.io/installer.sig -o "$sig_file" || die "gagal mengunduh checksum Composer"
-  local expected actual
-  expected="$(tr -d '\r\n' <"$sig_file")"
-  actual="$("$php_bin" -r 'echo hash_file("sha384", $argv[1]);' "$installer")" || die "gagal menghitung checksum installer Composer"
-  if [[ -z "$expected" || "$expected" != "$actual" ]]; then
-    die "checksum installer Composer tidak cocok"
+  local phar="${TMP_DIR}/composer.phar" sum_file="${TMP_DIR}/composer.phar.sha256sum"
+  local downloaded=1
+  log "Mengunduh Composer..."
+  if ! curl -fsSL --connect-timeout 15 --max-time 120 --retry 3 \
+      https://getcomposer.org/download/latest-stable/composer.phar -o "$phar"; then
+    downloaded=0
+  elif ! curl -fsSL --connect-timeout 15 --max-time 30 --retry 3 \
+      https://getcomposer.org/download/latest-stable/composer.phar.sha256sum -o "$sum_file"; then
+    downloaded=0
   fi
-  install -d -m 0755 "$bin_dir"
-  "$php_bin" "$installer" --quiet --install-dir="$bin_dir" --filename=composer || die "gagal memasang Composer"
-  chmod 0755 "${bin_dir}/composer"
-  check_ok "Composer terpasang: $("$php_bin" "${bin_dir}/composer" --version 2>/dev/null | head -n1)"
+  if ((downloaded)); then
+    log "Memverifikasi checksum Composer..."
+    local expected actual
+    expected="$(awk 'NR==1 {print $1}' "$sum_file")"
+    actual="$("$php_bin" -r 'echo hash_file("sha256", $argv[1]);' "$phar")" || actual=""
+    if [[ -n "$expected" && "$expected" == "$actual" ]]; then
+      install -d -m 0755 "$bin_dir"
+      install -m 0755 "$phar" "${bin_dir}/composer"
+      check_ok "Composer terpasang: $("$php_bin" "${bin_dir}/composer" --version 2>/dev/null | head -n1)"
+      return 0
+    fi
+    check_warn "Checksum Composer tidak cocok, download dibatalkan"
+  else
+    check_warn "Gagal mengunduh Composer dari getcomposer.org"
+  fi
+  if [[ -z "${COMPOSER_BIN_DIR:-}" ]] && apt_install_missing composer; then
+    local path
+    for path in /usr/bin/composer /usr/local/bin/composer; do
+      if [[ -f "$path" && -x "$path" && -r "$path" ]]; then
+        check_ok "Composer terpasang via package distro: $path"
+        return 0
+      fi
+    done
+  fi
+  die "gagal memasang Composer"
 }
 
 install_database_packages() {

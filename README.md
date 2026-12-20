@@ -27,7 +27,7 @@ Chunk Panel adalah panel hosting mandiri untuk server Linux yang dijalankan seba
 - **Runtime**: admin dapat install/hapus versi Node.js atau Python dan update tool uv/nvm langsung dari web (`/admin/runtimes`) dengan job background. Versi PHP tetap 8.2–8.5 saja; tidak ada UI admin untuk memasang bahasa baru/Ruby/Java/Go; runtime custom memakai tool yang sudah terpasang atau binary yang diupload.
 - **Database**: MariaDB di `/databases`: kuota per user dari admin, akun `cp_<username>`, database `cp_<username>_<label>`, dan phpMyAdmin auto-login di `db.chunk.my.id`. Pemakaian disk user menghitung file home + ukuran database `cp_<username>_*` (data + index), dan ikut masuk pengecekan kuota disk.
 - **Router host**: `panel.chunk.my.id` ke panel; `<label>.chunk.my.id` ke site/app; `db.chunk.my.id` ke phpMyAdmin; host asing/reserved/tak terdaftar 404. Record eksplisit `portofolio` dan `wirelab` tidak diubah.
-- **Installer otomatis**: preflight, PHP multi-versi (Ondrej PPA / deb.sury.org) dengan package `bcmath` dan `opcache`, Node via nvm system-wide, Python via uv, Composer ke `/usr/local/bin/composer` dengan verifikasi sha384, `unzip`, `git`, cloudflared, Cloudflare Tunnel/DNS via API token, updater CLI + UI admin `/admin/update`, uninstaller, dan release GitHub Actions. Binary PHP CLI per versi (`php8.x`) ditemukan dan di-wrapper di `/etc/hosting-panel/php-bin/<versi>/php` untuk perintah situs/app.
+- **Installer otomatis**: preflight, PHP multi-versi (Ondrej PPA / deb.sury.org) dengan package `bcmath` dan `opcache` bila tersedia, Node via nvm system-wide, Python via uv, Composer ke `/usr/local/bin/composer` dengan verifikasi sha256, `unzip`, `git`, cloudflared, Cloudflare Tunnel/DNS via API token, updater CLI + UI admin `/admin/update`, uninstaller, dan release GitHub Actions. Binary PHP CLI per versi (`php8.x`) ditemukan dan di-wrapper di `/etc/hosting-panel/php-bin/<versi>/php` untuk perintah situs/app.
 
 Belum tersedia: uji installer di VM fresh dan kuota disk level kernel. CodeIgniter 3 yang butuh PHP <8.2 tidak didukung secara default karena PHP dibatasi 8.2–8.5.
 
@@ -79,7 +79,7 @@ Yang dilakukan installer:
 
 - Prompt token Cloudflare tersembunyi saat interaktif jika token belum diberikan; Enter kosong = skip tunnel, format salah = diminta paste ulang.
 - Preflight distro/versi, systemd, cgroup v2, arsitektur, port, IP publik vs CGNAT/NAT, dukungan quota filesystem, dan izin token Cloudflare.
-- Install package secara idempotent: PHP-FPM multi-versi + ekstensi termasuk `bcmath` dan `opcache` (Ondrej PPA di Ubuntu, deb.sury.org di Debian), Node.js via nvm system-wide di `/opt/nvm`, Python via uv di `/opt/uv/python`, Composer ke `/usr/local/bin/composer` dengan verifikasi sha384, `unzip`, `git`, dan `cloudflared`. Jika repo PHP belum menyediakan versi tertentu untuk distro (mis. Ubuntu 26.04/resolute), installer melewati versi itu dan memakai PHP bawaan distro.
+- Install package secara idempotent: PHP-FPM multi-versi + ekstensi termasuk `bcmath` dan `opcache` bila tersedia (Ondrej PPA di Ubuntu, deb.sury.org di Debian), Node.js via nvm system-wide di `/opt/nvm`, Python via uv di `/opt/uv/python`, Composer ke `/usr/local/bin/composer` dengan verifikasi sha256, `unzip`, `git`, dan `cloudflared`. Jika repo PHP belum menyediakan versi tertentu untuk distro (mis. Ubuntu 26.04/resolute), installer melewati versi itu dan memakai PHP bawaan distro.
 - Download binary + checksum, config `0600`, systemd unit, bootstrap admin, dan self-check health/listener.
 - Jika panel di-update lewat UI admin, jalankan juga `sudo bash install.sh --upgrade --yes` agar package baru seperti Composer, `unzip`, `bcmath`, dan `opcache` ikut terpasang.
 - Setup Cloudflare API: zone/account, tunnel, token, ingress `panel` + `*` + fallback 404, DNS CNAME proxied, reserved label dari DNS existing, dan A record `sftp` jika IP publik langsung (bukan CGNAT/NAT).
@@ -119,9 +119,12 @@ sudo apt-get install -y php8.2-fpm php8.3-fpm php8.4-fpm php8.5-fpm \
   php8.4-cli php8.4-mbstring php8.4-xml php8.4-curl php8.4-zip php8.4-gd php8.4-mysql php8.4-sqlite3 php8.4-intl php8.4-bcmath php8.4-opcache \
   php8.5-cli php8.5-mbstring php8.5-xml php8.5-curl php8.5-zip php8.5-gd php8.5-mysql php8.5-sqlite3 php8.5-intl php8.5-bcmath php8.5-opcache \
   python3 python3-venv python3-pip unzip git
-# Composer (installer memverifikasi sha384):
-sudo curl -fsSL https://getcomposer.org/installer -o /tmp/composer-setup.php
-sudo php /tmp/composer-setup.php --install-dir=/usr/local/bin --filename=composer
+# Composer (installer memverifikasi sha256):
+cd /tmp
+sudo curl -fsSL --connect-timeout 15 --max-time 120 -o composer.phar https://getcomposer.org/download/latest-stable/composer.phar
+sudo curl -fsSL --connect-timeout 15 --max-time 30 -o composer.phar.sha256sum https://getcomposer.org/download/latest-stable/composer.phar.sha256sum
+sha256sum -c composer.phar.sha256sum
+sudo install -m 0755 composer.phar /usr/local/bin/composer
 # Node via nvm system-wide:
 sudo NVM_DIR=/opt/nvm bash -c 'curl -fsSL https://raw.githubusercontent.com/nvm-sh/nvm/v0.40.1/install.sh | bash'
 sudo NVM_DIR=/opt/nvm bash -c '. /opt/nvm/nvm.sh && nvm install 20 && nvm install 22 && nvm install 24'
