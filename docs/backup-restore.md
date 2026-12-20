@@ -9,7 +9,7 @@ Backup mencakup data yang tidak bisa dibuat ulang oleh installer:
 - `/etc/systemd/system/hosting-*` — slice user, unit PHP, unit app, dan unit queue/scheduler situs (`hosting-queue-*`, `hosting-scheduler-*`).
 - `/etc/cloudflared/tunnel.env` — token tunnel Cloudflare (rahasia, mode `0600`).
 
-Binary Composer di `/usr/local/bin/composer` tidak perlu di-backup; installer memasangnya ulang (dengan verifikasi sha384) saat install/upgrade.
+Binary Composer di `/usr/local/bin/composer` tidak perlu di-backup; installer memasangnya ulang (dengan verifikasi sha256) saat install/upgrade.
 
 Jangan menyalin `panel.db` saat panel sedang menulis. Hentikan service dulu atau pakai `sqlite3 .backup` jika tersedia.
 

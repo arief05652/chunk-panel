@@ -417,8 +417,9 @@ while [ $# -gt 0 ]; do
   esac
 done
 case "$url" in
-  *installer.sig) printf 'checksum-ok' >"$out" ;;
-  *) printf '<?php echo "installer";' >"$out" ;;
+  *composer.phar.sha256sum) printf 'checksum-ok  composer.phar\n' >"$out" ;;
+  *composer.phar) printf '<?php echo "phar";' >"$out" ;;
+  *) exit 22 ;;
 esac
 EOF
 cat >"$TMP/composer-mock/php" <<'EOF'
