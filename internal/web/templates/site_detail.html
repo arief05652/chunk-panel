@@ -26,8 +26,8 @@
   <section class="panel-card p-4 sm:p-6">
     <div class="flex flex-wrap items-start justify-between gap-3">
       <div>
-        <h3 class="text-base font-semibold text-panel-text">Kontrol Layanan PHP</h3>
-        <p class="mt-1 max-w-3xl text-sm text-panel-muted">Service PHP-FPM PHP {{.Site.PHPVersion}} untuk user ini. Stop/restart berlaku untuk semua situs PHP Anda yang memakai versi PHP ini.</p>
+        <h3 class="text-base font-semibold text-panel-text">Kontrol Situs</h3>
+        <p class="mt-1 max-w-3xl text-sm text-panel-muted">Stop menonaktifkan situs ini saja; situs lain tetap berjalan. Restart mengaktifkan kembali situs.</p>
       </div>
       <span class="panel-badge {{if .PHPActive}}panel-badge-green{{else}}panel-badge-slate{{end}}">
         {{if .PHPActive}}Aktif{{else if eq .PHPStatus "failed"}}Gagal{{else if eq .PHPStatus "inactive"}}Berhenti{{else}}Tidak diketahui{{end}}

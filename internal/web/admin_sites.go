@@ -82,6 +82,8 @@ func (s *Server) adminSiteViews(ctx context.Context, sites []store.Site) []admin
 		if view.StatusLabel == "" {
 			if site.OwnerDisabled {
 				view.StatusLabel = "Pemilik nonaktif"
+			} else if !site.Enabled {
+				view.StatusLabel = "Berhenti"
 			} else {
 				view.StatusLabel = "Aktif"
 			}
