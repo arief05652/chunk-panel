@@ -74,6 +74,22 @@ test("fixture: drop folder ditolak dengan pesan zip", async ({ page }) => {
   );
 });
 
+test("fixture: Extract to folder membuang folder induk zip", async ({ page }) => {
+  test.skip(Boolean(liveBaseURL), "hanya untuk fixture lokal");
+  await login(page);
+  await page.goto("/files?path=sites/blog");
+  await page.locator('[data-file-extract][data-path="sites/blog/laravel.zip"]').click();
+  const dialog = page.locator("dialog[data-extract-dialog]");
+  await expect(dialog).toBeVisible();
+  await expect(dialog.locator('input[name="dest"]')).toHaveValue("sites/blog");
+  await expect(dialog.locator('input[name="strip_top"]')).toBeChecked();
+  await dialog.getByRole("button", { name: "Extract" }).click();
+  await expect(page).toHaveURL(/\/files\?path=sites%2Fblog$/);
+  await expect(page.getByRole("link", { name: "artisan" })).toBeVisible();
+  await expect(page.getByRole("link", { name: "README.md" })).toBeVisible();
+  await expect(page.getByRole("link", { name: "chunk-laravel" })).toHaveCount(0);
+});
+
 test("live: Composer Install tidak gagal karena file vendor", async ({ page }) => {
   test.skip(!liveBaseURL, "set E2E_BASE_URL, E2E_USERNAME, E2E_PASSWORD untuk mode live");
   test.skip(!process.env.E2E_USERNAME || !process.env.E2E_PASSWORD, "kredensial live wajib lewat environment variable");

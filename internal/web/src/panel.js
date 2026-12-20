@@ -529,6 +529,34 @@ function initFileDialogs() {
       if (event.target === deleteDialog) deleteDialog.close();
     });
   }
+
+  const extractDialog = document.querySelector("[data-extract-dialog]");
+  if (extractDialog) {
+    const form = extractDialog.querySelector("form");
+    const pathInput = form ? form.querySelector('input[name="path"]') : null;
+    const destInput = extractDialog.querySelector("[data-extract-dest]");
+    const nameLabel = extractDialog.querySelector("[data-extract-name]");
+    document.querySelectorAll("[data-file-extract]").forEach((button) => {
+      button.addEventListener("click", () => {
+        if (pathInput) pathInput.value = button.dataset.path || "";
+        if (destInput) destInput.value = button.dataset.dest || ".";
+        if (nameLabel) nameLabel.textContent = button.dataset.name || "";
+        if (typeof extractDialog.showModal === "function") {
+          extractDialog.showModal();
+          if (destInput) {
+            destInput.focus();
+            destInput.select();
+          }
+        }
+      });
+    });
+    extractDialog.querySelectorAll("[data-dialog-close]").forEach((button) => {
+      button.addEventListener("click", () => extractDialog.close());
+    });
+    extractDialog.addEventListener("click", (event) => {
+      if (event.target === extractDialog) extractDialog.close();
+    });
+  }
 }
 
 function initFileUpload() {

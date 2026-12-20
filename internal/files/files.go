@@ -24,17 +24,18 @@ import (
 const (
 	MaxTextBytes   int64 = 1 << 20
 	MaxUploadBytes int64 = 100 << 20
-	MaxZipEntries        = 10000
+	MaxZipEntries        = 25000
 )
 
 var (
-	ErrInvalidPath = errors.New("path tidak valid")
-	ErrInvalidName = errors.New("nama tidak valid")
-	ErrNotDir      = errors.New("bukan direktori")
-	ErrIsDir       = errors.New("adalah direktori")
-	ErrTooLarge    = errors.New("file terlalu besar")
-	ErrQuota       = errors.New("kuota disk penuh")
-	ErrBinary      = errors.New("file biner tidak bisa diedit")
+	ErrInvalidPath    = errors.New("path tidak valid")
+	ErrInvalidName    = errors.New("nama tidak valid")
+	ErrNotDir         = errors.New("bukan direktori")
+	ErrIsDir          = errors.New("adalah direktori")
+	ErrTooLarge       = errors.New("file terlalu besar")
+	ErrTooManyEntries = errors.New("arsip zip terlalu banyak file")
+	ErrQuota          = errors.New("kuota disk penuh")
+	ErrBinary         = errors.New("file biner tidak bisa diedit")
 )
 
 type OwnerFunc func(username string) (uid, gid int, err error)
@@ -1021,6 +1022,13 @@ func cleanZipPath(name string) (string, bool, error) {
 }
 
 func (m *Manager) ExtractZip(username, zipPath string, quotaMB int) error {
+	return m.ExtractZipTo(username, zipPath, "", quotaMB, false)
+}
+
+// ExtractZipTo mengekstrak zip ke destDir (relatif home). Jika destDir kosong,
+// tujuan adalah folder tempat zip berada. stripTop membuang satu folder induk
+// yang sama dari semua entri zip.
+func (m *Manager) ExtractZipTo(username, zipPath, destDir string, quotaMB int, stripTop bool) error {
 	zipRel, err := CleanPath(zipPath)
 	if err != nil {
 		return err
@@ -1052,7 +1060,7 @@ func (m *Manager) ExtractZip(username, zipPath string, quotaMB int) error {
 		return err
 	}
 	if len(zr.File) > MaxZipEntries {
-		return ErrTooLarge
+		return ErrTooManyEntries
 	}
 	usage, reserved, err := m.quotaSnapshot(root, username)
 	if err != nil {
@@ -1067,6 +1075,28 @@ func (m *Manager) ExtractZip(username, zipPath string, quotaMB int) error {
 		return err
 	}
 	baseDir := path.Dir(zipRel)
+	if strings.TrimSpace(destDir) != "" {
+		baseDir, err = CleanPath(destDir)
+		if err != nil {
+			return err
+		}
+	}
+	if baseDir != "." {
+		if err := m.mkdirAllOwned(root, baseDir, uid, gid); err != nil {
+			return err
+		}
+	}
+
+	type plannedEntry struct {
+		rel   string
+		isDir bool
+		file  *zip.File
+	}
+	planned := make([]plannedEntry, 0, len(zr.File))
+	commonTop := ""
+	sameTop := true
+	hasNested := false
+	hasFile := false
 	for _, zf := range zr.File {
 		entryRel, isDir, err := cleanZipPath(zf.Name)
 		if err != nil {
@@ -1075,11 +1105,41 @@ func (m *Manager) ExtractZip(username, zipPath string, quotaMB int) error {
 		if zf.Mode()&fs.ModeSymlink != 0 {
 			return ErrInvalidPath
 		}
+		top, _, nested := strings.Cut(entryRel, "/")
+		if commonTop == "" {
+			commonTop = top
+		} else if top != commonTop {
+			sameTop = false
+		}
+		if nested {
+			hasNested = true
+		}
+		if !isDir {
+			hasFile = true
+		}
+		planned = append(planned, plannedEntry{rel: entryRel, isDir: isDir, file: zf})
+	}
+	stripPrefix := ""
+	if stripTop && sameTop && hasNested && hasFile {
+		stripPrefix = commonTop + "/"
+	}
+
+	for _, entry := range planned {
+		entryRel := entry.rel
+		if stripPrefix != "" {
+			if entryRel == commonTop {
+				continue
+			}
+			entryRel = strings.TrimPrefix(entryRel, stripPrefix)
+		}
+		if entryRel == "" {
+			continue
+		}
 		rel := entryRel
 		if baseDir != "." {
 			rel = path.Join(baseDir, entryRel)
 		}
-		if isDir {
+		if entry.isDir {
 			if err := m.mkdirAllOwned(root, rel, uid, gid); err != nil {
 				return err
 			}
@@ -1089,10 +1149,10 @@ func (m *Manager) ExtractZip(username, zipPath string, quotaMB int) error {
 		if err := m.mkdirAllOwned(root, parent, uid, gid); err != nil {
 			return err
 		}
-		if zf.UncompressedSize64 > uint64(remaining) {
+		if entry.file.UncompressedSize64 > uint64(remaining) {
 			return ErrQuota
 		}
-		rc, err := zf.Open()
+		rc, err := entry.file.Open()
 		if err != nil {
 			return err
 		}

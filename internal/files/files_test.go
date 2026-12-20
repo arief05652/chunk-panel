@@ -4,6 +4,7 @@ import (
 	"archive/zip"
 	"bytes"
 	"errors"
+	"fmt"
 	"io"
 	"os"
 	"path/filepath"
@@ -343,6 +344,72 @@ func TestExtractZipValid(t *testing.T) {
 	// Isi zip sendiri memakan kuota; extract harus menghitung sisa kuota.
 	if err := m.ExtractZip("alice", "quota.zip", 1); !errors.Is(err, ErrQuota) {
 		t.Fatalf("ExtractZip melebihi kuota err = %v", err)
+	}
+}
+
+func TestExtractZipToFolderStripsTopDirectory(t *testing.T) {
+	m, root := newTestManager(t)
+	data := makeZip(t, map[string]string{
+		"laravel/artisan":           "#!/usr/bin/env php",
+		"laravel/bootstrap/app.php": "<?php",
+		"laravel/public/index.php":  "<?php echo 'ok';",
+	})
+	if _, err := m.Upload("alice", ".", "laravel.zip", bytes.NewReader(data), 1); err != nil {
+		t.Fatal(err)
+	}
+	if err := m.ExtractZipTo("alice", "laravel.zip", "sites/blog", 1, true); err != nil {
+		t.Fatalf("ExtractZipTo: %v", err)
+	}
+	got, err := m.ReadText("alice", "sites/blog/bootstrap/app.php")
+	if err != nil || got != "<?php" {
+		t.Fatalf("isi hasil extract = %q, %v", got, err)
+	}
+	if _, err := os.Stat(filepath.Join(root, "alice", "sites", "blog", "laravel")); !os.IsNotExist(err) {
+		t.Fatalf("folder induk tidak boleh dibuat ulang: %v", err)
+	}
+}
+
+func TestExtractZipToFolderKeepsMultipleRoots(t *testing.T) {
+	m, _ := newTestManager(t)
+	data := makeZip(t, map[string]string{
+		"a/one.txt": "satu",
+		"b/two.txt": "dua",
+	})
+	if _, err := m.Upload("alice", ".", "multi.zip", bytes.NewReader(data), 1); err != nil {
+		t.Fatal(err)
+	}
+	if err := m.ExtractZipTo("alice", "multi.zip", "dest", 1, true); err != nil {
+		t.Fatalf("ExtractZipTo multi-root: %v", err)
+	}
+	for path, want := range map[string]string{"dest/a/one.txt": "satu", "dest/b/two.txt": "dua"} {
+		got, err := m.ReadText("alice", path)
+		if err != nil || got != want {
+			t.Fatalf("isi %s = %q, %v", path, got, err)
+		}
+	}
+}
+
+func TestExtractZipRejectsTooManyEntries(t *testing.T) {
+	m, _ := newTestManager(t)
+	var buf bytes.Buffer
+	zw := zip.NewWriter(&buf)
+	for i := 0; i < MaxZipEntries+1; i++ {
+		w, err := zw.Create(fmt.Sprintf("f%05d.txt", i))
+		if err != nil {
+			t.Fatal(err)
+		}
+		if _, err := w.Write(nil); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if err := zw.Close(); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := m.Upload("alice", ".", "too-many.zip", bytes.NewReader(buf.Bytes()), 5); err != nil {
+		t.Fatal(err)
+	}
+	if err := m.ExtractZipTo("alice", "too-many.zip", "dest", 5, true); !errors.Is(err, ErrTooManyEntries) {
+		t.Fatalf("err = %v, mau ErrTooManyEntries", err)
 	}
 }
 
