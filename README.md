@@ -370,7 +370,7 @@ bash -n install.sh run-local.sh
 bash tests/installer_test.sh
 ```
 
-Saat ini `go test ./...` mencakup 147 test di 13 paket dan `bash tests/installer_test.sh` mencakup 70 test. Preflight installer di server (tidak mengubah sistem):
+Saat ini `go test ./...` mencakup 147 test di 13 paket dan `bash tests/installer_test.sh` mencakup 73 test. Preflight installer di server (tidak mengubah sistem):
 
 ```bash
 sudo bash install.sh --check

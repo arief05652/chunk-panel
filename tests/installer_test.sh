@@ -335,7 +335,7 @@ echo "Filter package PHP tersedia"
 (
   install_php_repo() { return 0; }
   apt_install_missing() { printf '%s\n' "$*" >"$TMP/php-pkg.log"; }
-  apt-cache() { case "$*" in *php8.5-fpm*) return 0 ;; *) return 1 ;; esac; }
+  apt-cache() { case "$*" in *php8.5-fpm*|*php8.5-bcmath*|*php8.5-opcache*) return 0 ;; *) return 1 ;; esac; }
   PHP_VERSIONS="8.2 8.5"
   install_php_packages >/dev/null
   grep -q 'php8.5-fpm' "$TMP/php-pkg.log" && ! grep -q 'php8.2-fpm' "$TMP/php-pkg.log"
@@ -347,11 +347,19 @@ else
 fi
 (
   install_php_repo() { return 0; }
+  apt_install_missing() { printf '%s\n' "$*" >"$TMP/php-pkg-noopcache.log"; }
+  apt-cache() { case "$*" in *php8.5-fpm*|*php8.5-bcmath*) return 0 ;; *) return 1 ;; esac; }
+  PHP_VERSIONS="8.5"
+  install_php_packages >/dev/null 2>&1
+  grep -q 'php8.5-bcmath' "$TMP/php-pkg-noopcache.log" && ! grep -q 'php8.5-opcache' "$TMP/php-pkg-noopcache.log"
+) && ok "opcache tidak tersedia tetap lanjut" || fail "opcache tidak tersedia tetap lanjut"
+(
+  install_php_repo() { return 0; }
   apt_install_missing() { printf '%s\n' "$*" >"$TMP/php-pkg-fallback.log"; }
-  apt-cache() { return 1; }
+  apt-cache() { case "$*" in *php-bcmath*) return 0 ;; *) return 1 ;; esac; }
   PHP_VERSIONS="8.2 8.5"
   install_php_packages >/dev/null
-  grep -q 'php-fpm php-cli' "$TMP/php-pkg-fallback.log" && grep -q 'php-bcmath' "$TMP/php-pkg-fallback.log"
+  grep -q 'php-fpm php-cli' "$TMP/php-pkg-fallback.log" && grep -q 'php-bcmath' "$TMP/php-pkg-fallback.log" && ! grep -q 'php-opcache' "$TMP/php-pkg-fallback.log"
 ) && ok "fallback package PHP distro" || fail "fallback package PHP distro"
 
 echo "Cari binary php-fpm"

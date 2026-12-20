@@ -44,7 +44,7 @@ Legenda: `[x]` selesai, `[ ]` belum selesai.
 - [x] Installer: Composer ke `/usr/local/bin/composer` dengan verifikasi sha384, `unzip`, `git`, PHP `bcmath`/`opcache`; wrapper PHP CLI per versi di `/etc/hosting-panel/php-bin/<versi>/php`
 - [x] App runtime: Node.js, Python, PHP CLI (versi PHP), Custom/System (`custom`, tanpa versi); dependency `requirements.txt` (Python), `package.json` (Node), `composer.json` (PHP); custom tanpa tombol dependency; perilaku Node/Python/static lama tetap
 - [x] Batasan: PHP tetap 8.2–8.5; CodeIgniter 3 yang butuh PHP <8.2 tidak didukung default; tidak ada UI admin install bahasa baru/Ruby/Java/Go
-- [x] Test: `go test ./...` 147 lulus di 13 paket; `bash tests/installer_test.sh` 70 lulus; `just check` lulus
+- [x] Test: `go test ./...` 147 lulus di 13 paket; `bash tests/installer_test.sh` 73 lulus; `just check` lulus
 
 ## Fase 1 — Skeleton dan CLI
 
