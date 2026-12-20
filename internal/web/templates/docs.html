@@ -1,0 +1,468 @@
+{{define "content"}}
+<div class="grid grid-cols-1 gap-8 lg:grid-cols-[16rem_minmax(0,1fr)]">
+  <aside class="hidden lg:block">
+    <nav class="panel-card sticky top-24 p-4" aria-label="Daftar isi dokumentasi">
+      <p class="px-2 text-xs font-semibold uppercase tracking-[0.16em] text-panel-muted">Dokumentasi</p>
+      <ul class="mt-3 space-y-1 text-sm">
+        <li><a class="block rounded-lg px-2 py-1.5 text-panel-muted transition hover:bg-panel-subtle hover:text-panel-text" href="#mulai-cepat">Mulai cepat</a></li>
+        <li><a class="block rounded-lg px-2 py-1.5 text-panel-muted transition hover:bg-panel-subtle hover:text-panel-text" href="#dashboard">Dashboard dan kuota</a></li>
+        <li><a class="block rounded-lg px-2 py-1.5 text-panel-muted transition hover:bg-panel-subtle hover:text-panel-text" href="#situs-web">Situs web</a></li>
+        <li><a class="block rounded-lg px-2 py-1.5 text-panel-muted transition hover:bg-panel-subtle hover:text-panel-text" href="#laravel">Panduan Laravel</a></li>
+        <li><a class="block rounded-lg px-2 py-1.5 text-panel-muted transition hover:bg-panel-subtle hover:text-panel-text" href="#aplikasi">Aplikasi</a></li>
+        <li><a class="block rounded-lg px-2 py-1.5 text-panel-muted transition hover:bg-panel-subtle hover:text-panel-text" href="#database">Database</a></li>
+        <li><a class="block rounded-lg px-2 py-1.5 text-panel-muted transition hover:bg-panel-subtle hover:text-panel-text" href="#file-sftp">File Manager dan SFTP</a></li>
+        <li><a class="block rounded-lg px-2 py-1.5 text-panel-muted transition hover:bg-panel-subtle hover:text-panel-text" href="#akun">Akun</a></li>
+        <li><a class="block rounded-lg px-2 py-1.5 text-panel-muted transition hover:bg-panel-subtle hover:text-panel-text" href="#troubleshooting">Troubleshooting</a></li>
+        <li><a class="block rounded-lg px-2 py-1.5 text-panel-muted transition hover:bg-panel-subtle hover:text-panel-text" href="#faq">FAQ dan batasan</a></li>
+      </ul>
+    </nav>
+  </aside>
+
+  <div class="min-w-0 space-y-6">
+    <section class="panel-card p-5 sm:p-7">
+      <p class="text-xs font-semibold uppercase tracking-[0.18em] text-panel-accent">Panduan pengguna</p>
+      <h1 class="mt-2 text-2xl font-bold tracking-tight text-panel-text sm:text-3xl">Dokumentasi Chunk Panel</h1>
+      <p class="mt-3 max-w-3xl text-sm leading-relaxed text-panel-muted">
+        Panduan lengkap untuk mengelola situs, aplikasi, database, dan file hosting lewat panel user.
+        Semua contoh memakai domain <span class="font-mono">chunk.my.id</span> dan user <span class="font-mono">alice</span>.
+      </p>
+      <div class="mt-4 rounded-lg border border-panel-border bg-panel-subtle p-3 text-sm text-panel-muted">
+        Butuh akun atau tambah kuota? Hubungi admin lewat WhatsApp. Admin yang membuat akun dan mengatur batas resource.
+      </div>
+      <details class="panel-card mt-4 p-4 lg:hidden">
+        <summary class="cursor-pointer text-sm font-semibold text-panel-text">Daftar isi</summary>
+        <ul class="mt-3 grid grid-cols-1 gap-1 text-sm sm:grid-cols-2">
+          <li><a class="block rounded-lg px-2 py-1.5 text-panel-muted hover:bg-panel-subtle hover:text-panel-text" href="#mulai-cepat">Mulai cepat</a></li>
+          <li><a class="block rounded-lg px-2 py-1.5 text-panel-muted hover:bg-panel-subtle hover:text-panel-text" href="#dashboard">Dashboard dan kuota</a></li>
+          <li><a class="block rounded-lg px-2 py-1.5 text-panel-muted hover:bg-panel-subtle hover:text-panel-text" href="#situs-web">Situs web</a></li>
+          <li><a class="block rounded-lg px-2 py-1.5 text-panel-muted hover:bg-panel-subtle hover:text-panel-text" href="#laravel">Panduan Laravel</a></li>
+          <li><a class="block rounded-lg px-2 py-1.5 text-panel-muted hover:bg-panel-subtle hover:text-panel-text" href="#aplikasi">Aplikasi</a></li>
+          <li><a class="block rounded-lg px-2 py-1.5 text-panel-muted hover:bg-panel-subtle hover:text-panel-text" href="#database">Database</a></li>
+          <li><a class="block rounded-lg px-2 py-1.5 text-panel-muted hover:bg-panel-subtle hover:text-panel-text" href="#file-sftp">File Manager dan SFTP</a></li>
+          <li><a class="block rounded-lg px-2 py-1.5 text-panel-muted hover:bg-panel-subtle hover:text-panel-text" href="#akun">Akun</a></li>
+          <li><a class="block rounded-lg px-2 py-1.5 text-panel-muted hover:bg-panel-subtle hover:text-panel-text" href="#troubleshooting">Troubleshooting</a></li>
+          <li><a class="block rounded-lg px-2 py-1.5 text-panel-muted hover:bg-panel-subtle hover:text-panel-text" href="#faq">FAQ dan batasan</a></li>
+        </ul>
+      </details>
+    </section>
+
+    <section id="mulai-cepat" class="panel-card scroll-mt-24 p-5 sm:p-7">
+      <h2 class="text-xl font-bold text-panel-text">1. Mulai cepat</h2>
+      <ol class="mt-4 list-decimal space-y-2 pl-5 text-sm leading-relaxed text-panel-muted">
+        <li>Buka <span class="font-mono">https://panel.chunk.my.id/login</span>.</li>
+        <li>Masuk dengan username dan password yang diberikan admin.</li>
+        <li>Setelah login, Anda masuk ke Dashboard. Menu hosting ada di sidebar kiri: Situs Web, Aplikasi, Database, File Manager, dan Akun.</li>
+        <li>Gunakan tombol tema di kanan atas untuk mengganti mode terang atau gelap. Pilihan tema tersimpan di browser.</li>
+        <li>Klik <strong class="font-medium text-panel-text">Logout</strong> setelah selesai memakai perangkat bersama.</li>
+      </ol>
+      <div class="mt-4 rounded-lg border border-panel-border bg-panel-subtle p-3 text-sm text-panel-muted">
+        Satu akun user hanya boleh punya satu sesi aktif. Jika login di perangkat lain saat sesi masih aktif, panel akan menolak dan meminta Anda logout dari perangkat lama atau menunggu sesi berakhir.
+      </div>
+      <figure class="mt-4 overflow-hidden rounded-xl border border-panel-border bg-panel-subtle">
+        <a href="/static/docs/login.png?v={{.AssetVersion}}" target="_blank" rel="noopener">
+          <img class="w-full" src="/static/docs/login.png?v={{.AssetVersion}}" alt="Halaman login Chunk Panel" loading="lazy">
+        </a>
+        <figcaption class="border-t border-panel-border px-3 py-2 text-xs text-panel-muted">Halaman login. Klik gambar untuk membuka ukuran penuh.</figcaption>
+      </figure>
+    </section>
+
+    <section id="dashboard" class="panel-card scroll-mt-24 p-5 sm:p-7">
+      <h2 class="text-xl font-bold text-panel-text">2. Dashboard dan kuota</h2>
+      <p class="mt-2 text-sm leading-relaxed text-panel-muted">
+        Dashboard menampilkan ringkasan akun, pemakaian resource, dan akses cepat ke menu utama.
+      </p>
+      <ul class="mt-4 list-disc space-y-2 pl-5 text-sm leading-relaxed text-panel-muted">
+        <li><strong class="font-medium text-panel-text">Pemakaian disk</strong> menghitung file di home hosting ditambah ukuran database <span class="font-mono">cp_&lt;user&gt;_*</span>.</li>
+        <li><strong class="font-medium text-panel-text">Batas RAM, CPU, dan disk</strong> diatur admin. Melebihi kuota disk membuat upload dan extract zip gagal.</li>
+        <li><strong class="font-medium text-panel-text">Maks database</strong> membatasi jumlah database yang bisa dibuat di menu Database.</li>
+        <li><strong class="font-medium text-panel-text">Maks subdomain</strong> membatasi total situs dan aplikasi yang memakai subdomain <span class="font-mono">&lt;label&gt;.chunk.my.id</span>.</li>
+        <li><strong class="font-medium text-panel-text">Alamat SFTP</strong> ditampilkan di kartu informasi akun dan di menu Akun.</li>
+      </ul>
+      <figure class="mt-4 overflow-hidden rounded-xl border border-panel-border bg-panel-subtle">
+        <a href="/static/docs/dashboard.png?v={{.AssetVersion}}" target="_blank" rel="noopener">
+          <img class="w-full" src="/static/docs/dashboard.png?v={{.AssetVersion}}" alt="Dashboard user Chunk Panel" loading="lazy">
+        </a>
+        <figcaption class="border-t border-panel-border px-3 py-2 text-xs text-panel-muted">Dashboard user dengan ringkasan resource dan akses cepat.</figcaption>
+      </figure>
+    </section>
+
+    <section id="situs-web" class="panel-card scroll-mt-24 p-5 sm:p-7">
+      <h2 class="text-xl font-bold text-panel-text">3. Situs web</h2>
+      <p class="mt-2 text-sm leading-relaxed text-panel-muted">
+        Menu <strong class="font-medium text-panel-text">Situs Web</strong> dipakai untuk hosting static HTML, PHP native, Laravel, CodeIgniter, dan framework PHP lain.
+        Setiap situs mendapat folder <span class="font-mono">sites/&lt;label&gt;</span> di home hosting dan subdomain <span class="font-mono">&lt;label&gt;.chunk.my.id</span>.
+      </p>
+
+      <h3 class="mt-5 text-base font-semibold text-panel-text">Pilihan framework</h3>
+      <div class="mt-3 overflow-x-auto rounded-lg border border-panel-border">
+        <table class="panel-table">
+          <thead>
+            <tr>
+              <th>Framework</th>
+              <th>Document root</th>
+              <th>Keterangan</th>
+            </tr>
+          </thead>
+          <tbody>
+            <tr>
+              <td data-label="Framework"><span class="font-medium text-panel-text">Static (HTML/CSS/JS)</span></td>
+              <td data-label="Document root"><span class="font-mono text-xs">sites/&lt;label&gt;</span></td>
+              <td data-label="Keterangan">Menyajikan file static dari root situs.</td>
+            </tr>
+            <tr>
+              <td data-label="Framework"><span class="font-medium text-panel-text">PHP Native</span></td>
+              <td data-label="Document root"><span class="font-mono text-xs">sites/&lt;label&gt;</span></td>
+              <td data-label="Keterangan">PHP-FPM dengan <span class="font-mono">index.php</span> di root.</td>
+            </tr>
+            <tr>
+              <td data-label="Framework"><span class="font-medium text-panel-text">Laravel</span></td>
+              <td data-label="Document root"><span class="font-mono text-xs">sites/&lt;label&gt;/public</span></td>
+              <td data-label="Keterangan">Fallback ke <span class="font-mono">public/index.php</span>.</td>
+            </tr>
+            <tr>
+              <td data-label="Framework"><span class="font-medium text-panel-text">CodeIgniter 4</span></td>
+              <td data-label="Document root"><span class="font-mono text-xs">sites/&lt;label&gt;/public</span></td>
+              <td data-label="Keterangan">Fallback ke <span class="font-mono">public/index.php</span>.</td>
+            </tr>
+            <tr>
+              <td data-label="Framework"><span class="font-medium text-panel-text">CodeIgniter 3</span></td>
+              <td data-label="Document root"><span class="font-mono text-xs">sites/&lt;label&gt;</span></td>
+              <td data-label="Keterangan">Document root di root situs.</td>
+            </tr>
+            <tr>
+              <td data-label="Framework"><span class="font-medium text-panel-text">PHP Lainnya (custom docroot)</span></td>
+              <td data-label="Document root"><span class="font-mono text-xs">sites/&lt;label&gt;/&lt;subfolder&gt;</span></td>
+              <td data-label="Keterangan">Isi subfolder docroot sendiri, misal <span class="font-mono">public</span> atau <span class="font-mono">webroot</span>.</td>
+            </tr>
+          </tbody>
+        </table>
+      </div>
+
+      <h3 class="mt-5 text-base font-semibold text-panel-text">Membuat situs</h3>
+      <ol class="mt-3 list-decimal space-y-2 pl-5 text-sm leading-relaxed text-panel-muted">
+        <li>Buka menu <strong class="font-medium text-panel-text">Situs Web</strong>.</li>
+        <li>Isi <strong class="font-medium text-panel-text">Label subdomain</strong>: 3–30 karakter, huruf kecil, angka, atau strip. Contoh: <span class="font-mono">blog</span>.</li>
+        <li>Pilih <strong class="font-medium text-panel-text">Framework / tipe situs</strong> dan <strong class="font-medium text-panel-text">Versi PHP</strong> yang tersedia (8.2–8.5).</li>
+        <li>Khusus PHP custom, isi <strong class="font-medium text-panel-text">Subfolder docroot</strong>.</li>
+        <li>Klik <strong class="font-medium text-panel-text">Buat Situs</strong>. Panel menyiapkan folder, konfigurasi web server, dan subdomain.</li>
+      </ol>
+      <p class="mt-3 text-sm leading-relaxed text-panel-muted">
+        Setelah situs dibuat, klik <strong class="font-medium text-panel-text">Kelola</strong> pada daftar situs untuk membuka halaman detail dan menjalankan aksi PHP/Composer.
+      </p>
+      <div class="mt-4 rounded-lg border border-red-200 bg-red-50 p-3 text-sm text-red-700 dark:border-red-900/60 dark:bg-red-950/40 dark:text-red-300">
+        <strong>Hati-hati saat menghapus situs.</strong> Tombol <strong>Hapus</strong> menghapus record situs dan seluruh folder <span class="font-mono">sites/&lt;label&gt;</span> beserta isinya. Database tidak ikut terhapus.
+      </div>
+      <figure class="mt-4 overflow-hidden rounded-xl border border-panel-border bg-panel-subtle">
+        <a href="/static/docs/sites.png?v={{.AssetVersion}}" target="_blank" rel="noopener">
+          <img class="w-full" src="/static/docs/sites.png?v={{.AssetVersion}}" alt="Halaman Situs Web Chunk Panel" loading="lazy">
+        </a>
+        <figcaption class="border-t border-panel-border px-3 py-2 text-xs text-panel-muted">Halaman Situs Web: form pembuatan situs dan daftar situs.</figcaption>
+      </figure>
+    </section>
+
+    <section id="laravel" class="panel-card scroll-mt-24 p-5 sm:p-7">
+      <h2 class="text-xl font-bold text-panel-text">4. Panduan Laravel lengkap</h2>
+      <p class="mt-2 text-sm leading-relaxed text-panel-muted">
+        Contoh berikut memakai Laravel 13, PHP 8.5, subdomain <span class="font-mono">blog.chunk.my.id</span>, dan database <span class="font-mono">cp_alice_blog</span>.
+      </p>
+
+      <h3 class="mt-5 text-base font-semibold text-panel-text">Langkah 1: buat situs dan database</h3>
+      <ol class="mt-3 list-decimal space-y-2 pl-5 text-sm leading-relaxed text-panel-muted">
+        <li>Di menu <strong class="font-medium text-panel-text">Situs Web</strong>, buat situs dengan framework <strong class="font-medium text-panel-text">Laravel</strong> dan PHP minimal 8.3.</li>
+        <li>Di menu <strong class="font-medium text-panel-text">Database</strong>, buat database dengan label yang sama, misal <span class="font-mono">blog</span>.</li>
+        <li>Catat <span class="font-mono">DB_DATABASE</span>, <span class="font-mono">DB_USERNAME</span>, dan <span class="font-mono">DB_PASSWORD</span> dari halaman Database.</li>
+      </ol>
+
+      <h3 class="mt-5 text-base font-semibold text-panel-text">Langkah 2: zip project di laptop</h3>
+      <p class="mt-2 text-sm leading-relaxed text-panel-muted">
+        Jangan upload folder project satu per satu. Upload biasa di panel tidak mempertahankan struktur folder dan folder bisa terkirim sebagai file biasa.
+        Buat satu file zip dari root project:
+      </p>
+      <pre class="mt-3 overflow-x-auto rounded-lg bg-slate-950 p-3 text-xs leading-relaxed text-slate-100">cd ~/Downloads/nama-project
+zip -r ../project-upload.zip . \
+  -x 'vendor/*' 'node_modules/*' '.git/*' 'database/database.sqlite' \
+     'storage/logs/*' 'bootstrap/cache/*' '.phpunit.result.cache'</pre>
+      <p class="mt-3 text-sm leading-relaxed text-panel-muted">
+        File <span class="font-mono">vendor/</span> tidak perlu diikutkan; Composer akan membuatnya di server.
+      </p>
+
+      <h3 class="mt-5 text-base font-semibold text-panel-text">Langkah 3: upload dan extract</h3>
+      <ol class="mt-3 list-decimal space-y-2 pl-5 text-sm leading-relaxed text-panel-muted">
+        <li>Buka <strong class="font-medium text-panel-text">Kelola</strong> situs, lalu klik <strong class="font-medium text-panel-text">Buka File Manager</strong>. Anda akan berada di folder <span class="font-mono">sites/&lt;label&gt;</span>.</li>
+        <li>Upload file zip.</li>
+        <li>Klik <strong class="font-medium text-panel-text">Extract</strong> pada file zip tersebut.</li>
+        <li>Pastikan isi folder langsung berisi <span class="font-mono">artisan</span>, <span class="font-mono">composer.json</span>, <span class="font-mono">public/index.php</span>, dan <span class="font-mono">.env</span>. Jangan sampai berada di dalam subfolder tambahan.</li>
+      </ol>
+      <p class="mt-3 text-sm leading-relaxed text-panel-muted">
+        Alternatif upload: sambungkan SFTP ke alamat dan port di menu Akun, masuk ke <span class="font-mono">sites/&lt;label&gt;</span>, upload zip, lalu extract lewat File Manager.
+      </p>
+
+      <h3 class="mt-5 text-base font-semibold text-panel-text">Langkah 4: isi .env</h3>
+      <p class="mt-2 text-sm leading-relaxed text-panel-muted">Edit <span class="font-mono">sites/&lt;label&gt;/.env</span> lewat File Manager dan sesuaikan nilai berikut:</p>
+      <pre class="mt-3 overflow-x-auto rounded-lg bg-slate-950 p-3 text-xs leading-relaxed text-slate-100">APP_NAME="Blog Alice"
+APP_ENV=production
+APP_KEY=
+APP_DEBUG=false
+APP_URL=https://blog.chunk.my.id
+
+DB_CONNECTION=mysql
+DB_HOST=127.0.0.1
+DB_PORT=3306
+DB_DATABASE=cp_alice_blog
+DB_USERNAME=cp_alice
+DB_PASSWORD=password_dari_halaman_database
+
+SESSION_DRIVER=database
+CACHE_STORE=database
+QUEUE_CONNECTION=database</pre>
+      <p class="mt-3 text-sm leading-relaxed text-panel-muted">
+        Jika muncul <span class="font-mono">Access denied</span>, coba ganti <span class="font-mono">DB_HOST=localhost</span>.
+        Biarkan <span class="font-mono">APP_KEY</span> kosong dulu karena akan dibuat lewat tombol <strong class="font-medium text-panel-text">Key Generate</strong>.
+      </p>
+
+      <h3 class="mt-5 text-base font-semibold text-panel-text">Langkah 5: jalankan aksi di halaman detail situs</h3>
+      <p class="mt-2 text-sm leading-relaxed text-panel-muted">
+        Buka <strong class="font-medium text-panel-text">Kelola</strong> pada situs, lalu jalankan tombol berurutan. Setiap proses berjalan sebagai user hosting dan hasilnya muncul di bagian <strong class="font-medium text-panel-text">Status Proses</strong>.
+      </p>
+      <ol class="mt-3 list-decimal space-y-2 pl-5 text-sm leading-relaxed text-panel-muted">
+        <li><strong class="font-medium text-panel-text">Composer Install</strong>: menjalankan <span class="font-mono">composer install --no-interaction --prefer-dist --optimize-autoloader</span> di folder project.</li>
+        <li><strong class="font-medium text-panel-text">Siapkan Folder Writable</strong>: menyiapkan permission <span class="font-mono">storage</span> dan <span class="font-mono">bootstrap/cache</span>.</li>
+        <li><strong class="font-medium text-panel-text">Key Generate</strong>: menjalankan <span class="font-mono">php artisan key:generate --force</span>.</li>
+        <li><strong class="font-medium text-panel-text">Migrate</strong>: menjalankan <span class="font-mono">php artisan migrate --force</span>.</li>
+        <li><strong class="font-medium text-panel-text">Storage Link</strong>: menjalankan <span class="font-mono">php artisan storage:link</span> bila butuh akses file publik dari storage.</li>
+      </ol>
+      <p class="mt-3 text-sm leading-relaxed text-panel-muted">
+        Tersedia juga tombol <strong class="font-medium text-panel-text">Optimize</strong> dan <strong class="font-medium text-panel-text">Optimize Clear</strong>.
+        Untuk perintah lain, isi kolom <strong class="font-medium text-panel-text">Perintah PHP / framework</strong>, misal <span class="font-mono">php artisan db:seed --force</span> atau <span class="font-mono">php artisan route:list</span>, lalu klik <strong class="font-medium text-panel-text">Jalankan</strong>.
+      </p>
+      <div class="mt-4 rounded-lg border border-panel-border bg-panel-subtle p-3 text-sm text-panel-muted">
+        Jangan pernah menulis password, token, atau data rahasia di kolom perintah. Log proses bisa dilihat di halaman detail situs.
+      </div>
+
+      <h3 class="mt-5 text-base font-semibold text-panel-text">Langkah 6: queue worker dan scheduler</h3>
+      <p class="mt-2 text-sm leading-relaxed text-panel-muted">
+        Di bagian <strong class="font-medium text-panel-text">Layanan Laravel</strong>:
+      </p>
+      <ul class="mt-3 list-disc space-y-2 pl-5 text-sm leading-relaxed text-panel-muted">
+        <li><strong class="font-medium text-panel-text">Queue Worker</strong> menjalankan <span class="font-mono">php artisan queue:work</span> sebagai service.</li>
+        <li><strong class="font-medium text-panel-text">Scheduler</strong> menjalankan <span class="font-mono">php artisan schedule:run</span> tiap menit lewat timer.</li>
+        <li>Klik <strong class="font-medium text-panel-text">Aktifkan</strong> atau <strong class="font-medium text-panel-text">Matikan</strong> untuk mengubah status. Tombol <strong class="font-medium text-panel-text">Log</strong> membuka log queue atau scheduler.</li>
+      </ul>
+      <figure class="mt-4 overflow-hidden rounded-xl border border-panel-border bg-panel-subtle">
+        <a href="/static/docs/site-detail.png?v={{.AssetVersion}}" target="_blank" rel="noopener">
+          <img class="w-full" src="/static/docs/site-detail.png?v={{.AssetVersion}}" alt="Halaman detail situs Laravel" loading="lazy">
+        </a>
+        <figcaption class="border-t border-panel-border px-3 py-2 text-xs text-panel-muted">Halaman detail situs: aksi Composer/artisan, perintah custom, queue, dan scheduler.</figcaption>
+      </figure>
+    </section>
+
+    <section id="aplikasi" class="panel-card scroll-mt-24 p-5 sm:p-7">
+      <h2 class="text-xl font-bold text-panel-text">5. Aplikasi</h2>
+      <p class="mt-2 text-sm leading-relaxed text-panel-muted">
+        Menu <strong class="font-medium text-panel-text">Aplikasi</strong> menjalankan service jangka panjang seperti API Node.js, bot Python, worker PHP CLI, atau binary custom.
+        Panel menyiapkan service, port, dan reverse proxy untuk subdomain <span class="font-mono">&lt;label&gt;.chunk.my.id</span>.
+      </p>
+      <div class="mt-3 overflow-x-auto rounded-lg border border-panel-border">
+        <table class="panel-table">
+          <thead>
+            <tr>
+              <th>Runtime</th>
+              <th>Dependency</th>
+              <th>Contoh command</th>
+            </tr>
+          </thead>
+          <tbody>
+            <tr>
+              <td data-label="Runtime"><span class="font-medium text-panel-text">Node.js</span></td>
+              <td data-label="Dependency"><span class="font-mono text-xs">package.json</span></td>
+              <td data-label="Command"><span class="font-mono text-xs">node server.js</span></td>
+            </tr>
+            <tr>
+              <td data-label="Runtime"><span class="font-medium text-panel-text">Python</span></td>
+              <td data-label="Dependency"><span class="font-mono text-xs">requirements.txt</span></td>
+              <td data-label="Command"><span class="font-mono text-xs">python app.py</span></td>
+            </tr>
+            <tr>
+              <td data-label="Runtime"><span class="font-medium text-panel-text">PHP CLI</span></td>
+              <td data-label="Dependency"><span class="font-mono text-xs">composer.json</span></td>
+              <td data-label="Command"><span class="font-mono text-xs">php artisan serve --host=0.0.0.0</span></td>
+            </tr>
+            <tr>
+              <td data-label="Runtime"><span class="font-medium text-panel-text">Custom / System</span></td>
+              <td data-label="Dependency">Tidak ada tombol install dependency</td>
+              <td data-label="Command"><span class="font-mono text-xs">./binary-saya</span></td>
+            </tr>
+          </tbody>
+        </table>
+      </div>
+      <h3 class="mt-5 text-base font-semibold text-panel-text">Membuat aplikasi</h3>
+      <ol class="mt-3 list-decimal space-y-2 pl-5 text-sm leading-relaxed text-panel-muted">
+        <li>Isi <strong class="font-medium text-panel-text">Label subdomain</strong>, misal <span class="font-mono">service</span>. Label reserved seperti <span class="font-mono">api</span>, <span class="font-mono">panel</span>, atau <span class="font-mono">db</span> tidak bisa dipakai.</li>
+        <li>Isi <strong class="font-medium text-panel-text">Working directory</strong>. Kosongkan untuk memakai <span class="font-mono">apps/&lt;label&gt;</span>.</li>
+        <li>Pilih <strong class="font-medium text-panel-text">Runtime</strong> dan <strong class="font-medium text-panel-text">Versi runtime</strong>.</li>
+        <li>Isi <strong class="font-medium text-panel-text">Start command</strong>. Aplikasi harus mendengarkan port dari environment variable <span class="font-mono">PORT</span>.</li>
+        <li>Klik <strong class="font-medium text-panel-text">Buat Aplikasi</strong>.</li>
+      </ol>
+      <p class="mt-3 text-sm leading-relaxed text-panel-muted">
+        Upload file aplikasi lewat File Manager atau SFTP ke working directory, lalu klik <strong class="font-medium text-panel-text">Install Dependencies</strong> bila memakai Node, Python, atau PHP.
+        Gunakan tombol <strong class="font-medium text-panel-text">Start</strong>, <strong class="font-medium text-panel-text">Stop</strong>, <strong class="font-medium text-panel-text">Restart</strong>, dan <strong class="font-medium text-panel-text">Log</strong> untuk mengontrol aplikasi.
+        Menghapus aplikasi menghentikan service, tetapi file working directory tetap disimpan.
+      </p>
+      <figure class="mt-4 overflow-hidden rounded-xl border border-panel-border bg-panel-subtle">
+        <a href="/static/docs/apps.png?v={{.AssetVersion}}" target="_blank" rel="noopener">
+          <img class="w-full" src="/static/docs/apps.png?v={{.AssetVersion}}" alt="Halaman Aplikasi Chunk Panel" loading="lazy">
+        </a>
+        <figcaption class="border-t border-panel-border px-3 py-2 text-xs text-panel-muted">Halaman Aplikasi: form pembuatan dan kontrol service aplikasi.</figcaption>
+      </figure>
+    </section>
+
+    <section id="database" class="panel-card scroll-mt-24 p-5 sm:p-7">
+      <h2 class="text-xl font-bold text-panel-text">6. Database</h2>
+      <p class="mt-2 text-sm leading-relaxed text-panel-muted">
+        Panel menyediakan MariaDB dengan satu akun per user. Nama akun selalu <span class="font-mono">cp_&lt;username&gt;</span>, dan nama database mengikuti pola <span class="font-mono">cp_&lt;username&gt;_&lt;label&gt;</span>.
+      </p>
+      <ul class="mt-4 list-disc space-y-2 pl-5 text-sm leading-relaxed text-panel-muted">
+        <li><strong class="font-medium text-panel-text">Membuat database</strong>: isi label 1–24 karakter (huruf kecil, angka, underscore), lalu klik <strong class="font-medium text-panel-text">Buat Database</strong>.</li>
+        <li><strong class="font-medium text-panel-text">Kuota</strong>: jumlah database tidak boleh melebihi batas dari admin. Jika penuh, hapus database lain atau minta admin menambah kuota.</li>
+        <li><strong class="font-medium text-panel-text">Kredensial</strong>: username dan password ditampilkan di kartu Akun Database. Klik <strong class="font-medium text-panel-text">Tampilkan</strong> untuk melihat password.</li>
+        <li><strong class="font-medium text-panel-text">phpMyAdmin</strong>: klik <strong class="font-medium text-panel-text">Buka phpMyAdmin</strong> untuk login otomatis lewat token sekali pakai yang berlaku 60 detik.</li>
+        <li><strong class="font-medium text-panel-text">Reset Password</strong>: mengganti password akun database. Semua sesi phpMyAdmin lama tidak bisa dipakai lagi; perbarui juga password di aplikasi/situs Anda.</li>
+        <li><strong class="font-medium text-panel-text">Menghapus database</strong>: menghapus semua tabel dan data di dalamnya. Tindakan ini tidak bisa dibatalkan.</li>
+      </ul>
+      <figure class="mt-4 overflow-hidden rounded-xl border border-panel-border bg-panel-subtle">
+        <a href="/static/docs/databases.png?v={{.AssetVersion}}" target="_blank" rel="noopener">
+          <img class="w-full" src="/static/docs/databases.png?v={{.AssetVersion}}" alt="Halaman Database Chunk Panel" loading="lazy">
+        </a>
+        <figcaption class="border-t border-panel-border px-3 py-2 text-xs text-panel-muted">Halaman Database: akun, kredensial, phpMyAdmin, dan daftar database.</figcaption>
+      </figure>
+    </section>
+
+    <section id="file-sftp" class="panel-card scroll-mt-24 p-5 sm:p-7">
+      <h2 class="text-xl font-bold text-panel-text">7. File Manager dan SFTP</h2>
+      <p class="mt-2 text-sm leading-relaxed text-panel-muted">
+        File Manager mengelola home hosting Anda. Folder yang sama menjadi root SFTP, jadi file yang diupload lewat SFTP langsung terlihat di panel.
+      </p>
+
+      <h3 class="mt-5 text-base font-semibold text-panel-text">Operasi file</h3>
+      <ul class="mt-3 list-disc space-y-2 pl-5 text-sm leading-relaxed text-panel-muted">
+        <li><strong class="font-medium text-panel-text">Upload</strong>: tarik dan lepas file atau klik <strong class="font-medium text-panel-text">Pilih File</strong>. Maksimal 100 MB per file dan bisa banyak file. Upload diproses satu per satu.</li>
+        <li><strong class="font-medium text-panel-text">Folder Baru</strong> dan <strong class="font-medium text-panel-text">File Baru</strong>: membuat folder atau file kosong di lokasi saat ini. File baru langsung terbuka di editor.</li>
+        <li><strong class="font-medium text-panel-text">Edit</strong>: mengubah isi file teks lewat editor web. <strong class="font-medium text-panel-text">Unduh</strong> mengunduh file ke perangkat.</li>
+        <li><strong class="font-medium text-panel-text">Extract</strong>: muncul pada file zip. Ekstrak zip project di folder tujuan sebelum menjalankan Composer atau aplikasi.</li>
+        <li><strong class="font-medium text-panel-text">Rename</strong> dan <strong class="font-medium text-panel-text">Hapus</strong>: menghapus folder akan menghapus seluruh isinya secara permanen.</li>
+      </ul>
+      <div class="mt-4 rounded-lg border border-amber-200 bg-amber-50 p-3 text-sm text-amber-800 dark:border-amber-900/60 dark:bg-amber-950/40 dark:text-amber-300">
+        <strong>Penting:</strong> upload banyak file biasa tidak mempertahankan struktur folder. Jika memilih folder yang sudah ada (misal <span class="font-mono">public</span>) sebagai item upload, server menolak dengan pesan <span class="font-mono">Path adalah direktori.</span> Gunakan satu file zip lalu <strong>Extract</strong>.
+      </div>
+
+      <h3 class="mt-5 text-base font-semibold text-panel-text">SFTP</h3>
+      <p class="mt-2 text-sm leading-relaxed text-panel-muted">
+        Alamat host, port, dan username SFTP ada di menu <strong class="font-medium text-panel-text">Akun</strong>. Password SFTP sama dengan password login panel.
+        Contoh koneksi dari terminal:
+      </p>
+      <pre class="mt-3 overflow-x-auto rounded-lg bg-slate-950 p-3 text-xs leading-relaxed text-slate-100">sftp -P 2222 alice@IP_SERVER</pre>
+      <p class="mt-3 text-sm leading-relaxed text-panel-muted">
+        Setelah terhubung, folder <span class="font-mono">sites/&lt;label&gt;</span> berisi project situs dan <span class="font-mono">apps/&lt;label&gt;</span> berisi project aplikasi.
+        Pemakaian disk File Manager menghitung file home ditambah ukuran database.
+      </p>
+      <figure class="mt-4 overflow-hidden rounded-xl border border-panel-border bg-panel-subtle">
+        <a href="/static/docs/files.png?v={{.AssetVersion}}" target="_blank" rel="noopener">
+          <img class="w-full" src="/static/docs/files.png?v={{.AssetVersion}}" alt="Halaman File Manager Chunk Panel" loading="lazy">
+        </a>
+        <figcaption class="border-t border-panel-border px-3 py-2 text-xs text-panel-muted">File Manager: upload, buat file/folder, breadcrumb, dan daftar file project.</figcaption>
+      </figure>
+    </section>
+
+    <section id="akun" class="panel-card scroll-mt-24 p-5 sm:p-7">
+      <h2 class="text-xl font-bold text-panel-text">8. Akun</h2>
+      <p class="mt-2 text-sm leading-relaxed text-panel-muted">
+        Menu <strong class="font-medium text-panel-text">Akun</strong> menampilkan username, role, batas resource, info SFTP, dan sesi yang sedang aktif.
+      </p>
+      <ul class="mt-4 list-disc space-y-2 pl-5 text-sm leading-relaxed text-panel-muted">
+        <li><strong class="font-medium text-panel-text">Batas RAM, CPU, Disk</strong>: kuota resource dari admin.</li>
+        <li><strong class="font-medium text-panel-text">Maks Database</strong> dan <strong class="font-medium text-panel-text">Maks Subdomain</strong>: batas jumlah database serta total situs dan aplikasi.</li>
+        <li><strong class="font-medium text-panel-text">Info SFTP</strong>: host, port, dan username untuk upload file. Direktori SFTP terisolasi di home Anda.</li>
+        <li><strong class="font-medium text-panel-text">Sesi Anda Saat Ini</strong>: perangkat dan waktu sesi. Logout lewat tombol kanan atas untuk mengakhiri sesi.</li>
+      </ul>
+      <figure class="mt-4 overflow-hidden rounded-xl border border-panel-border bg-panel-subtle">
+        <a href="/static/docs/account.png?v={{.AssetVersion}}" target="_blank" rel="noopener">
+          <img class="w-full" src="/static/docs/account.png?v={{.AssetVersion}}" alt="Halaman Akun Chunk Panel" loading="lazy">
+        </a>
+        <figcaption class="border-t border-panel-border px-3 py-2 text-xs text-panel-muted">Halaman Akun: batas resource, info SFTP, dan sesi aktif.</figcaption>
+      </figure>
+    </section>
+
+    <section id="troubleshooting" class="panel-card scroll-mt-24 p-5 sm:p-7">
+      <h2 class="text-xl font-bold text-panel-text">9. Troubleshooting</h2>
+      <div class="mt-4 space-y-4 text-sm leading-relaxed text-panel-muted">
+        <div class="rounded-lg border border-panel-border p-4">
+          <h3 class="font-semibold text-panel-text">Composer gagal: <span class="font-mono">vendor exists and is not a directory</span></h3>
+          <p class="mt-2">Ada file bernama <span class="font-mono">vendor</span> di folder project, padahal Composer butuh folder. Biasanya sisa upload folder satu per satu. Hapus file <span class="font-mono">vendor</span> lewat File Manager atau SFTP, lalu klik <strong>Composer Install</strong> lagi.</p>
+        </div>
+        <div class="rounded-lg border border-panel-border p-4">
+          <h3 class="font-semibold text-panel-text">Error terkait <span class="font-mono">storage</span> atau <span class="font-mono">bootstrap/cache</span></h3>
+          <p class="mt-2">Pastikan keduanya folder, bukan file. Jika berupa file, hapus lalu klik <strong>Siapkan Folder Writable</strong>.</p>
+        </div>
+        <div class="rounded-lg border border-panel-border p-4">
+          <h3 class="font-semibold text-panel-text">Upload gagal: <span class="font-mono">Path adalah direktori</span></h3>
+          <p class="mt-2">Anda mengupload item folder yang namanya sudah ada sebagai direktori. Jangan upload folder langsung; zip project lalu upload zip dan klik <strong>Extract</strong>.</p>
+        </div>
+        <div class="rounded-lg border border-panel-border p-4">
+          <h3 class="font-semibold text-panel-text">Database access denied</h3>
+          <p class="mt-2">Cocokkan <span class="font-mono">DB_DATABASE</span>, <span class="font-mono">DB_USERNAME</span>, dan <span class="font-mono">DB_PASSWORD</span> dengan halaman Database. Jika memakai <span class="font-mono">DB_HOST=127.0.0.1</span> dan gagal, coba <span class="font-mono">DB_HOST=localhost</span>. Jika password baru direset, perbarui juga di <span class="font-mono">.env</span>.</p>
+        </div>
+        <div class="rounded-lg border border-panel-border p-4">
+          <h3 class="font-semibold text-panel-text">404 di semua route Laravel</h3>
+          <p class="mt-2">Pastikan framework situs adalah Laravel dan document root <span class="font-mono">sites/&lt;label&gt;/public</span>, bukan root project. Cek juga file berada langsung di <span class="font-mono">sites/&lt;label&gt;</span>, bukan di subfolder zip.</p>
+        </div>
+        <div class="rounded-lg border border-panel-border p-4">
+          <h3 class="font-semibold text-panel-text">Halaman 500 atau blank</h3>
+          <p class="mt-2">Buka <span class="font-mono">storage/logs/laravel.log</span> lewat File Manager. Pastikan <strong>Siapkan Folder Writable</strong> sudah dijalankan dan <span class="font-mono">APP_KEY</span> sudah dibuat lewat <strong>Key Generate</strong>.</p>
+        </div>
+        <div class="rounded-lg border border-panel-border p-4">
+          <h3 class="font-semibold text-panel-text">Subdomain tidak bisa dibuka</h3>
+          <p class="mt-2">Pastikan situs atau aplikasi sudah dibuat dan statusnya aktif. Jika baru dibuat, tunggu beberapa saat lalu muat ulang. Hubungi admin jika DNS atau tunnel untuk subdomain bermasalah.</p>
+        </div>
+        <div class="rounded-lg border border-panel-border p-4">
+          <h3 class="font-semibold text-panel-text">Aplikasi berhenti atau error</h3>
+          <p class="mt-2">Buka tombol <strong>Log</strong> pada aplikasi. Pastikan dependency sudah diinstall dan command mendengarkan port dari environment variable <span class="font-mono">PORT</span>. Setelah memperbaiki file, klik <strong>Restart</strong>.</p>
+        </div>
+        <div class="rounded-lg border border-panel-border p-4">
+          <h3 class="font-semibold text-panel-text">Queue atau scheduler tidak jalan</h3>
+          <p class="mt-2">Pastikan layanan sudah berstatus <strong>Aktif</strong> dan <span class="font-mono">QUEUE_CONNECTION=database</span> di <span class="font-mono">.env</span>. Buka tombol <strong>Log</strong> untuk melihat error terakhir.</p>
+        </div>
+      </div>
+    </section>
+
+    <section id="faq" class="panel-card scroll-mt-24 p-5 sm:p-7">
+      <h2 class="text-xl font-bold text-panel-text">10. FAQ dan batasan</h2>
+      <div class="mt-4 space-y-3 text-sm leading-relaxed text-panel-muted">
+        <details class="rounded-lg border border-panel-border p-4">
+          <summary class="cursor-pointer font-semibold text-panel-text">Versi PHP apa saja yang didukung?</summary>
+          <p class="mt-2">Panel mendukung PHP 8.2–8.5 sesuai versi yang tersedia di server. Laravel 13 membutuhkan PHP 8.3 atau lebih baru. CodeIgniter 3 yang butuh PHP lama di bawah 8.2 tidak didukung secara default.</p>
+        </details>
+        <details class="rounded-lg border border-panel-border p-4">
+          <summary class="cursor-pointer font-semibold text-panel-text">Bagaimana cara mendapatkan akun?</summary>
+          <p class="mt-2">Akun dibuat manual oleh admin. Hubungi admin lewat WhatsApp. Tidak ada pendaftaran mandiri di halaman login.</p>
+        </details>
+        <details class="rounded-lg border border-panel-border p-4">
+          <summary class="cursor-pointer font-semibold text-panel-text">Kenapa admin tidak bisa membuka menu hosting?</summary>
+          <p class="mt-2">Akun admin hanya untuk manajemen server. Menu Situs Web, Aplikasi, Database, File Manager, dan Akun hanya tersedia untuk akun user hosting.</p>
+        </details>
+        <details class="rounded-lg border border-panel-border p-4">
+          <summary class="cursor-pointer font-semibold text-panel-text">Apakah bisa memakai domain atau subdomain sendiri?</summary>
+          <p class="mt-2">Panel menyediakan subdomain di bawah <span class="font-mono">chunk.my.id</span>. Untuk domain lain, hubungi admin terlebih dahulu. Subdomain reserved seperti <span class="font-mono">portofolio</span> dan <span class="font-mono">wirelab</span> tidak bisa dipakai.</p>
+        </details>
+        <details class="rounded-lg border border-panel-border p-4">
+          <summary class="cursor-pointer font-semibold text-panel-text">Kenapa file zip tidak bisa diekstrak?</summary>
+          <p class="mt-2">Kemungkinan kuota disk penuh atau arsip terlalu besar/terlalu banyak entri. Hapus file tidak terpakai, periksa pemakaian disk di Dashboard atau File Manager, lalu coba lagi.</p>
+        </details>
+        <details class="rounded-lg border border-panel-border p-4">
+          <summary class="cursor-pointer font-semibold text-panel-text">Apakah data database ikut terhapus saat situs dihapus?</summary>
+          <p class="mt-2">Tidak. Menghapus situs hanya menghapus record situs dan folder <span class="font-mono">sites/&lt;label&gt;</span>. Database harus dihapus terpisah dari menu Database.</p>
+        </details>
+      </div>
+    </section>
+  </div>
+</div>
+{{end}}
