@@ -348,7 +348,7 @@ QUEUE_CONNECTION=database</pre>
         <li><strong class="font-medium text-panel-text">Upload</strong>: tarik dan lepas file atau klik <strong class="font-medium text-panel-text">Pilih File</strong>. Maksimal 100 MB per file dan bisa banyak file. Upload diproses satu per satu.</li>
         <li><strong class="font-medium text-panel-text">Folder Baru</strong> dan <strong class="font-medium text-panel-text">File Baru</strong>: membuat folder atau file kosong di lokasi saat ini. File baru langsung terbuka di editor.</li>
         <li><strong class="font-medium text-panel-text">Edit</strong>: mengubah isi file teks lewat editor web. <strong class="font-medium text-panel-text">Unduh</strong> mengunduh file ke perangkat.</li>
-        <li><strong class="font-medium text-panel-text">Extract</strong>: muncul pada file zip. Ekstrak zip project di folder tujuan sebelum menjalankan Composer atau aplikasi.</li>
+        <li><strong class="font-medium text-panel-text">Extract</strong>: muncul pada file zip. Dialog <strong>Extract to folder</strong> mengisi folder tujuan otomatis (bisa diubah) dan mencentang <strong>Buang folder teratas di dalam zip</strong> agar isi zip langsung masuk ke folder tujuan, misalnya <span class="font-mono">sites/blog</span>, tanpa membuat folder tambahan.</li>
         <li><strong class="font-medium text-panel-text">Rename</strong> dan <strong class="font-medium text-panel-text">Hapus</strong>: menghapus folder akan menghapus seluruh isinya secara permanen.</li>
       </ul>
       <div class="mt-4 rounded-lg border border-amber-200 bg-amber-50 p-3 text-sm text-amber-800 dark:border-amber-900/60 dark:bg-amber-950/40 dark:text-amber-300">
@@ -455,7 +455,7 @@ QUEUE_CONNECTION=database</pre>
         </details>
         <details class="rounded-lg border border-panel-border p-4">
           <summary class="cursor-pointer font-semibold text-panel-text">Kenapa file zip tidak bisa diekstrak?</summary>
-          <p class="mt-2">Kemungkinan kuota disk penuh atau arsip terlalu besar/terlalu banyak entri. Hapus file tidak terpakai, periksa pemakaian disk di Dashboard atau File Manager, lalu coba lagi.</p>
+          <p class="mt-2">Kemungkinan kuota disk penuh atau arsip berisi lebih dari 25.000 file. Hapus file tidak terpakai, kecualikan folder <span class="font-mono">vendor</span>/<span class="font-mono">node_modules</span> dari zip, periksa pemakaian disk di Dashboard atau File Manager, lalu coba lagi.</p>
         </details>
         <details class="rounded-lg border border-panel-border p-4">
           <summary class="cursor-pointer font-semibold text-panel-text">Apakah data database ikut terhapus saat situs dihapus?</summary>

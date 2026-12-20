@@ -161,8 +161,30 @@ func TestFileManagerHTTPFlow(t *testing.T) {
 	if rec.Code != http.StatusOK || strings.Contains(rec.Body.String(), "%252") {
 		t.Fatalf("link file manager ter-escape ganda: %d", rec.Code)
 	}
-	if !strings.Contains(rec.Body.String(), "bundle.zip") || !strings.Contains(rec.Body.String(), ">Extract</button>") {
+	if !strings.Contains(rec.Body.String(), "bundle.zip") || !strings.Contains(rec.Body.String(), ">Extract</button>") || !strings.Contains(rec.Body.String(), "data-extract-dialog") {
 		t.Fatalf("tombol Extract untuk .zip tidak muncul: %d", rec.Code)
+	}
+
+	// Extract ke folder tujuan dan buang folder induk zip.
+	rec = doMultipartRequest(t, h, "/files/upload", map[string]string{
+		"csrf_token": csrf,
+		"path":       "site",
+	}, "file", "laravel.zip", zipBytes(t, map[string]string{"pkg/artisan": "#!/usr/bin/env php"}), []*http.Cookie{cookie})
+	if rec.Code != http.StatusSeeOther {
+		t.Fatalf("upload laravel.zip = %d %s", rec.Code, rec.Body.String())
+	}
+	rec = doRequest(h, http.MethodPost, "/files/extract", url.Values{
+		"csrf_token": {csrf},
+		"path":       {"site/laravel.zip"},
+		"dest":       {"site/target"},
+		"strip_top":  {"1"},
+	}, []*http.Cookie{cookie})
+	if rec.Code != http.StatusSeeOther || rec.Header().Get("Location") != "/files?path=site%2Ftarget" {
+		t.Fatalf("extract dest = %d %q %s", rec.Code, rec.Header().Get("Location"), rec.Body.String())
+	}
+	rec = doRequest(h, http.MethodGet, "/files/download?path=site/target/artisan", nil, []*http.Cookie{cookie})
+	if rec.Code != http.StatusOK || rec.Body.String() != "#!/usr/bin/env php" {
+		t.Fatalf("download hasil extract dest = %d %q", rec.Code, rec.Body.String())
 	}
 
 	// Hapus file.

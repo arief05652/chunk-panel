@@ -78,6 +78,8 @@ func fileErrorMessage(err error) string {
 		return "Kuota disk penuh. Hapus file lain atau minta admin menambah kuota."
 	case errors.Is(err, files.ErrTooLarge):
 		return "File terlalu besar."
+	case errors.Is(err, files.ErrTooManyEntries):
+		return "Arsip zip berisi lebih dari 25.000 file. Kecualikan folder vendor/node_modules."
 	case errors.Is(err, files.ErrInvalidPath), errors.Is(err, files.ErrInvalidName):
 		return "Nama atau path tidak valid."
 	case errors.Is(err, files.ErrIsDir):
@@ -493,9 +495,19 @@ func (s *Server) handleFilesExtract(c *gin.Context, user store.User, sess store.
 		return
 	}
 	dir := parentPath(clean)
-	if err := s.files.ExtractZip(user.Username, clean, user.DiskMB); err != nil {
+	dest := strings.TrimSpace(c.Request.PostFormValue("dest"))
+	if dest != "" {
+		cleanDest, err := files.CleanPath(dest)
+		if err != nil {
+			s.renderFiles(c, user, sess, http.StatusBadRequest, dir, fileErrorMessage(err))
+			return
+		}
+		dir = cleanDest
+	}
+	stripTop := c.Request.PostFormValue("strip_top") == "1"
+	if err := s.files.ExtractZipTo(user.Username, clean, dir, user.DiskMB, stripTop); err != nil {
 		log.Printf("extract %s %s: %v", user.Username, clean, err)
-		s.renderFiles(c, user, sess, http.StatusBadRequest, dir, fileErrorMessage(err))
+		s.renderFiles(c, user, sess, http.StatusBadRequest, parentPath(clean), fileErrorMessage(err))
 		return
 	}
 	redirectFiles(c, dir)

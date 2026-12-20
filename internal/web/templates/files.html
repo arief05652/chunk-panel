@@ -148,11 +148,7 @@
           <a class="panel-btn-secondary px-2.5 py-1.5 text-xs" href="/files/edit?path={{.Query}}">Edit</a>
           {{end}}
           {{if .IsZip}}
-          <form method="post" action="/files/extract">
-            <input type="hidden" name="csrf_token" value="{{$.CSRF}}">
-            <input type="hidden" name="path" value="{{.Path}}">
-            <button class="panel-btn-secondary px-2.5 py-1.5 text-xs" type="submit">Extract</button>
-          </form>
+          <button type="button" class="panel-btn-secondary px-2.5 py-1.5 text-xs" data-file-extract data-path="{{.Path}}" data-name="{{.Name}}" data-dest="{{$.FilesPath}}">Extract</button>
           {{end}}
           <button type="button" class="panel-btn-secondary px-2.5 py-1.5 text-xs" data-file-rename data-path="{{.Path}}" data-name="{{.Name}}">Rename</button>
           <button type="button" class="panel-btn-danger px-2.5 py-1.5 text-xs" data-file-delete data-path="{{.Path}}" data-name="{{.Name}}">Hapus</button>
@@ -203,6 +199,30 @@
     <div class="flex justify-end gap-2">
       <button type="button" class="panel-btn-secondary" data-dialog-close>Batal</button>
       <button type="submit" class="panel-btn-danger">Hapus</button>
+    </div>
+  </form>
+</dialog>
+
+<dialog class="panel-dialog" data-extract-dialog>
+  <form method="post" action="/files/extract" class="space-y-4">
+    <input type="hidden" name="csrf_token" value="{{.CSRF}}">
+    <input type="hidden" name="path" value="">
+    <div>
+      <h3 class="text-base font-semibold text-panel-text">Extract to folder</h3>
+      <p class="mt-1 break-all text-sm text-panel-muted"><span data-extract-name class="font-medium text-panel-text"></span> akan diekstrak ke folder tujuan.</p>
+    </div>
+    <label class="panel-label">
+      Extract to folder
+      <input class="panel-input font-mono" type="text" name="dest" data-extract-dest placeholder="sites/blog" autocomplete="off">
+      <span class="mt-1 block text-xs font-normal text-panel-muted">Path relatif dari home, misal <span class="font-mono">sites/blog</span>. Kosongkan untuk folder tempat zip berada.</span>
+    </label>
+    <label class="flex items-start gap-2 text-sm text-panel-text">
+      <input class="mt-1 h-4 w-4 rounded border-panel-border" type="checkbox" name="strip_top" value="1" checked>
+      <span>Buang folder teratas di dalam zip agar isi langsung masuk ke folder tujuan.</span>
+    </label>
+    <div class="flex justify-end gap-2">
+      <button type="button" class="panel-btn-secondary" data-dialog-close>Batal</button>
+      <button type="submit" class="panel-btn-primary">Extract</button>
     </div>
   </form>
 </dialog>

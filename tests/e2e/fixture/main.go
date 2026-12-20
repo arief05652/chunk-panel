@@ -1,6 +1,7 @@
 package main
 
 import (
+	"archive/zip"
 	"context"
 	"errors"
 	"log"
@@ -109,6 +110,25 @@ func (f *fixtureHosting) SiteServiceLogs(context.Context, string, string, string
 	return "", nil
 }
 
+func writeZip(path string, entries map[string]string) error {
+	f, err := os.Create(path)
+	if err != nil {
+		return err
+	}
+	defer f.Close()
+	zw := zip.NewWriter(f)
+	for name, content := range entries {
+		w, err := zw.Create(name)
+		if err != nil {
+			return err
+		}
+		if _, err := w.Write([]byte(content)); err != nil {
+			return err
+		}
+	}
+	return zw.Close()
+}
+
 func main() {
 	addr := os.Getenv("E2E_ADDR")
 	if addr == "" {
@@ -159,6 +179,12 @@ func main() {
 		log.Fatal(err)
 	}
 	if err := os.WriteFile(filepath.Join(siteDir, "vendor"), []byte("stray file"), 0o644); err != nil {
+		log.Fatal(err)
+	}
+	if err := writeZip(filepath.Join(siteDir, "laravel.zip"), map[string]string{
+		"chunk-laravel/artisan":   "#!/usr/bin/env php\n",
+		"chunk-laravel/README.md": "# Laravel\n",
+	}); err != nil {
 		log.Fatal(err)
 	}
 	if _, err := st.CreateSiteWithOptions(ctx, user.ID, "blog", "php", "sites/blog/public", "8.3", "laravel"); err != nil {
