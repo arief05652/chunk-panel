@@ -399,6 +399,33 @@ func TestSiteHostRoutingStaticAndIsolation(t *testing.T) {
 			t.Fatalf("host %s = %d, mau 404", host, rec.Code)
 		}
 	}
+	// Stop per situs hanya menonaktifkan situs itu, situs lain tetap jalan.
+	addTestSite(t, env, alice, "toko", "static")
+	if err := env.files.WriteText("alice", "sites/toko/index.html", "Toko Alice", 1024); err != nil {
+		t.Fatal(err)
+	}
+	blog, err := env.store.SiteByLabel(context.Background(), "blog")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := env.store.SetSiteEnabled(context.Background(), blog.ID, alice.ID, false); err != nil {
+		t.Fatal(err)
+	}
+	rec = doHostRequest(h, "blog.chunk.my.id", http.MethodGet, "/", nil, nil)
+	if rec.Code != http.StatusServiceUnavailable || !strings.Contains(rec.Body.String(), "Situs sedang dihentikan") {
+		t.Fatalf("site disabled = %d %s", rec.Code, rec.Body.String())
+	}
+	rec = doHostRequest(h, "toko.chunk.my.id", http.MethodGet, "/", nil, nil)
+	if rec.Code != http.StatusOK || !strings.Contains(rec.Body.String(), "Toko Alice") {
+		t.Fatalf("site lain harus tetap jalan = %d %s", rec.Code, rec.Body.String())
+	}
+	if err := env.store.SetSiteEnabled(context.Background(), blog.ID, alice.ID, true); err != nil {
+		t.Fatal(err)
+	}
+	rec = doHostRequest(h, "blog.chunk.my.id", http.MethodGet, "/", nil, nil)
+	if rec.Code != http.StatusOK {
+		t.Fatalf("site aktif kembali = %d", rec.Code)
+	}
 	// User disabled: situs tidak dilayani.
 	if err := env.store.SetDisabled(context.Background(), "alice", true); err != nil {
 		t.Fatal(err)

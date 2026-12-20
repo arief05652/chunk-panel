@@ -22,6 +22,7 @@ type appDepsJob struct {
 	Log        string
 	StartedAt  time.Time
 	FinishedAt time.Time
+	Cancel     context.CancelFunc
 }
 
 type appDepsView struct {

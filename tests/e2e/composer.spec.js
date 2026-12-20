@@ -97,9 +97,9 @@ test("fixture: kontrol layanan PHP dan log situs di detail", async ({ page }) =>
   await expect(page.getByRole("button", { name: "Stop" })).toBeVisible();
   await expect(page.getByRole("button", { name: "Restart" })).toBeVisible();
   await page.getByRole("button", { name: "Restart" }).click();
-  await expect(page.locator(".panel-alert-success")).toContainText("Layanan PHP di-restart.");
+  await expect(page.locator(".panel-alert-success")).toContainText("Situs dijalankan kembali.");
   await page.getByRole("button", { name: "Stop" }).click();
-  await expect(page.locator(".panel-alert-success")).toContainText("Layanan PHP dihentikan.");
+  await expect(page.locator(".panel-alert-success")).toContainText("Situs dihentikan.");
   await page.locator('a[href="/sites/detail?id=1&log=php"]').click();
   await expect(page).toHaveURL(/log=php/);
   await expect(page.locator("main")).toContainText("php-fpm log siap");

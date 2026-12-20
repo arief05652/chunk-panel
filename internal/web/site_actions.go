@@ -81,12 +81,12 @@ func (s *Server) startSiteJob(site store.Site, user store.User, runningMessage s
 		s.siteJobsMu.Unlock()
 		return errors.New("proses untuk situs ini masih berjalan.")
 	}
-	job := &appDepsJob{Running: true, Message: runningMessage, StartedAt: s.now()}
+	ctx, cancel := context.WithTimeout(context.Background(), 10*time.Minute)
+	job := &appDepsJob{Running: true, Message: runningMessage, StartedAt: s.now(), Cancel: cancel}
 	s.siteJobs[site.ID] = job
 	s.siteJobsMu.Unlock()
 
 	go func() {
-		ctx, cancel := context.WithTimeout(context.Background(), 10*time.Minute)
 		defer cancel()
 		output, err := fn(ctx)
 		if len(output) > 8192 {
@@ -122,14 +122,11 @@ func (s *Server) renderSiteDetail(c *gin.Context, user store.User, sess store.Se
 		Job:            s.siteJobSnapshot(site.ID),
 	}
 	if site.Type == "php" {
-		if h, ok := s.hosting.(siteHosting); ok {
-			status, err := h.SitePHPStatus(c.Request.Context(), user.Username, site.PHPVersion)
-			if err != nil {
-				log.Printf("status PHP situs %s: %v", site.Label, err)
-				status = "unknown"
-			}
-			view.PHPStatus = status
-			view.PHPActive = status == "active"
+		view.PHPActive = site.Enabled
+		if site.Enabled {
+			view.PHPStatus = "active"
+		} else {
+			view.PHPStatus = "inactive"
 		}
 	}
 	if logKind := c.Query("log"); logKind == "queue" || logKind == "scheduler" || logKind == "php" {
@@ -163,9 +160,9 @@ func (s *Server) renderSiteDetail(c *gin.Context, user store.User, sess store.Se
 	if notice == "" {
 		switch c.Query("control") {
 		case "stopped":
-			notice = "Layanan PHP dihentikan."
+			notice = "Situs dihentikan."
 		case "restarted":
-			notice = "Layanan PHP di-restart."
+			notice = "Situs dijalankan kembali."
 		}
 	}
 	s.render(c, status, "site_detail", pageData{
@@ -345,30 +342,36 @@ func (s *Server) handleSiteControl(c *gin.Context, user store.User, sess store.S
 		s.renderSiteDetail(c, user, sess, http.StatusBadRequest, site, "Kontrol layanan hanya untuk situs PHP.", "")
 		return
 	}
-	h, ok := s.hosting.(siteHosting)
-	if !ok {
-		s.renderSiteDetail(c, user, sess, http.StatusInternalServerError, site, "Fitur kontrol situs tidak tersedia.", "")
-		return
-	}
 	action := strings.ToLower(strings.TrimSpace(c.Request.PostFormValue("action")))
-	var controlErr error
+	var enabled bool
 	switch action {
 	case "stop":
-		controlErr = h.StopSitePHP(c.Request.Context(), user.Username, site.PHPVersion)
+		enabled = false
 	case "restart":
-		controlErr = h.RestartSitePHP(c.Request.Context(), user.Username, site.PHPVersion)
+		enabled = true
 	default:
 		s.renderSiteDetail(c, user, sess, http.StatusBadRequest, site, "Aksi layanan situs tidak dikenal.", "")
 		return
 	}
-	if controlErr != nil {
-		log.Printf("%s PHP situs %s/%s: %v", action, user.Username, site.Label, controlErr)
-		label := map[string]string{"stop": "menghentikan", "restart": "me-restart"}[action]
-		s.renderSiteDetail(c, user, sess, http.StatusInternalServerError, site, "Gagal "+label+" layanan PHP: "+controlErr.Error(), "")
+	if err := s.store.SetSiteEnabled(c.Request.Context(), site.ID, user.ID, enabled); err != nil {
+		log.Printf("%s situs %s/%s: %v", action, user.Username, site.Label, err)
+		s.renderSiteDetail(c, user, sess, http.StatusInternalServerError, site, "Gagal mengubah status situs: "+err.Error(), "")
 		return
+	}
+	if action == "stop" {
+		s.cancelSiteJob(site.ID)
 	}
 	status := map[string]string{"stop": "stopped", "restart": "restarted"}[action]
 	c.Redirect(http.StatusSeeOther, "/sites/detail?id="+strconv.FormatInt(site.ID, 10)+"&control="+status)
+}
+
+func (s *Server) cancelSiteJob(siteID int64) {
+	s.siteJobsMu.Lock()
+	defer s.siteJobsMu.Unlock()
+	job := s.siteJobs[siteID]
+	if job != nil && job.Running && job.Cancel != nil {
+		job.Cancel()
+	}
 }
 
 func (s *Server) readLaravelLog(user store.User, site store.Site, maxLines int) (string, error) {

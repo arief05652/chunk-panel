@@ -76,6 +76,7 @@
             </td>
             <td data-label="Tipe">
               <span class="panel-badge {{if eq .Type "php"}}panel-badge-blue{{else}}panel-badge-slate{{end}}">{{.TypeLabel}}{{if and (eq .Type "php") .PHPVersion}} {{.PHPVersion}}{{end}}</span>
+              {{if not .Enabled}}<span class="panel-badge-red ml-1">Berhenti</span>{{end}}
               {{if .QueueEnabled}}<span class="panel-badge-green ml-1">Queue</span>{{end}}
               {{if .SchedulerEnabled}}<span class="panel-badge-green ml-1">Scheduler</span>{{end}}
             </td>

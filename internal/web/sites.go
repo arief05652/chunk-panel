@@ -370,6 +370,10 @@ func (s *Server) serveSite(w http.ResponseWriter, r *http.Request, label string)
 		http.NotFound(w, r)
 		return
 	}
+	if !site.Enabled {
+		http.Error(w, "Situs sedang dihentikan.", http.StatusServiceUnavailable)
+		return
+	}
 	if site.Type == "app" {
 		s.serveAppSite(w, r, site)
 		return

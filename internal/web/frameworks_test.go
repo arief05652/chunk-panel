@@ -263,20 +263,22 @@ func TestSiteActionsServicesAndLogs(t *testing.T) {
 		t.Fatal(err)
 	}
 	rec = doRequest(h, http.MethodGet, "/sites/detail?id="+itoa(site.ID), nil, []*http.Cookie{cookie})
-	if rec.Code != http.StatusOK || !strings.Contains(rec.Body.String(), "Kontrol Layanan PHP") || !strings.Contains(rec.Body.String(), ">Stop</button>") || !strings.Contains(rec.Body.String(), ">Restart</button>") {
+	if rec.Code != http.StatusOK || !strings.Contains(rec.Body.String(), "Kontrol Situs") || !strings.Contains(rec.Body.String(), ">Stop</button>") || !strings.Contains(rec.Body.String(), ">Restart</button>") {
 		t.Fatalf("kontrol situs tidak tampil = %d %s", rec.Code, rec.Body.String())
 	}
 	rec = doRequest(h, http.MethodPost, "/sites/control", url.Values{
 		"csrf_token": {csrf}, "id": {itoa(site.ID)}, "action": {"stop"},
 	}, []*http.Cookie{cookie})
-	if rec.Code != http.StatusSeeOther || !strings.Contains(rec.Header().Get("Location"), "control=stopped") || len(env.hosting.sitePHPStopped) != 1 || env.hosting.sitePHPStopped[0] != "alice:8.3" {
-		t.Fatalf("stop PHP = %d %q %v", rec.Code, rec.Header().Get("Location"), env.hosting.sitePHPStopped)
+	site, _ = env.store.SiteByLabel(context.Background(), "blog")
+	if rec.Code != http.StatusSeeOther || !strings.Contains(rec.Header().Get("Location"), "control=stopped") || site.Enabled {
+		t.Fatalf("stop situs = %d %q enabled=%v", rec.Code, rec.Header().Get("Location"), site.Enabled)
 	}
 	rec = doRequest(h, http.MethodPost, "/sites/control", url.Values{
 		"csrf_token": {csrf}, "id": {itoa(site.ID)}, "action": {"restart"},
 	}, []*http.Cookie{cookie})
-	if rec.Code != http.StatusSeeOther || !strings.Contains(rec.Header().Get("Location"), "control=restarted") || len(env.hosting.sitePHPRestarted) != 1 || env.hosting.sitePHPRestarted[0] != "alice:8.3" {
-		t.Fatalf("restart PHP = %d %q %v", rec.Code, rec.Header().Get("Location"), env.hosting.sitePHPRestarted)
+	site, _ = env.store.SiteByLabel(context.Background(), "blog")
+	if rec.Code != http.StatusSeeOther || !strings.Contains(rec.Header().Get("Location"), "control=restarted") || !site.Enabled {
+		t.Fatalf("restart situs = %d %q enabled=%v", rec.Code, rec.Header().Get("Location"), site.Enabled)
 	}
 	rec = doRequest(h, http.MethodGet, "/sites/detail?id="+itoa(site.ID)+"&log=php", nil, []*http.Cookie{cookie})
 	body := rec.Body.String()
