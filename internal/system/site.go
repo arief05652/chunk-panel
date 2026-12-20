@@ -106,6 +106,9 @@ func (m *Manager) InstallSiteDependencies(ctx context.Context, username, label, 
 	if info, err := os.Stat(filepath.Join(workdirAbs, "composer.json")); err != nil || info.IsDir() {
 		return "", errors.New("composer.json tidak ditemukan di folder situs")
 	}
+	if info, err := os.Lstat(filepath.Join(workdirAbs, "vendor")); err == nil && !info.IsDir() {
+		return "", errors.New("vendor ada tetapi bukan folder. Hapus file vendor lewat File Manager atau SFTP, lalu ulangi Composer Install.")
+	}
 	return m.RunSiteCommand(ctx, username, label, phpVersion, "composer install --no-interaction --prefer-dist --optimize-autoloader")
 }
 

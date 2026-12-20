@@ -8,6 +8,7 @@ Chunk Panel: Go single binary hosting panel for root/systemd Linux. SQLite via `
 - `go test ./internal/web -run TestName` — focused Go test.
 - `go test -race ./internal/web ./internal/fastcgi ./internal/system ./internal/files ./internal/sftpserver` — race checks.
 - `bash tests/installer_test.sh` — installer logic tests; no VM/root needed.
+- `npm run test:e2e` — Playwright browser tests against local fixture; set `E2E_BASE_URL`/`E2E_USERNAME`/`E2E_PASSWORD` for live mode.
 - `./run-local.sh` — non-root local run using `.local/`; create admin with `./run-local.sh admin create --username admin`. User/systemd operations fail locally without root.
 - `just dev` — Air live reload (`DEV_MODE=1`).
 - `just fmt` — `gofmt -w cmd internal`.

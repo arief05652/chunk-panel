@@ -634,8 +634,31 @@ function initFileUpload() {
     event.preventDefault();
     dragDepth = 0;
     delete dropzone.dataset.dragging;
-    const files = event.dataTransfer ? event.dataTransfer.files : null;
-    if (files && files.length) uploadFiles(files);
+    const transfer = event.dataTransfer;
+    if (!transfer) return;
+    const files = [];
+    const folders = [];
+    if (transfer.items && transfer.items.length) {
+      Array.from(transfer.items).forEach((item) => {
+        if (item.kind !== "file") return;
+        const entry = item.webkitGetAsEntry ? item.webkitGetAsEntry() : null;
+        if (entry && entry.isDirectory) {
+          folders.push(entry.name);
+          return;
+        }
+        const file = item.getAsFile();
+        if (file) files.push(file);
+      });
+    } else {
+      files.push(...Array.from(transfer.files || []));
+    }
+    if (folders.length) {
+      const names = folders.slice(0, 3).join(", ");
+      const more = folders.length > 3 ? ` dan ${folders.length - 3} folder lain` : "";
+      setStatus(`Folder tidak bisa diupload langsung: ${names}${more}. Zip folder dulu, upload file zip, lalu klik Extract.`, true);
+      return;
+    }
+    if (files.length) uploadFiles(files);
   });
 
   const hasFiles = (event) => {
