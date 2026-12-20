@@ -186,18 +186,27 @@
   {{if .LogKind}}
   <section class="panel-card p-4 sm:p-6">
     <div class="flex flex-wrap items-center justify-between gap-2">
-      <h3 class="text-base font-semibold text-panel-text">Log {{if eq .LogKind "queue"}}Queue{{else if eq .LogKind "scheduler"}}Scheduler{{else}}Situs{{end}}</h3>
-      <a class="panel-btn-secondary px-3 py-1.5" href="/sites/detail?id={{.Site.ID}}">Tutup Log</a>
+      <div class="flex flex-wrap items-center gap-2">
+        <h3 class="text-base font-semibold text-panel-text">Log {{if eq .LogKind "queue"}}Queue{{else if eq .LogKind "scheduler"}}Scheduler{{else}}Situs{{end}}</h3>
+        {{if .LogFresh}}<span class="panel-badge-blue">Log baru</span>{{end}}
+      </div>
+      <form method="post" action="/sites/log/close" class="inline-flex">
+        <input type="hidden" name="csrf_token" value="{{$.CSRF}}">
+        <input type="hidden" name="id" value="{{.Site.ID}}">
+        <input type="hidden" name="kind" value="{{.LogKind}}">
+        <button class="panel-btn-secondary px-3 py-1.5" type="submit">Tutup Log</button>
+      </form>
     </div>
+    {{if .LogFresh}}<p class="mt-2 text-xs text-panel-muted">Menampilkan log baru sejak log terakhir ditutup.</p>{{end}}
     {{if eq .LogKind "php"}}
     <h4 class="mt-4 text-sm font-semibold text-panel-text">Log PHP-FPM (PHP {{.Site.PHPVersion}})</h4>
-    <pre class="mt-2 max-h-80 overflow-auto whitespace-pre-wrap break-all rounded-lg bg-slate-950 p-3 text-xs leading-relaxed text-slate-100">{{if .Logs}}{{.Logs}}{{else}}Belum ada log PHP-FPM.{{end}}</pre>
+    <pre class="mt-2 max-h-80 overflow-auto whitespace-pre-wrap break-all rounded-lg bg-slate-950 p-3 text-xs leading-relaxed text-slate-100">{{if .Logs}}{{.Logs}}{{else}}Belum ada log PHP-FPM baru.{{end}}</pre>
     {{if .IsLaravel}}
     <h4 class="mt-4 text-sm font-semibold text-panel-text">Log Laravel (storage/logs/laravel.log)</h4>
-    <pre class="mt-2 max-h-80 overflow-auto whitespace-pre-wrap break-all rounded-lg bg-slate-950 p-3 text-xs leading-relaxed text-slate-100">{{if .LaravelLogs}}{{.LaravelLogs}}{{else}}Belum ada log Laravel.{{end}}</pre>
+    <pre class="mt-2 max-h-80 overflow-auto whitespace-pre-wrap break-all rounded-lg bg-slate-950 p-3 text-xs leading-relaxed text-slate-100">{{if .LaravelLogs}}{{.LaravelLogs}}{{else}}Belum ada log Laravel baru.{{end}}</pre>
     {{end}}
     {{else}}
-    <pre class="mt-3 max-h-96 overflow-auto whitespace-pre-wrap break-all rounded-lg bg-slate-950 p-3 text-xs leading-relaxed text-slate-100">{{if .Logs}}{{.Logs}}{{else}}Belum ada log.{{end}}</pre>
+    <pre class="mt-3 max-h-96 overflow-auto whitespace-pre-wrap break-all rounded-lg bg-slate-950 p-3 text-xs leading-relaxed text-slate-100">{{if .Logs}}{{.Logs}}{{else}}Belum ada log baru.{{end}}</pre>
     {{end}}
   </section>
   {{end}}

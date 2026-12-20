@@ -13,6 +13,7 @@ import (
 	"strconv"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/gin-gonic/gin"
 
@@ -89,6 +90,8 @@ type fakeHosting struct {
 	sitePHPStopped    []string
 	sitePHPRestarted  []string
 	sitePHPLog        string
+	siteActionBlock   chan struct{}
+	siteActionStarted chan struct{}
 	failSiteAction    error
 }
 
@@ -382,6 +385,15 @@ func (f *fakeHosting) RunSiteCommand(_ context.Context, username, label, phpVers
 		return "", f.failSiteAction
 	}
 	f.siteCommands = append(f.siteCommands, username+":"+label+":"+phpVersion+":"+command)
+	if f.siteActionStarted != nil {
+		select {
+		case f.siteActionStarted <- struct{}{}:
+		default:
+		}
+	}
+	if f.siteActionBlock != nil {
+		<-f.siteActionBlock
+	}
 	return "ok", nil
 }
 
@@ -414,7 +426,7 @@ func (f *fakeHosting) RemoveSiteServices(_ context.Context, username, label stri
 	return nil
 }
 
-func (f *fakeHosting) SiteServiceLogs(_ context.Context, username, label, kind string, _ int) (string, error) {
+func (f *fakeHosting) SiteServiceLogs(_ context.Context, username, label, kind string, _ int, _ time.Time) (string, error) {
 	if f.siteLogs != nil {
 		return f.siteLogs[username+"/"+label+"/"+kind], nil
 	}
@@ -446,7 +458,7 @@ func (f *fakeHosting) RestartSitePHP(_ context.Context, username, version string
 	return nil
 }
 
-func (f *fakeHosting) SitePHPLogs(_ context.Context, _, _ string, _ int) (string, error) {
+func (f *fakeHosting) SitePHPLogs(_ context.Context, _, _ string, _ int, _ time.Time, _ int64) (string, error) {
 	if f.failSiteAction != nil {
 		return "", f.failSiteAction
 	}
@@ -626,6 +638,9 @@ func TestDocsPagePublic(t *testing.T) {
 		"Situs Web",
 		"File Manager dan SFTP",
 		"Troubleshooting",
+		"Cek berhasil",
+		"Extract to folder",
+		"Tutup Log",
 		`src="/static/docs/login.png?`,
 		`src="/static/docs/site-detail.png?`,
 		"Kelola User",

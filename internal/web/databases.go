@@ -7,13 +7,11 @@ import (
 	"errors"
 	"log"
 	"net/http"
-	"net/url"
 	"strconv"
 	"strings"
 
 	"github.com/gin-gonic/gin"
 
-	"github.com/arief05652/chunk-panel/internal/auth"
 	"github.com/arief05652/chunk-panel/internal/secret"
 	"github.com/arief05652/chunk-panel/internal/store"
 	"github.com/arief05652/chunk-panel/internal/system"
@@ -227,7 +225,6 @@ func (s *Server) handleDatabasePassword(c *gin.Context, user store.User, sess st
 		c.String(http.StatusInternalServerError, "internal error")
 		return
 	}
-	s.invalidateSSOTokens(user.ID)
 	c.Redirect(http.StatusSeeOther, "/databases?password=1")
 }
 
@@ -235,90 +232,5 @@ func (s *Server) handleDatabasePHPMYAdmin(c *gin.Context, user store.User, sess 
 	if !s.parsePostForm(c) || !s.checkSessionCSRF(c, sess) {
 		return
 	}
-	ctx := c.Request.Context()
-	user, _, err := s.ensureDBAccount(ctx, user)
-	if err != nil {
-		log.Printf("siapkan akun database %s: %v", user.Username, err)
-		s.renderDatabases(c, user, sess, http.StatusInternalServerError, "Gagal menyiapkan akun database: "+err.Error(), "")
-		return
-	}
-	token, err := auth.NewToken()
-	if err != nil {
-		log.Printf("buat token SSO %s: %v", user.Username, err)
-		c.String(http.StatusInternalServerError, "internal error")
-		return
-	}
-	now := s.now()
-	s.ssoMu.Lock()
-	for key, entry := range s.ssoTokens {
-		if !entry.Expires.After(now) {
-			delete(s.ssoTokens, key)
-		}
-	}
-	s.ssoTokens[auth.HashToken(token)] = ssoToken{UserID: user.ID, Expires: now.Add(ssoTokenTTL)}
-	s.ssoMu.Unlock()
-	target := s.phpMyAdminURL() + "/chunk-signon.php?token=" + url.QueryEscape(token)
-	c.Redirect(http.StatusSeeOther, target)
-}
-
-func (s *Server) invalidateSSOTokens(userID int64) {
-	s.ssoMu.Lock()
-	defer s.ssoMu.Unlock()
-	for key, entry := range s.ssoTokens {
-		if entry.UserID == userID {
-			delete(s.ssoTokens, key)
-		}
-	}
-}
-
-func (s *Server) handleSSOExchange(c *gin.Context) {
-	if !s.parsePostForm(c) {
-		return
-	}
-	c.Header("Cache-Control", "no-store")
-	if !auth.Equal(s.ssoSecret, c.GetHeader("X-Panel-SSO")) {
-		c.JSON(http.StatusUnauthorized, gin.H{"error": "unauthorized"})
-		return
-	}
-	token := strings.TrimSpace(c.Request.PostFormValue("token"))
-	if token == "" {
-		c.JSON(http.StatusUnauthorized, gin.H{"error": "invalid token"})
-		return
-	}
-	key := auth.HashToken(token)
-	now := s.now()
-	s.ssoMu.Lock()
-	entry, ok := s.ssoTokens[key]
-	if ok {
-		delete(s.ssoTokens, key)
-	}
-	s.ssoMu.Unlock()
-	if !ok || !entry.Expires.After(now) {
-		c.JSON(http.StatusUnauthorized, gin.H{"error": "invalid token"})
-		return
-	}
-	user, err := s.store.UserByID(c.Request.Context(), entry.UserID)
-	if errors.Is(err, store.ErrNotFound) || (err == nil && (user.Disabled || user.Role != "user")) {
-		c.JSON(http.StatusUnauthorized, gin.H{"error": "invalid user"})
-		return
-	}
-	if err != nil {
-		log.Printf("SSO lookup user %d: %v", entry.UserID, err)
-		c.JSON(http.StatusInternalServerError, gin.H{"error": "internal error"})
-		return
-	}
-	if user.DBPasswordEnc == "" {
-		c.JSON(http.StatusConflict, gin.H{"error": "database account not ready"})
-		return
-	}
-	password, err := secret.Decrypt(s.dbKey, user.DBPasswordEnc)
-	if err != nil {
-		log.Printf("SSO dekripsi password %s: %v", user.Username, err)
-		c.JSON(http.StatusInternalServerError, gin.H{"error": "internal error"})
-		return
-	}
-	c.JSON(http.StatusOK, gin.H{
-		"username": system.DBUsername(user.Username),
-		"password": password,
-	})
+	c.Redirect(http.StatusSeeOther, s.phpMyAdminURL())
 }

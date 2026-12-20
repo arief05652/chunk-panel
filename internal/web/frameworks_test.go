@@ -151,6 +151,63 @@ func TestSiteFrameworksCustomDocrootAndRouting(t *testing.T) {
 	}
 }
 
+func TestSiteStopCancelsJobAndRejectsLongRunningCommand(t *testing.T) {
+	env := newTestEnv(t)
+	env.server.dnsConflict = func(context.Context, string, string) (bool, error) { return false, nil }
+	alice := createSiteUser(t, env, "alice")
+	ctx := context.Background()
+	site, err := env.store.CreateSiteWithOptions(ctx, alice.ID, "blog", "php", "sites/blog/public", "8.3", "laravel")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := env.files.Mkdir("alice", "sites"); err != nil && !os.IsExist(err) {
+		t.Fatal(err)
+	}
+	if err := env.files.Mkdir("alice", "sites/blog"); err != nil && !os.IsExist(err) {
+		t.Fatal(err)
+	}
+	h := env.handler
+	cookie := loginAs(t, h, "alice", "password123")
+	csrf := pageCSRF(t, h, "/sites", cookie)
+
+	rec := doRequest(h, http.MethodPost, "/sites/action", url.Values{
+		"csrf_token": {csrf}, "id": {itoa(site.ID)}, "action": {"command"}, "command": {"php artisan serve"},
+	}, []*http.Cookie{cookie})
+	if rec.Code != http.StatusBadRequest || !strings.Contains(rec.Body.String(), "Jangan jalankan php artisan serve") {
+		t.Fatalf("artisan serve harus ditolak = %d %s", rec.Code, rec.Body.String())
+	}
+
+	gate := make(chan struct{})
+	started := make(chan struct{}, 1)
+	env.hosting.siteActionBlock = gate
+	env.hosting.siteActionStarted = started
+	rec = doRequest(h, http.MethodPost, "/sites/action", url.Values{
+		"csrf_token": {csrf}, "id": {itoa(site.ID)}, "action": {"command"}, "command": {"php artisan migrate --force"},
+	}, []*http.Cookie{cookie})
+	if rec.Code != http.StatusSeeOther {
+		t.Fatalf("mulai job blocking = %d %s", rec.Code, rec.Body.String())
+	}
+	select {
+	case <-started:
+	case <-time.After(2 * time.Second):
+		t.Fatal("job blocking tidak mulai")
+	}
+	rec = doRequest(h, http.MethodPost, "/sites/control", url.Values{
+		"csrf_token": {csrf}, "id": {itoa(site.ID)}, "action": {"stop"},
+	}, []*http.Cookie{cookie})
+	if rec.Code != http.StatusSeeOther || !strings.Contains(rec.Header().Get("Location"), "control=stopped") {
+		t.Fatalf("stop saat job jalan = %d %q", rec.Code, rec.Header().Get("Location"))
+	}
+	env.hosting.siteActionBlock = nil
+	rec = doRequest(h, http.MethodPost, "/sites/action", url.Values{
+		"csrf_token": {csrf}, "id": {itoa(site.ID)}, "action": {"artisan"}, "artisan_action": {"migrate"},
+	}, []*http.Cookie{cookie})
+	if rec.Code != http.StatusSeeOther || !strings.Contains(rec.Header().Get("Location"), "job=started") {
+		t.Fatalf("job baru setelah stop harus mulai = %d %s", rec.Code, rec.Body.String())
+	}
+	close(gate)
+}
+
 func TestSiteActionsServicesAndLogs(t *testing.T) {
 	env := newTestEnv(t)
 	env.server.dnsConflict = func(context.Context, string, string) (bool, error) { return false, nil }
@@ -284,6 +341,20 @@ func TestSiteActionsServicesAndLogs(t *testing.T) {
 	body := rec.Body.String()
 	if rec.Code != http.StatusOK || !strings.Contains(body, "php-fpm log line") || !strings.Contains(body, "[2026] laravel log line") {
 		t.Fatalf("log situs = %d %s", rec.Code, body)
+	}
+	rec = doRequest(h, http.MethodPost, "/sites/log/close", url.Values{
+		"csrf_token": {csrf}, "id": {itoa(site.ID)}, "kind": {"php"},
+	}, []*http.Cookie{cookie})
+	if rec.Code != http.StatusSeeOther || !strings.Contains(rec.Header().Get("Location"), "log_closed=1") {
+		t.Fatalf("tutup log = %d %q", rec.Code, rec.Header().Get("Location"))
+	}
+	if err := env.files.WriteText("alice", "sites/blog/storage/logs/laravel.log", "[2026] laravel log line\n[2026] new laravel line\n", 1); err != nil {
+		t.Fatal(err)
+	}
+	rec = doRequest(h, http.MethodGet, "/sites/detail?id="+itoa(site.ID)+"&log=php", nil, []*http.Cookie{cookie})
+	body = rec.Body.String()
+	if rec.Code != http.StatusOK || !strings.Contains(body, "Log baru") || !strings.Contains(body, "[2026] new laravel line") || strings.Contains(body, "[2026] laravel log line") {
+		t.Fatalf("log setelah ditutup harus fresh = %d %s", rec.Code, body)
 	}
 
 	// User lain tidak boleh melihat detail, job, atau log situs Alice.

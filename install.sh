@@ -1667,7 +1667,7 @@ find_php_fpm_bin() {
 }
 
 configure_phpmyadmin() {
-  local php_bin panel_internal panel_public
+  local php_bin
   php_bin="$(find_php_fpm_bin || true)"
   if [[ -z "$php_bin" ]]; then
     die "binary php-fpm tidak ditemukan; phpMyAdmin tidak bisa disiapkan"
@@ -1675,73 +1675,21 @@ configure_phpmyadmin() {
   if [[ ! -d /usr/share/phpmyadmin ]]; then
     die "phpMyAdmin tidak ditemukan di /usr/share/phpmyadmin"
   fi
-  panel_internal="http://127.0.0.1:${HTTP_PORT_VALUE}"
-  panel_public="https://${PANEL_HOST_VALUE}"
   install -d -m 0755 /etc/phpmyadmin/conf.d
   install -d -m 0750 -o root -g www-data "$PHPMYADMIN_CONFIG_DIR"
   install -d -m 0750 -o www-data -g www-data /var/lib/phpmyadmin /var/lib/phpmyadmin/tmp /var/log/hosting-phpmyadmin
 
   cat >"${TMP_DIR}/phpmyadmin.conf.php" <<EOF
 <?php
-\$cfg['Servers'][1]['auth_type'] = 'signon';
-\$cfg['Servers'][1]['SignonSession'] = 'ChunkPanelPMA';
-\$cfg['Servers'][1]['SignonURL'] = '${panel_public}/databases';
-\$cfg['Servers'][1]['LogoutURL'] = '${panel_public}/databases';
+\$cfg['Servers'][1]['auth_type'] = 'cookie';
 \$cfg['Servers'][1]['host'] = '127.0.0.1';
 \$cfg['Servers'][1]['AllowUserDropDatabase'] = false;
 \$cfg['Servers'][1]['AllowNoPassword'] = false;
+\$cfg['LoginCookieStore'] = 0;
 EOF
   install -m 0644 -o root -g root "${TMP_DIR}/phpmyadmin.conf.php" "$PHPMYADMIN_CONF"
 
-  cat >"${TMP_DIR}/chunk-signon.php" <<'PHP'
-<?php
-declare(strict_types=1);
-$panelInternal = '__PANEL_INTERNAL__';
-$panelPublic = '__PANEL_PUBLIC__';
-$secretFile = '/etc/hosting-panel/sso.key';
-$secret = is_readable($secretFile) ? trim((string) file_get_contents($secretFile)) : '';
-$token = isset($_GET['token']) ? (string) $_GET['token'] : '';
-$fail = static function (string $reason) use ($panelPublic): void {
-    header('Location: ' . $panelPublic . '/databases?error=' . rawurlencode($reason));
-    exit;
-};
-if ($secret === '' || $token === '') {
-    $fail('sso');
-}
-$ch = curl_init($panelInternal . '/internal/sso/exchange');
-curl_setopt_array($ch, [
-    CURLOPT_POST => true,
-    CURLOPT_RETURNTRANSFER => true,
-    CURLOPT_CONNECTTIMEOUT => 2,
-    CURLOPT_TIMEOUT => 5,
-    CURLOPT_POSTFIELDS => http_build_query(['token' => $token]),
-    CURLOPT_HTTPHEADER => ['X-Panel-SSO: ' . $secret, 'Accept: application/json'],
-]);
-$body = curl_exec($ch);
-$code = (int) curl_getinfo($ch, CURLINFO_RESPONSE_CODE);
-curl_close($ch);
-if ($code !== 200) {
-    $fail('sso');
-}
-$data = json_decode((string) $body, true);
-if (!is_array($data) || empty($data['username']) || !isset($data['password'])) {
-    $fail('sso');
-}
-if (session_status() !== PHP_SESSION_ACTIVE) {
-    session_name('ChunkPanelPMA');
-    session_start();
-}
-$_SESSION = [];
-$_SESSION['PMA_single_signon_user'] = (string) $data['username'];
-$_SESSION['PMA_single_signon_password'] = (string) $data['password'];
-$_SESSION['PMA_single_signon_HMAC_secret'] = hash('sha1', uniqid((string) mt_rand(), true));
-session_write_close();
-header('Location: /index.php?server=1');
-exit;
-PHP
-  sed -e "s|__PANEL_INTERNAL__|${panel_internal}|g" -e "s|__PANEL_PUBLIC__|${panel_public}|g" \
-    "${TMP_DIR}/chunk-signon.php" >"${TMP_DIR}/chunk-signon.out.php"
-  install -m 0644 -o root -g root "${TMP_DIR}/chunk-signon.out.php" "$PHPMYADMIN_SIGNON"
+  rm -f "$PHPMYADMIN_SIGNON"
 
   cat >"${PHPMYADMIN_CONFIG_DIR}/php.ini" <<'EOF'
 [PHP]

@@ -25,11 +25,37 @@ type siteHosting interface {
 	PrepareSite(ctx context.Context, username, label, phpVersion, framework string) (string, error)
 	ApplySiteServices(ctx context.Context, username, label, phpVersion string, queue, scheduler bool) error
 	RemoveSiteServices(ctx context.Context, username, label string) error
-	SiteServiceLogs(ctx context.Context, username, label, kind string, lines int) (string, error)
+	SiteServiceLogs(ctx context.Context, username, label, kind string, lines int, since time.Time) (string, error)
 	SitePHPStatus(ctx context.Context, username, phpVersion string) (string, error)
 	StopSitePHP(ctx context.Context, username, phpVersion string) error
 	RestartSitePHP(ctx context.Context, username, phpVersion string) error
-	SitePHPLogs(ctx context.Context, username, phpVersion string, lines int) (string, error)
+	SitePHPLogs(ctx context.Context, username, phpVersion string, lines int, since time.Time, fpmOffset int64) (string, error)
+}
+
+type siteLogMark struct {
+	Since         time.Time
+	FPMOffset     int64
+	LaravelOffset int64
+}
+
+func siteLogMarkKey(userID, siteID int64, kind string) string {
+	return strconv.FormatInt(userID, 10) + ":" + strconv.FormatInt(siteID, 10) + ":" + kind
+}
+
+func (s *Server) siteLogMark(userID, siteID int64, kind string) (siteLogMark, bool) {
+	s.siteLogMu.Lock()
+	defer s.siteLogMu.Unlock()
+	mark, ok := s.siteLogMarks[siteLogMarkKey(userID, siteID, kind)]
+	return mark, ok
+}
+
+func (s *Server) setSiteLogMark(userID, siteID int64, kind string, mark siteLogMark) {
+	s.siteLogMu.Lock()
+	defer s.siteLogMu.Unlock()
+	if s.siteLogMarks == nil {
+		s.siteLogMarks = map[string]siteLogMark{}
+	}
+	s.siteLogMarks[siteLogMarkKey(userID, siteID, kind)] = mark
 }
 
 type siteDetailView struct {
@@ -45,6 +71,7 @@ type siteDetailView struct {
 	PHPStatus      string
 	Job            *appDepsView
 	LogKind        string
+	LogFresh       bool
 	Logs           string
 	LaravelLogs    string
 }
@@ -131,13 +158,15 @@ func (s *Server) renderSiteDetail(c *gin.Context, user store.User, sess store.Se
 	}
 	if logKind := c.Query("log"); logKind == "queue" || logKind == "scheduler" || logKind == "php" {
 		view.LogKind = logKind
+		mark, hasMark := s.siteLogMark(user.ID, site.ID, logKind)
+		view.LogFresh = hasMark
 		if h, ok := s.hosting.(siteHosting); ok {
 			var logs string
 			var err error
 			if logKind == "php" {
-				logs, err = h.SitePHPLogs(c.Request.Context(), user.Username, site.PHPVersion, 100)
+				logs, err = h.SitePHPLogs(c.Request.Context(), user.Username, site.PHPVersion, 100, mark.Since, mark.FPMOffset)
 			} else {
-				logs, err = h.SiteServiceLogs(c.Request.Context(), user.Username, site.Label, logKind, 120)
+				logs, err = h.SiteServiceLogs(c.Request.Context(), user.Username, site.Label, logKind, 120, mark.Since)
 			}
 			if err != nil {
 				view.Logs = "Gagal membaca log: " + err.Error()
@@ -146,7 +175,7 @@ func (s *Server) renderSiteDetail(c *gin.Context, user store.User, sess store.Se
 			}
 		}
 		if logKind == "php" && site.Framework == "laravel" {
-			laravelLogs, err := s.readLaravelLog(user, site, 100)
+			laravelLogs, err := s.readLaravelLog(user, site, 100, mark.LaravelOffset)
 			if err != nil {
 				view.LaravelLogs = "Gagal membaca log Laravel: " + err.Error()
 			} else {
@@ -157,10 +186,13 @@ func (s *Server) renderSiteDetail(c *gin.Context, user store.User, sess store.Se
 	if c.Query("job") == "started" {
 		notice = "Perintah dijalankan di background. Status akan diperbarui otomatis."
 	}
+	if c.Query("log_closed") == "1" {
+		notice = "Log ditutup. Riwayat lama dibersihkan dari tampilan."
+	}
 	if notice == "" {
 		switch c.Query("control") {
 		case "stopped":
-			notice = "Situs dihentikan."
+			notice = "Situs dihentikan. Proses background dibatalkan."
 		case "restarted":
 			notice = "Situs dijalankan kembali."
 		}
@@ -268,6 +300,11 @@ func (s *Server) handleSiteAction(c *gin.Context, user store.User, sess store.Se
 			s.renderSiteDetail(c, user, sess, http.StatusBadRequest, site, "Perintah tidak valid.", "")
 			return
 		}
+		if isLongRunningSiteCommand(command) {
+			msg := "Jangan jalankan php artisan serve atau php -S lewat panel. Situs sudah dilayani di https://" + site.Label + "." + s.cfg.Domain + "."
+			s.renderSiteDetail(c, user, sess, http.StatusBadRequest, site, msg, "")
+			return
+		}
 		running = "Menjalankan perintah..."
 		fn = func(ctx context.Context) (string, error) {
 			return h.RunSiteCommand(ctx, user.Username, site.Label, site.PHPVersion, command)
@@ -281,6 +318,11 @@ func (s *Server) handleSiteAction(c *gin.Context, user store.User, sess store.Se
 		return
 	}
 	c.Redirect(http.StatusSeeOther, "/sites/detail?id="+strconv.FormatInt(site.ID, 10)+"&job=started")
+}
+
+func isLongRunningSiteCommand(command string) bool {
+	lower := strings.ToLower(strings.Join(strings.Fields(command), " "))
+	return strings.Contains(lower, "artisan serve") || strings.Contains(lower, "php -s")
 }
 
 func (s *Server) handleSiteServices(c *gin.Context, user store.User, sess store.Session) {
@@ -369,12 +411,56 @@ func (s *Server) cancelSiteJob(siteID int64) {
 	s.siteJobsMu.Lock()
 	defer s.siteJobsMu.Unlock()
 	job := s.siteJobs[siteID]
-	if job != nil && job.Running && job.Cancel != nil {
+	if job == nil {
+		return
+	}
+	if job.Running && job.Cancel != nil {
 		job.Cancel()
 	}
+	if job.Running {
+		job.Running = false
+		job.Done = true
+		job.Error = "dibatalkan"
+		job.Message = "Proses dihentikan."
+		job.FinishedAt = s.now()
+	}
+	delete(s.siteJobs, siteID)
 }
 
-func (s *Server) readLaravelLog(user store.User, site store.Site, maxLines int) (string, error) {
+func (s *Server) handleSiteLogClose(c *gin.Context, user store.User, sess store.Session) {
+	if !s.parsePostForm(c) || !s.checkSessionCSRF(c, sess) {
+		return
+	}
+	id, err := strconv.ParseInt(strings.TrimSpace(c.Request.PostFormValue("id")), 10, 64)
+	if err != nil || id <= 0 {
+		c.String(http.StatusBadRequest, "ID situs tidak valid.")
+		return
+	}
+	site, ok := s.siteForRequest(c, user, id)
+	if !ok {
+		return
+	}
+	kind := strings.ToLower(strings.TrimSpace(c.Request.PostFormValue("kind")))
+	if kind != "php" && kind != "queue" && kind != "scheduler" {
+		s.renderSiteDetail(c, user, sess, http.StatusBadRequest, site, "Jenis log tidak valid.", "")
+		return
+	}
+	mark := siteLogMark{Since: s.now()}
+	if kind == "php" {
+		if fi, err := s.files.Stat(user.Username, ".php-logs/fpm.log"); err == nil {
+			mark.FPMOffset = fi.Size()
+		}
+		if site.Framework == "laravel" {
+			if fi, err := s.files.Stat(user.Username, "sites/"+site.Label+"/storage/logs/laravel.log"); err == nil {
+				mark.LaravelOffset = fi.Size()
+			}
+		}
+	}
+	s.setSiteLogMark(user.ID, site.ID, kind, mark)
+	c.Redirect(http.StatusSeeOther, "/sites/detail?id="+strconv.FormatInt(site.ID, 10)+"&log_closed=1")
+}
+
+func (s *Server) readLaravelLog(user store.User, site store.Site, maxLines int, offset int64) (string, error) {
 	f, err := s.files.OpenRead(user.Username, "sites/"+site.Label+"/storage/logs/laravel.log")
 	if err != nil {
 		if os.IsNotExist(err) {
@@ -387,9 +473,16 @@ func (s *Server) readLaravelLog(user store.User, site store.Site, maxLines int) 
 	if err != nil {
 		return "", err
 	}
+	start := offset
+	if start < 0 || start > info.Size() {
+		start = 0
+	}
 	const maxBytes int64 = 64 << 10
-	if info.Size() > maxBytes {
-		if _, err := f.Seek(info.Size()-maxBytes, io.SeekStart); err != nil {
+	if info.Size()-start > maxBytes {
+		start = info.Size() - maxBytes
+	}
+	if start > 0 {
+		if _, err := f.Seek(start, io.SeekStart); err != nil {
 			return "", err
 		}
 	}

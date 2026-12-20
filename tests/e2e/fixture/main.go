@@ -8,6 +8,7 @@ import (
 	"net/http"
 	"os"
 	"path/filepath"
+	"time"
 
 	"github.com/arief05652/chunk-panel/internal/auth"
 	"github.com/arief05652/chunk-panel/internal/config"
@@ -106,7 +107,7 @@ func (f *fixtureHosting) RemoveSiteServices(context.Context, string, string) err
 	return nil
 }
 
-func (f *fixtureHosting) SiteServiceLogs(context.Context, string, string, string, int) (string, error) {
+func (f *fixtureHosting) SiteServiceLogs(context.Context, string, string, string, int, time.Time) (string, error) {
 	return "", nil
 }
 
@@ -118,7 +119,7 @@ func (f *fixtureHosting) StopSitePHP(context.Context, string, string) error { re
 
 func (f *fixtureHosting) RestartSitePHP(context.Context, string, string) error { return nil }
 
-func (f *fixtureHosting) SitePHPLogs(context.Context, string, string, int) (string, error) {
+func (f *fixtureHosting) SitePHPLogs(context.Context, string, string, int, time.Time, int64) (string, error) {
 	return "php-fpm log siap", nil
 }
 
