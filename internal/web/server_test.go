@@ -558,7 +558,7 @@ func TestLandingPagePublic(t *testing.T) {
 		t.Fatalf("GET / = %d, mau 200", rec.Code)
 	}
 	body := rec.Body.String()
-	for _, want := range []string{"Chunk Panel", "Masuk ke akun", "Fitur Chunk Panel", "wa.me/6281234567890", "Hubungi via WhatsApp", `src="/static/app.js?`} {
+	for _, want := range []string{"Chunk Panel", "Masuk ke akun", "Fitur Chunk Panel", "wa.me/6281234567890", "Hubungi via WhatsApp", `href="/docs"`, `src="/static/app.js?`} {
 		if !strings.Contains(body, want) {
 			t.Errorf("landing tidak memuat %q", want)
 		}
@@ -573,6 +573,54 @@ func TestLandingPagePublic(t *testing.T) {
 	}
 	if rec.Header().Get("Cache-Control") != "no-store" {
 		t.Fatalf("Cache-Control static = %q, mau no-store", rec.Header().Get("Cache-Control"))
+	}
+}
+
+func TestDocsPagePublic(t *testing.T) {
+	env := newTestEnv(t)
+	rec := doRequest(env.handler, http.MethodGet, "/docs", nil, nil)
+	if rec.Code != http.StatusOK {
+		t.Fatalf("GET /docs = %d, mau 200", rec.Code)
+	}
+	body := rec.Body.String()
+	for _, want := range []string{
+		"Dokumentasi Chunk Panel",
+		"Mulai cepat",
+		"Panduan Laravel lengkap",
+		"Situs Web",
+		"File Manager dan SFTP",
+		"Troubleshooting",
+		`src="/static/docs/login.png?`,
+		`src="/static/docs/site-detail.png?`,
+		"Kelola User",
+	} {
+		if want == "Kelola User" {
+			if strings.Contains(body, want) {
+				t.Error("dokumentasi user tidak boleh memuat menu admin")
+			}
+			continue
+		}
+		if !strings.Contains(body, want) {
+			t.Errorf("docs tidak memuat %q", want)
+		}
+	}
+
+	rec = doRequest(env.handler, http.MethodGet, "/static/docs/login.png", nil, nil)
+	if rec.Code != http.StatusOK || !strings.HasPrefix(rec.Header().Get("Content-Type"), "image/png") {
+		t.Fatalf("GET screenshot docs = %d, %q", rec.Code, rec.Header().Get("Content-Type"))
+	}
+
+	createSiteUser(t, env, "alice")
+	userCookie := loginAs(t, env.handler, "alice", "password123")
+	rec = doRequest(env.handler, http.MethodGet, "/dashboard", nil, []*http.Cookie{userCookie})
+	if rec.Code != http.StatusOK || !strings.Contains(rec.Body.String(), `href="/docs"`) {
+		t.Fatalf("sidebar user tidak memuat link dokumentasi: %d", rec.Code)
+	}
+
+	adminCookie := loginAs(t, env.handler, "admin", "password123")
+	rec = doRequest(env.handler, http.MethodGet, "/admin", nil, []*http.Cookie{adminCookie})
+	if rec.Code != http.StatusOK || strings.Contains(rec.Body.String(), `href="/docs"`) {
+		t.Fatalf("sidebar admin tidak boleh memuat link dokumentasi: %d", rec.Code)
 	}
 }
 

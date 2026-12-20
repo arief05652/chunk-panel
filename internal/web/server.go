@@ -214,6 +214,7 @@ type pageData struct {
 	SFTPPort           string
 	WhatsAppURL        string
 	IsLanding          bool
+	IsDocs             bool
 	DevMode            bool
 	Active             string
 	Version            string
@@ -419,6 +420,7 @@ func NewWithFiles(cfg config.Config, st *store.Store, hosting HostingManager, fm
 		engine.GET("/__dev/reload.js", s.handleDevReloadJS)
 	}
 	engine.GET("/", s.handleLanding)
+	engine.GET("/docs", s.handleDocs)
 	engine.GET("/login", s.handleLoginGet)
 	engine.POST("/login", s.handleLoginPost)
 	engine.POST("/logout", s.withAuth(s.handleLogout))
@@ -492,6 +494,7 @@ func (s *Server) Handler() http.Handler {
 func parseTemplates() (map[string]*template.Template, error) {
 	pages := map[string][]string{
 		"landing":         {"templates/layout.html", "templates/landing.html"},
+		"docs":            {"templates/layout.html", "templates/docs.html"},
 		"login":           {"templates/layout.html", "templates/login.html"},
 		"dashboard":       {"templates/layout.html", "templates/dashboard.html"},
 		"account":         {"templates/layout.html", "templates/account.html"},
@@ -636,6 +639,18 @@ func (s *Server) handleLanding(c *gin.Context) {
 		data.CSRF = sess.CSRF
 	}
 	s.render(c, http.StatusOK, "landing", data)
+}
+
+func (s *Server) handleDocs(c *gin.Context) {
+	data := pageData{
+		Title:  "Dokumentasi",
+		IsDocs: true,
+	}
+	if user, sess, ok := s.lookupSession(c.Request); ok {
+		data.User = &user
+		data.CSRF = sess.CSRF
+	}
+	s.render(c, http.StatusOK, "docs", data)
 }
 
 func (s *Server) whatsappURL() string {
