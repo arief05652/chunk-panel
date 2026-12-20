@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"io"
 	"os"
 	"path/filepath"
 	"strconv"
@@ -301,6 +302,109 @@ func (m *Manager) RemoveSiteServices(ctx context.Context, username, label string
 		}
 	}
 	return nil
+}
+
+func (m *Manager) validateSitePHP(username, version string) error {
+	if err := validate.Username(username); err != nil {
+		return err
+	}
+	if version != "" && !validRuntimeVersion(version) {
+		return fmt.Errorf("versi PHP tidak valid: %q", version)
+	}
+	return nil
+}
+
+// SitePHPStatus mengembalikan status service PHP-FPM user untuk versi PHP situs.
+func (m *Manager) SitePHPStatus(ctx context.Context, username, version string) (string, error) {
+	if err := m.validateSitePHP(username, version); err != nil {
+		return "", err
+	}
+	out, err := m.runner.Run(ctx, "systemctl", "show", PHPUnitName(username, version), "-p", "ActiveState", "--value", "--no-pager")
+	if err != nil {
+		return "", fmt.Errorf("status PHP-FPM %s: %w", username, err)
+	}
+	status := strings.TrimSpace(out)
+	if _, value, ok := strings.Cut(status, "ActiveState="); ok {
+		status = strings.TrimSpace(value)
+	}
+	if status == "" {
+		return "unknown", nil
+	}
+	return status, nil
+}
+
+// StopSitePHP menghentikan service PHP-FPM user untuk versi PHP situs.
+func (m *Manager) StopSitePHP(ctx context.Context, username, version string) error {
+	if err := m.validateSitePHP(username, version); err != nil {
+		return err
+	}
+	if _, err := m.runner.Run(ctx, "systemctl", "stop", PHPUnitName(username, version)); err != nil {
+		return fmt.Errorf("stop PHP-FPM %s: %w", username, err)
+	}
+	return nil
+}
+
+// RestartSitePHP me-restart service PHP-FPM user untuk versi PHP situs.
+func (m *Manager) RestartSitePHP(ctx context.Context, username, version string) error {
+	if err := m.validateSitePHP(username, version); err != nil {
+		return err
+	}
+	if _, err := m.runner.Run(ctx, "systemctl", "restart", PHPUnitName(username, version)); err != nil {
+		return fmt.Errorf("restart PHP-FPM %s: %w", username, err)
+	}
+	return nil
+}
+
+func tailLogFile(path string, maxBytes int64) (string, error) {
+	f, err := os.Open(path)
+	if err != nil {
+		return "", err
+	}
+	defer f.Close()
+	info, err := f.Stat()
+	if err != nil {
+		return "", err
+	}
+	if info.Size() > maxBytes {
+		if _, err := f.Seek(info.Size()-maxBytes, io.SeekStart); err != nil {
+			return "", err
+		}
+	}
+	data, err := io.ReadAll(io.LimitReader(f, maxBytes))
+	if err != nil {
+		return "", err
+	}
+	return strings.TrimSpace(string(data)), nil
+}
+
+// SitePHPLogs membaca log PHP-FPM dari journal dan file .php-logs/fpm.log.
+func (m *Manager) SitePHPLogs(ctx context.Context, username, version string, lines int) (string, error) {
+	if err := m.validateSitePHP(username, version); err != nil {
+		return "", err
+	}
+	if lines <= 0 {
+		lines = 100
+	}
+	if lines > 500 {
+		lines = 500
+	}
+	unit := PHPUnitName(username, version)
+	out, journalErr := m.runner.Run(ctx, "journalctl", "-u", unit, "-n", strconv.Itoa(lines), "--no-pager")
+	var sections []string
+	if journalErr == nil && strings.TrimSpace(out) != "" {
+		sections = append(sections, "== journalctl "+unit+" ==\n"+strings.TrimSpace(out))
+	}
+	logPath := filepath.Join(m.HomeDir(username), ".php-logs", "fpm.log")
+	if data, err := tailLogFile(logPath, 64<<10); err == nil && data != "" {
+		sections = append(sections, "== .php-logs/fpm.log ==\n"+data)
+	}
+	if len(sections) == 0 {
+		if journalErr != nil {
+			return "", fmt.Errorf("baca log PHP-FPM %s: %w", username, journalErr)
+		}
+		return "", nil
+	}
+	return strings.Join(sections, "\n\n"), nil
 }
 
 func (m *Manager) SiteServiceLogs(ctx context.Context, username, label, kind string, lines int) (string, error) {

@@ -85,6 +85,10 @@ type fakeHosting struct {
 	siteServices      []string
 	siteRemoved       []string
 	siteLogs          map[string]string
+	sitePHPStatus     string
+	sitePHPStopped    []string
+	sitePHPRestarted  []string
+	sitePHPLog        string
 	failSiteAction    error
 }
 
@@ -415,6 +419,38 @@ func (f *fakeHosting) SiteServiceLogs(_ context.Context, username, label, kind s
 		return f.siteLogs[username+"/"+label+"/"+kind], nil
 	}
 	return "", nil
+}
+
+func (f *fakeHosting) SitePHPStatus(_ context.Context, _, _ string) (string, error) {
+	if f.sitePHPStatus != "" {
+		return f.sitePHPStatus, nil
+	}
+	return "active", nil
+}
+
+func (f *fakeHosting) StopSitePHP(_ context.Context, username, version string) error {
+	if f.failSiteAction != nil {
+		return f.failSiteAction
+	}
+	f.sitePHPStopped = append(f.sitePHPStopped, username+":"+version)
+	f.sitePHPStatus = "inactive"
+	return nil
+}
+
+func (f *fakeHosting) RestartSitePHP(_ context.Context, username, version string) error {
+	if f.failSiteAction != nil {
+		return f.failSiteAction
+	}
+	f.sitePHPRestarted = append(f.sitePHPRestarted, username+":"+version)
+	f.sitePHPStatus = "active"
+	return nil
+}
+
+func (f *fakeHosting) SitePHPLogs(_ context.Context, _, _ string, _ int) (string, error) {
+	if f.failSiteAction != nil {
+		return "", f.failSiteAction
+	}
+	return f.sitePHPLog, nil
 }
 
 func newTestEnv(t *testing.T) testEnv {

@@ -22,6 +22,35 @@
     </div>
   </section>
 
+  {{if .IsPHP}}
+  <section class="panel-card p-4 sm:p-6">
+    <div class="flex flex-wrap items-start justify-between gap-3">
+      <div>
+        <h3 class="text-base font-semibold text-panel-text">Kontrol Layanan PHP</h3>
+        <p class="mt-1 max-w-3xl text-sm text-panel-muted">Service PHP-FPM PHP {{.Site.PHPVersion}} untuk user ini. Stop/restart berlaku untuk semua situs PHP Anda yang memakai versi PHP ini.</p>
+      </div>
+      <span class="panel-badge {{if .PHPActive}}panel-badge-green{{else}}panel-badge-slate{{end}}">
+        {{if .PHPActive}}Aktif{{else if eq .PHPStatus "failed"}}Gagal{{else if eq .PHPStatus "inactive"}}Berhenti{{else}}Tidak diketahui{{end}}
+      </span>
+    </div>
+    <div class="mt-4 flex flex-wrap gap-2">
+      <form method="post" action="/sites/control" class="inline-flex">
+        <input type="hidden" name="csrf_token" value="{{$.CSRF}}">
+        <input type="hidden" name="id" value="{{.Site.ID}}">
+        <input type="hidden" name="action" value="stop">
+        <button class="panel-btn-secondary px-3 py-1.5" type="submit">Stop</button>
+      </form>
+      <form method="post" action="/sites/control" class="inline-flex">
+        <input type="hidden" name="csrf_token" value="{{$.CSRF}}">
+        <input type="hidden" name="id" value="{{.Site.ID}}">
+        <input type="hidden" name="action" value="restart">
+        <button class="panel-btn-secondary px-3 py-1.5" type="submit">Restart</button>
+      </form>
+      <a class="panel-btn-secondary px-3 py-1.5" href="/sites/detail?id={{.Site.ID}}&log=php">Log</a>
+    </div>
+  </section>
+  {{end}}
+
   {{if .Job}}
   <section class="panel-card p-4 sm:p-6" data-site-job="{{.Site.ID}}" data-running="{{.Job.Running}}">
     <div class="flex flex-wrap items-center justify-between gap-2">
@@ -154,13 +183,22 @@
   </section>
   {{end}}
 
-  {{if .Logs}}
+  {{if .LogKind}}
   <section class="panel-card p-4 sm:p-6">
     <div class="flex flex-wrap items-center justify-between gap-2">
-      <h3 class="text-base font-semibold text-panel-text">Log {{if eq .LogKind "queue"}}Queue{{else}}Scheduler{{end}}</h3>
+      <h3 class="text-base font-semibold text-panel-text">Log {{if eq .LogKind "queue"}}Queue{{else if eq .LogKind "scheduler"}}Scheduler{{else}}Situs{{end}}</h3>
       <a class="panel-btn-secondary px-3 py-1.5" href="/sites/detail?id={{.Site.ID}}">Tutup Log</a>
     </div>
-    <pre class="mt-3 max-h-96 overflow-auto whitespace-pre-wrap break-all rounded-lg bg-slate-950 p-3 text-xs leading-relaxed text-slate-100">{{.Logs}}</pre>
+    {{if eq .LogKind "php"}}
+    <h4 class="mt-4 text-sm font-semibold text-panel-text">Log PHP-FPM (PHP {{.Site.PHPVersion}})</h4>
+    <pre class="mt-2 max-h-80 overflow-auto whitespace-pre-wrap break-all rounded-lg bg-slate-950 p-3 text-xs leading-relaxed text-slate-100">{{if .Logs}}{{.Logs}}{{else}}Belum ada log PHP-FPM.{{end}}</pre>
+    {{if .IsLaravel}}
+    <h4 class="mt-4 text-sm font-semibold text-panel-text">Log Laravel (storage/logs/laravel.log)</h4>
+    <pre class="mt-2 max-h-80 overflow-auto whitespace-pre-wrap break-all rounded-lg bg-slate-950 p-3 text-xs leading-relaxed text-slate-100">{{if .LaravelLogs}}{{.LaravelLogs}}{{else}}Belum ada log Laravel.{{end}}</pre>
+    {{end}}
+    {{else}}
+    <pre class="mt-3 max-h-96 overflow-auto whitespace-pre-wrap break-all rounded-lg bg-slate-950 p-3 text-xs leading-relaxed text-slate-100">{{if .Logs}}{{.Logs}}{{else}}Belum ada log.{{end}}</pre>
+    {{end}}
   </section>
   {{end}}
   {{end}}

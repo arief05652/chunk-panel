@@ -91,6 +91,50 @@ func TestInstallSiteDependenciesRejectsVendorFile(t *testing.T) {
 	}
 }
 
+func TestSitePHPControlsAndLogs(t *testing.T) {
+	root := t.TempDir()
+	runner := &fakeRunner{showOutput: "active\n", journalOutput: "journal php line"}
+	m := NewManager(root, runner)
+	logDir := filepath.Join(root, "alice", ".php-logs")
+	if err := os.MkdirAll(logDir, 0o755); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join(logDir, "fpm.log"), []byte("fpm error line\n"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	ctx := context.Background()
+	status, err := m.SitePHPStatus(ctx, "alice", "8.3")
+	if err != nil || status != "active" {
+		t.Fatalf("SitePHPStatus = %q, %v", status, err)
+	}
+	if err := m.StopSitePHP(ctx, "alice", "8.3"); err != nil {
+		t.Fatalf("StopSitePHP: %v", err)
+	}
+	if err := m.RestartSitePHP(ctx, "alice", "8.3"); err != nil {
+		t.Fatalf("RestartSitePHP: %v", err)
+	}
+	logs, err := m.SitePHPLogs(ctx, "alice", "8.3", 100)
+	if err != nil {
+		t.Fatalf("SitePHPLogs: %v", err)
+	}
+	joined := strings.Join(runner.calls, "\n")
+	for _, want := range []string{
+		"systemctl show hosting-php-alice-8.3.service",
+		"systemctl stop hosting-php-alice-8.3.service",
+		"systemctl restart hosting-php-alice-8.3.service",
+		"journalctl -u hosting-php-alice-8.3.service",
+	} {
+		if !strings.Contains(joined, want) {
+			t.Errorf("runner tidak memuat %q:\n%s", want, joined)
+		}
+	}
+	for _, want := range []string{"journal php line", "fpm error line"} {
+		if !strings.Contains(logs, want) {
+			t.Errorf("log PHP tidak memuat %q: %s", want, logs)
+		}
+	}
+}
+
 func TestPrepareSiteCommands(t *testing.T) {
 	root := t.TempDir()
 	runner := &fakeRunner{}

@@ -110,6 +110,18 @@ func (f *fixtureHosting) SiteServiceLogs(context.Context, string, string, string
 	return "", nil
 }
 
+func (f *fixtureHosting) SitePHPStatus(context.Context, string, string) (string, error) {
+	return "active", nil
+}
+
+func (f *fixtureHosting) StopSitePHP(context.Context, string, string) error { return nil }
+
+func (f *fixtureHosting) RestartSitePHP(context.Context, string, string) error { return nil }
+
+func (f *fixtureHosting) SitePHPLogs(context.Context, string, string, int) (string, error) {
+	return "php-fpm log siap", nil
+}
+
 func writeZip(path string, entries map[string]string) error {
 	f, err := os.Create(path)
 	if err != nil {
@@ -176,6 +188,12 @@ func main() {
 		log.Fatal(err)
 	}
 	if err := os.WriteFile(filepath.Join(siteDir, "public", "index.php"), []byte("<?php echo 'ok';"), 0o644); err != nil {
+		log.Fatal(err)
+	}
+	if err := os.MkdirAll(filepath.Join(siteDir, "storage", "logs"), 0o755); err != nil {
+		log.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join(siteDir, "storage", "logs", "laravel.log"), []byte("[2026] laravel fixture log\n"), 0o644); err != nil {
 		log.Fatal(err)
 	}
 	if err := os.WriteFile(filepath.Join(siteDir, "vendor"), []byte("stray file"), 0o644); err != nil {

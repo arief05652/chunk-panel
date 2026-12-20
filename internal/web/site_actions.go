@@ -3,8 +3,10 @@ package web
 import (
 	"context"
 	"errors"
+	"io"
 	"log"
 	"net/http"
+	"os"
 	"strconv"
 	"strings"
 	"time"
@@ -24,6 +26,10 @@ type siteHosting interface {
 	ApplySiteServices(ctx context.Context, username, label, phpVersion string, queue, scheduler bool) error
 	RemoveSiteServices(ctx context.Context, username, label string) error
 	SiteServiceLogs(ctx context.Context, username, label, kind string, lines int) (string, error)
+	SitePHPStatus(ctx context.Context, username, phpVersion string) (string, error)
+	StopSitePHP(ctx context.Context, username, phpVersion string) error
+	RestartSitePHP(ctx context.Context, username, phpVersion string) error
+	SitePHPLogs(ctx context.Context, username, phpVersion string, lines int) (string, error)
 }
 
 type siteDetailView struct {
@@ -35,9 +41,12 @@ type siteDetailView struct {
 	IsPHP          bool
 	IsLaravel      bool
 	CanPrepare     bool
+	PHPActive      bool
+	PHPStatus      string
 	Job            *appDepsView
 	LogKind        string
 	Logs           string
+	LaravelLogs    string
 }
 
 func (s *Server) siteJobSnapshot(id int64) *appDepsView {
@@ -112,19 +121,52 @@ func (s *Server) renderSiteDetail(c *gin.Context, user store.User, sess store.Se
 		CanPrepare:     site.Framework == "laravel" || site.Framework == "codeigniter4" || site.Framework == "codeigniter3",
 		Job:            s.siteJobSnapshot(site.ID),
 	}
-	if logKind := c.Query("log"); logKind == "queue" || logKind == "scheduler" {
+	if site.Type == "php" {
+		if h, ok := s.hosting.(siteHosting); ok {
+			status, err := h.SitePHPStatus(c.Request.Context(), user.Username, site.PHPVersion)
+			if err != nil {
+				log.Printf("status PHP situs %s: %v", site.Label, err)
+				status = "unknown"
+			}
+			view.PHPStatus = status
+			view.PHPActive = status == "active"
+		}
+	}
+	if logKind := c.Query("log"); logKind == "queue" || logKind == "scheduler" || logKind == "php" {
 		view.LogKind = logKind
 		if h, ok := s.hosting.(siteHosting); ok {
-			logs, err := h.SiteServiceLogs(c.Request.Context(), user.Username, site.Label, logKind, 120)
+			var logs string
+			var err error
+			if logKind == "php" {
+				logs, err = h.SitePHPLogs(c.Request.Context(), user.Username, site.PHPVersion, 100)
+			} else {
+				logs, err = h.SiteServiceLogs(c.Request.Context(), user.Username, site.Label, logKind, 120)
+			}
 			if err != nil {
 				view.Logs = "Gagal membaca log: " + err.Error()
 			} else {
 				view.Logs = logs
 			}
 		}
+		if logKind == "php" && site.Framework == "laravel" {
+			laravelLogs, err := s.readLaravelLog(user, site, 100)
+			if err != nil {
+				view.LaravelLogs = "Gagal membaca log Laravel: " + err.Error()
+			} else {
+				view.LaravelLogs = laravelLogs
+			}
+		}
 	}
 	if c.Query("job") == "started" {
 		notice = "Perintah dijalankan di background. Status akan diperbarui otomatis."
+	}
+	if notice == "" {
+		switch c.Query("control") {
+		case "stopped":
+			notice = "Layanan PHP dihentikan."
+		case "restarted":
+			notice = "Layanan PHP di-restart."
+		}
 	}
 	s.render(c, status, "site_detail", pageData{
 		Title:      "Kelola " + site.Label,
@@ -284,6 +326,83 @@ func (s *Server) handleSiteServices(c *gin.Context, user store.User, sess store.
 		return
 	}
 	c.Redirect(http.StatusSeeOther, "/sites/detail?id="+strconv.FormatInt(site.ID, 10)+"&services=1")
+}
+
+func (s *Server) handleSiteControl(c *gin.Context, user store.User, sess store.Session) {
+	if !s.parsePostForm(c) || !s.checkSessionCSRF(c, sess) {
+		return
+	}
+	id, err := strconv.ParseInt(strings.TrimSpace(c.Request.PostFormValue("id")), 10, 64)
+	if err != nil || id <= 0 {
+		c.String(http.StatusBadRequest, "ID situs tidak valid.")
+		return
+	}
+	site, ok := s.siteForRequest(c, user, id)
+	if !ok {
+		return
+	}
+	if site.Type != "php" {
+		s.renderSiteDetail(c, user, sess, http.StatusBadRequest, site, "Kontrol layanan hanya untuk situs PHP.", "")
+		return
+	}
+	h, ok := s.hosting.(siteHosting)
+	if !ok {
+		s.renderSiteDetail(c, user, sess, http.StatusInternalServerError, site, "Fitur kontrol situs tidak tersedia.", "")
+		return
+	}
+	action := strings.ToLower(strings.TrimSpace(c.Request.PostFormValue("action")))
+	var controlErr error
+	switch action {
+	case "stop":
+		controlErr = h.StopSitePHP(c.Request.Context(), user.Username, site.PHPVersion)
+	case "restart":
+		controlErr = h.RestartSitePHP(c.Request.Context(), user.Username, site.PHPVersion)
+	default:
+		s.renderSiteDetail(c, user, sess, http.StatusBadRequest, site, "Aksi layanan situs tidak dikenal.", "")
+		return
+	}
+	if controlErr != nil {
+		log.Printf("%s PHP situs %s/%s: %v", action, user.Username, site.Label, controlErr)
+		label := map[string]string{"stop": "menghentikan", "restart": "me-restart"}[action]
+		s.renderSiteDetail(c, user, sess, http.StatusInternalServerError, site, "Gagal "+label+" layanan PHP: "+controlErr.Error(), "")
+		return
+	}
+	status := map[string]string{"stop": "stopped", "restart": "restarted"}[action]
+	c.Redirect(http.StatusSeeOther, "/sites/detail?id="+strconv.FormatInt(site.ID, 10)+"&control="+status)
+}
+
+func (s *Server) readLaravelLog(user store.User, site store.Site, maxLines int) (string, error) {
+	f, err := s.files.OpenRead(user.Username, "sites/"+site.Label+"/storage/logs/laravel.log")
+	if err != nil {
+		if os.IsNotExist(err) {
+			return "", nil
+		}
+		return "", err
+	}
+	defer f.Close()
+	info, err := f.Stat()
+	if err != nil {
+		return "", err
+	}
+	const maxBytes int64 = 64 << 10
+	if info.Size() > maxBytes {
+		if _, err := f.Seek(info.Size()-maxBytes, io.SeekStart); err != nil {
+			return "", err
+		}
+	}
+	data, err := io.ReadAll(io.LimitReader(f, maxBytes))
+	if err != nil {
+		return "", err
+	}
+	text := strings.TrimRight(string(data), "\n")
+	if text == "" {
+		return "", nil
+	}
+	lines := strings.Split(text, "\n")
+	if maxLines > 0 && len(lines) > maxLines {
+		lines = lines[len(lines)-maxLines:]
+	}
+	return strings.Join(lines, "\n"), nil
 }
 
 func (s *Server) handleSiteJobStatus(c *gin.Context, user store.User, _ store.Session) {

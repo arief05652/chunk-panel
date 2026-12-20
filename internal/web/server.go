@@ -434,6 +434,7 @@ func NewWithFiles(cfg config.Config, st *store.Store, hosting HostingManager, fm
 	engine.GET("/sites/detail", s.withUser(s.handleSiteDetail))
 	engine.POST("/sites/action", s.withUser(s.handleSiteAction))
 	engine.POST("/sites/services", s.withUser(s.handleSiteServices))
+	engine.POST("/sites/control", s.withUser(s.handleSiteControl))
 	engine.GET("/sites/jobs/status", s.withUser(s.handleSiteJobStatus))
 	engine.GET("/apps", s.withUser(s.handleApps))
 	engine.POST("/apps", s.withUser(s.handleAppCreate))
