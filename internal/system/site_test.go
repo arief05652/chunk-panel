@@ -56,6 +56,41 @@ func TestRunSiteCommandAndComposerInstall(t *testing.T) {
 	}
 }
 
+func TestInstallSiteDependenciesRejectsVendorFile(t *testing.T) {
+	root := t.TempDir()
+	runner := &fakeRunner{}
+	m := NewManager(root, runner)
+	m.configDir = t.TempDir()
+	m.phpCLIBinaries = func() map[string]string { return map[string]string{"8.3": "/usr/bin/php8.3"} }
+	siteDir := filepath.Join(root, "alice", "sites", "blog")
+	if err := os.MkdirAll(siteDir, 0o755); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join(siteDir, "composer.json"), []byte("{}"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	vendorPath := filepath.Join(siteDir, "vendor")
+	if err := os.WriteFile(vendorPath, []byte("stray"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	_, err := m.InstallSiteDependencies(context.Background(), "alice", "blog", "8.3")
+	if err == nil || !strings.Contains(err.Error(), "vendor ada tetapi bukan folder") {
+		t.Fatalf("vendor file harus ditolak dengan pesan jelas, dapat: %v", err)
+	}
+	if len(runner.calls) != 0 {
+		t.Fatalf("composer tidak boleh dijalankan saat vendor file ada: %v", runner.calls)
+	}
+	if err := os.Remove(vendorPath); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.Mkdir(vendorPath, 0o755); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := m.InstallSiteDependencies(context.Background(), "alice", "blog", "8.3"); err != nil {
+		t.Fatalf("vendor folder harus diterima: %v", err)
+	}
+}
+
 func TestPrepareSiteCommands(t *testing.T) {
 	root := t.TempDir()
 	runner := &fakeRunner{}

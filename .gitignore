@@ -17,6 +17,8 @@ node_modules/
 coverage.out
 *.test
 *.log
+test-results/
+playwright-report/
 .DS_Store
 .idea/
 .vscode/

@@ -374,6 +374,19 @@ bash -n install.sh run-local.sh
 bash tests/installer_test.sh
 ```
 
+Test browser Playwright (fixture lokal, tanpa root):
+
+```bash
+npx playwright install chromium
+npm run test:e2e
+```
+
+Mode live opsional (kredensial lewat environment variable):
+
+```bash
+E2E_BASE_URL=https://panel.chunk.my.id E2E_USERNAME=alice E2E_PASSWORD='...' E2E_SITE_ID=1 npm run test:e2e
+```
+
 Saat ini `go test ./...` mencakup 147 test di 13 paket dan `bash tests/installer_test.sh` mencakup 73 test. Preflight installer di server (tidak mengubah sistem):
 
 ```bash
