@@ -6,6 +6,7 @@ import (
 	"path/filepath"
 	"strings"
 	"testing"
+	"time"
 )
 
 func TestRunSiteCommandAndComposerInstall(t *testing.T) {
@@ -113,7 +114,7 @@ func TestSitePHPControlsAndLogs(t *testing.T) {
 	if err := m.RestartSitePHP(ctx, "alice", "8.3"); err != nil {
 		t.Fatalf("RestartSitePHP: %v", err)
 	}
-	logs, err := m.SitePHPLogs(ctx, "alice", "8.3", 100)
+	logs, err := m.SitePHPLogs(ctx, "alice", "8.3", 100, time.Time{}, 0)
 	if err != nil {
 		t.Fatalf("SitePHPLogs: %v", err)
 	}
@@ -207,7 +208,7 @@ func TestApplySiteServicesQueueSchedulerAndCleanup(t *testing.T) {
 			t.Errorf("runner tidak memanggil %q:\n%s", want, joined)
 		}
 	}
-	if _, err := m.SiteServiceLogs(ctx, "alice", "blog", "queue", 50); err != nil {
+	if _, err := m.SiteServiceLogs(ctx, "alice", "blog", "queue", 50, time.Time{}); err != nil {
 		t.Fatalf("SiteServiceLogs: %v", err)
 	}
 	if err := m.ApplySiteServices(ctx, "alice", "blog", "8.3", false, false); err != nil {

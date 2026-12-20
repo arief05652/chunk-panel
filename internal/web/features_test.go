@@ -11,7 +11,6 @@ import (
 	"strconv"
 	"strings"
 	"testing"
-	"time"
 
 	"github.com/arief05652/chunk-panel/internal/store"
 )
@@ -115,19 +114,7 @@ func TestSubdomainCheckEndpoint(t *testing.T) {
 	}
 }
 
-func exchangeSSO(env testEnv, token, secret string) *httptest.ResponseRecorder {
-	req := httptest.NewRequest(http.MethodPost, "/internal/sso/exchange", strings.NewReader(url.Values{"token": {token}}.Encode()))
-	req.Host = "panel.chunk.my.id"
-	req.Header.Set("Content-Type", "application/x-www-form-urlencoded")
-	if secret != "" {
-		req.Header.Set("X-Panel-SSO", secret)
-	}
-	rec := httptest.NewRecorder()
-	env.handler.ServeHTTP(rec, req)
-	return rec
-}
-
-func TestDatabaseLifecycleQuotaAndSSO(t *testing.T) {
+func TestDatabaseLifecycleQuotaAndPHPMYAdmin(t *testing.T) {
 	env := newTestEnv(t)
 	createSiteUser(t, env, "alice")
 	h := env.handler
@@ -189,54 +176,16 @@ func TestDatabaseLifecycleQuotaAndSSO(t *testing.T) {
 	}
 
 	rec = doRequest(h, http.MethodPost, "/databases/phpmyadmin", url.Values{"csrf_token": {csrf}}, []*http.Cookie{aliceCookie})
-	if rec.Code != http.StatusSeeOther {
-		t.Fatalf("buka phpMyAdmin = %d", rec.Code)
+	if rec.Code != http.StatusSeeOther || rec.Header().Get("Location") != "https://db.chunk.my.id" {
+		t.Fatalf("buka phpMyAdmin harus ke halaman login manual = %d %q", rec.Code, rec.Header().Get("Location"))
 	}
-	location := rec.Header().Get("Location")
-	if !strings.HasPrefix(location, "https://db.chunk.my.id/chunk-signon.php?token=") {
-		t.Fatalf("redirect phpMyAdmin salah: %q", location)
+	if strings.Contains(rec.Header().Get("Location"), "token") || strings.Contains(rec.Header().Get("Location"), "chunk-signon") {
+		t.Fatalf("redirect phpMyAdmin tidak boleh membawa token: %q", rec.Header().Get("Location"))
 	}
-	parsed, err := url.Parse(location)
-	if err != nil {
-		t.Fatal(err)
+	rec = doRequest(h, http.MethodGet, "/databases", nil, []*http.Cookie{aliceCookie})
+	if !strings.Contains(rec.Body.String(), "Login manual di phpMyAdmin") || strings.Contains(rec.Body.String(), "Login otomatis") {
+		t.Fatal("halaman database harus menjelaskan login manual phpMyAdmin")
 	}
-	token := parsed.Query().Get("token")
-	if token == "" {
-		t.Fatal("token SSO kosong")
-	}
-
-	if rec = exchangeSSO(env, token, "salah"); rec.Code != http.StatusUnauthorized {
-		t.Fatalf("SSO secret salah = %d", rec.Code)
-	}
-	rec = exchangeSSO(env, token, env.server.ssoSecret)
-	if rec.Code != http.StatusOK {
-		t.Fatalf("exchange SSO = %d %s", rec.Code, rec.Body.String())
-	}
-	var creds struct {
-		Username string `json:"username"`
-		Password string `json:"password"`
-	}
-	if err := json.Unmarshal(rec.Body.Bytes(), &creds); err != nil {
-		t.Fatal(err)
-	}
-	if creds.Username != "cp_alice" || creds.Password != newPassword {
-		t.Fatalf("kredensial SSO salah: %+v", creds)
-	}
-	if rec = exchangeSSO(env, token, env.server.ssoSecret); rec.Code != http.StatusUnauthorized {
-		t.Fatalf("token SSO harus sekali pakai, dapat %d", rec.Code)
-	}
-
-	// Token kedaluwarsa.
-	rec = doRequest(h, http.MethodPost, "/databases/phpmyadmin", url.Values{"csrf_token": {csrf}}, []*http.Cookie{aliceCookie})
-	expiredToken := ""
-	if parsed, err = url.Parse(rec.Header().Get("Location")); err == nil {
-		expiredToken = parsed.Query().Get("token")
-	}
-	env.server.now = func() time.Time { return time.Now().Add(2 * time.Minute) }
-	if rec = exchangeSSO(env, expiredToken, env.server.ssoSecret); rec.Code != http.StatusUnauthorized {
-		t.Fatalf("token kedaluwarsa harus ditolak, dapat %d", rec.Code)
-	}
-	env.server.now = time.Now
 
 	// Hapus database.
 	rec = doRequest(h, http.MethodPost, "/databases/delete", url.Values{
@@ -251,19 +200,6 @@ func TestDatabaseLifecycleQuotaAndSSO(t *testing.T) {
 	}
 	if count, _ := env.store.CountDatabasesByUser(context.Background(), alice.ID); count != 0 {
 		t.Fatalf("record database masih ada: %d", count)
-	}
-
-	// User disabled ditolak saat exchange.
-	rec = doRequest(h, http.MethodPost, "/databases/phpmyadmin", url.Values{"csrf_token": {csrf}}, []*http.Cookie{aliceCookie})
-	disabledToken := ""
-	if parsed, err = url.Parse(rec.Header().Get("Location")); err == nil {
-		disabledToken = parsed.Query().Get("token")
-	}
-	if err := env.store.SetDisabled(context.Background(), "alice", true); err != nil {
-		t.Fatal(err)
-	}
-	if rec = exchangeSSO(env, disabledToken, env.server.ssoSecret); rec.Code != http.StatusUnauthorized {
-		t.Fatalf("SSO user disabled = %d, mau 401", rec.Code)
 	}
 }
 

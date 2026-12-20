@@ -44,7 +44,6 @@ const (
 	defaultMaxDatabases  = 1
 	defaultMaxSubdomains = 5
 	defaultMaxTasks      = 512
-	ssoTokenTTL          = 60 * time.Second
 	phpMyAdminHostPrefix = "db."
 )
 
@@ -103,9 +102,6 @@ type Server struct {
 	phpSocket        func(username, version string) string
 	loginLimiter     *loginLimiter
 	dbKey            []byte
-	ssoSecret        string
-	ssoMu            sync.Mutex
-	ssoTokens        map[string]ssoToken
 	now              func() time.Time
 	phpMyAdminRoot   string
 	phpMyAdminSocket string
@@ -117,11 +113,8 @@ type Server struct {
 	appDeps          map[int64]*appDepsJob
 	siteJobsMu       sync.Mutex
 	siteJobs         map[int64]*appDepsJob
-}
-
-type ssoToken struct {
-	UserID  int64
-	Expires time.Time
+	siteLogMu        sync.Mutex
+	siteLogMarks     map[string]siteLogMark
 }
 
 type loginEntry struct {
@@ -374,10 +367,6 @@ func NewWithFiles(cfg config.Config, st *store.Store, hosting HostingManager, fm
 	if err != nil {
 		return nil, fmt.Errorf("muat key database: %w", err)
 	}
-	ssoSecret, err := secret.LoadOrCreateSecret(cfg.SSOKeyPath)
-	if err != nil {
-		return nil, fmt.Errorf("muat secret SSO: %w", err)
-	}
 	assetVersion, err := staticAssetVersion(staticFS)
 	if err != nil {
 		return nil, fmt.Errorf("hash static asset: %w", err)
@@ -399,8 +388,6 @@ func NewWithFiles(cfg config.Config, st *store.Store, hosting HostingManager, fm
 		phpSocket:        func(username, version string) string { return system.PHPSocketPath(username, version) },
 		loginLimiter:     newLoginLimiter(),
 		dbKey:            dbKey,
-		ssoSecret:        ssoSecret,
-		ssoTokens:        map[string]ssoToken{},
 		now:              time.Now,
 		phpMyAdminRoot:   cfg.PHPMYAdminRoot,
 		phpMyAdminSocket: cfg.PHPMYAdminSocket,
@@ -435,6 +422,7 @@ func NewWithFiles(cfg config.Config, st *store.Store, hosting HostingManager, fm
 	engine.POST("/sites/action", s.withUser(s.handleSiteAction))
 	engine.POST("/sites/services", s.withUser(s.handleSiteServices))
 	engine.POST("/sites/control", s.withUser(s.handleSiteControl))
+	engine.POST("/sites/log/close", s.withUser(s.handleSiteLogClose))
 	engine.GET("/sites/jobs/status", s.withUser(s.handleSiteJobStatus))
 	engine.GET("/apps", s.withUser(s.handleApps))
 	engine.POST("/apps", s.withUser(s.handleAppCreate))
@@ -461,7 +449,6 @@ func NewWithFiles(cfg config.Config, st *store.Store, hosting HostingManager, fm
 	engine.POST("/databases/delete", s.withUser(s.handleDatabaseDelete))
 	engine.POST("/databases/password", s.withUser(s.handleDatabasePassword))
 	engine.POST("/databases/phpmyadmin", s.withUser(s.handleDatabasePHPMYAdmin))
-	engine.POST("/internal/sso/exchange", s.handleSSOExchange)
 
 	engine.GET("/api/admin/usage", s.handleAdminAPIUsage)
 	engine.GET("/admin", s.withAdmin(s.handleAdminHome))
@@ -1366,7 +1353,6 @@ func (s *Server) handleAdminUserStatus(c *gin.Context, current store.User, sess 
 			c.String(http.StatusInternalServerError, "internal error")
 			return
 		}
-		s.invalidateSSOTokens(target.ID)
 		s.disconnectUserSFTP(target.Username)
 		if err := s.store.DeleteSessionsForUser(ctx, target.ID); err != nil {
 			log.Printf("hapus session user %s: %v", target.Username, err)
@@ -1440,7 +1426,6 @@ func (s *Server) handleAdminUserDelete(c *gin.Context, current store.User, sess 
 		c.String(http.StatusInternalServerError, "internal error")
 		return
 	}
-	s.invalidateSSOTokens(target.ID)
 	c.Redirect(http.StatusSeeOther, "/admin/users?deleted=1")
 }
 

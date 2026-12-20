@@ -9,6 +9,7 @@ import (
 	"path/filepath"
 	"strconv"
 	"strings"
+	"time"
 
 	"github.com/arief05652/chunk-panel/internal/validate"
 )
@@ -355,7 +356,7 @@ func (m *Manager) RestartSitePHP(ctx context.Context, username, version string) 
 	return nil
 }
 
-func tailLogFile(path string, maxBytes int64) (string, error) {
+func tailLogFileFrom(path string, offset, maxBytes int64) (string, error) {
 	f, err := os.Open(path)
 	if err != nil {
 		return "", err
@@ -365,8 +366,15 @@ func tailLogFile(path string, maxBytes int64) (string, error) {
 	if err != nil {
 		return "", err
 	}
-	if info.Size() > maxBytes {
-		if _, err := f.Seek(info.Size()-maxBytes, io.SeekStart); err != nil {
+	start := offset
+	if start < 0 || start > info.Size() {
+		start = 0
+	}
+	if info.Size()-start > maxBytes {
+		start = info.Size() - maxBytes
+	}
+	if start > 0 {
+		if _, err := f.Seek(start, io.SeekStart); err != nil {
 			return "", err
 		}
 	}
@@ -378,7 +386,8 @@ func tailLogFile(path string, maxBytes int64) (string, error) {
 }
 
 // SitePHPLogs membaca log PHP-FPM dari journal dan file .php-logs/fpm.log.
-func (m *Manager) SitePHPLogs(ctx context.Context, username, version string, lines int) (string, error) {
+// since dan fpmOffset dipakai untuk hanya menampilkan log baru setelah log ditutup.
+func (m *Manager) SitePHPLogs(ctx context.Context, username, version string, lines int, since time.Time, fpmOffset int64) (string, error) {
 	if err := m.validateSitePHP(username, version); err != nil {
 		return "", err
 	}
@@ -389,13 +398,17 @@ func (m *Manager) SitePHPLogs(ctx context.Context, username, version string, lin
 		lines = 500
 	}
 	unit := PHPUnitName(username, version)
-	out, journalErr := m.runner.Run(ctx, "journalctl", "-u", unit, "-n", strconv.Itoa(lines), "--no-pager")
+	args := []string{"-u", unit, "-n", strconv.Itoa(lines), "--no-pager"}
+	if !since.IsZero() {
+		args = append(args, "--since=@"+strconv.FormatInt(since.Unix(), 10))
+	}
+	out, journalErr := m.runner.Run(ctx, "journalctl", args...)
 	var sections []string
 	if journalErr == nil && strings.TrimSpace(out) != "" {
 		sections = append(sections, "== journalctl "+unit+" ==\n"+strings.TrimSpace(out))
 	}
 	logPath := filepath.Join(m.HomeDir(username), ".php-logs", "fpm.log")
-	if data, err := tailLogFile(logPath, 64<<10); err == nil && data != "" {
+	if data, err := tailLogFileFrom(logPath, fpmOffset, 64<<10); err == nil && data != "" {
 		sections = append(sections, "== .php-logs/fpm.log ==\n"+data)
 	}
 	if len(sections) == 0 {
@@ -407,7 +420,7 @@ func (m *Manager) SitePHPLogs(ctx context.Context, username, version string, lin
 	return strings.Join(sections, "\n\n"), nil
 }
 
-func (m *Manager) SiteServiceLogs(ctx context.Context, username, label, kind string, lines int) (string, error) {
+func (m *Manager) SiteServiceLogs(ctx context.Context, username, label, kind string, lines int, since time.Time) (string, error) {
 	if err := validate.Username(username); err != nil {
 		return "", err
 	}
@@ -424,7 +437,11 @@ func (m *Manager) SiteServiceLogs(ctx context.Context, username, label, kind str
 	if kind == "scheduler" {
 		unit = SiteSchedulerUnitName(username, label)
 	}
-	out, err := m.runner.Run(ctx, "journalctl", "-u", unit, "-n", strconv.Itoa(lines), "--no-pager")
+	args := []string{"-u", unit, "-n", strconv.Itoa(lines), "--no-pager"}
+	if !since.IsZero() {
+		args = append(args, "--since=@"+strconv.FormatInt(since.Unix(), 10))
+	}
+	out, err := m.runner.Run(ctx, "journalctl", args...)
 	if err != nil {
 		return "", fmt.Errorf("baca log layanan situs %s: %w", kind, err)
 	}

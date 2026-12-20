@@ -45,19 +45,16 @@
         </div>
       </dl>
       <div class="mt-4 flex flex-wrap items-center gap-2">
-        <form method="post" action="/databases/phpmyadmin">
-          <input type="hidden" name="csrf_token" value="{{.CSRF}}">
-          <button class="panel-btn-primary" type="submit">
-            <svg class="h-4 w-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true"><path stroke-linecap="round" stroke-linejoin="round" d="M13.5 6H5.25A2.25 2.25 0 0 0 3 8.25v10.5A2.25 2.25 0 0 0 5.25 21h10.5A2.25 2.25 0 0 0 18 18.75V10.5m-10.5 6L21 3m0 0h-5.25M21 3v5.25"/></svg>
-            Buka phpMyAdmin
-          </button>
-        </form>
+        <a class="panel-btn-primary" href="{{.PHPMYAdminURL}}" target="_blank" rel="noopener">
+          <svg class="h-4 w-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true"><path stroke-linecap="round" stroke-linejoin="round" d="M13.5 6H5.25A2.25 2.25 0 0 0 3 8.25v10.5A2.25 2.25 0 0 0 5.25 21h10.5A2.25 2.25 0 0 0 18 18.75V10.5m-10.5 6L21 3m0 0h-5.25M21 3v5.25"/></svg>
+          Buka phpMyAdmin
+        </a>
         <form method="post" action="/databases/password" data-confirm="Reset password database? Semua sesi phpMyAdmin lama tidak bisa dipakai lagi.">
           <input type="hidden" name="csrf_token" value="{{.CSRF}}">
           <button class="panel-btn-secondary" type="submit">Reset Password</button>
         </form>
       </div>
-      <p class="mt-3 text-xs text-panel-muted">Login otomatis memakai token sekali pakai berlaku 60 detik. Alamat phpMyAdmin: <a class="font-medium text-panel-accent hover:underline" href="{{.PHPMYAdminURL}}" target="_blank" rel="noopener">{{.PHPMYAdminURL}}</a></p>
+      <p class="mt-3 text-xs text-panel-muted">Login manual di phpMyAdmin memakai username dan password di atas. Panel tidak menyimpan token login otomatis. Alamat phpMyAdmin: <a class="font-medium text-panel-accent hover:underline" href="{{.PHPMYAdminURL}}" target="_blank" rel="noopener">{{.PHPMYAdminURL}}</a></p>
     </section>
 
     <section class="panel-card p-4 sm:p-6">
