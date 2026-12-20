@@ -1252,7 +1252,7 @@ install_php_repo() {
 }
 
 install_php_packages() {
-  local packages=() version skipped=() installed_versions=""
+  local packages=() version skipped=() installed_versions="" ext
   install_php_repo
   for version in $PHP_VERSIONS; do
     if ! apt-cache show "php${version}-fpm" >/dev/null 2>&1; then
@@ -1264,15 +1264,29 @@ install_php_packages() {
       "php${version}-fpm" "php${version}-cli" "php${version}-mbstring"
       "php${version}-xml" "php${version}-curl" "php${version}-zip"
       "php${version}-gd" "php${version}-mysql" "php${version}-sqlite3"
-      "php${version}-intl" "php${version}-bcmath" "php${version}-opcache"
+      "php${version}-intl"
     )
+    for ext in bcmath opcache; do
+      if apt-cache show "php${version}-${ext}" >/dev/null 2>&1; then
+        packages+=("php${version}-${ext}")
+      else
+        check_warn "Package php${version}-${ext} tidak tersedia, dilewati"
+      fi
+    done
   done
   if ((${#skipped[@]} > 0)); then
     check_warn "Versi PHP tidak tersedia dari repo untuk distro ini, dilewati: ${skipped[*]}"
   fi
   if ((${#packages[@]} == 0)); then
     check_warn "Repo PHP tidak menyediakan versi yang diminta; memakai package PHP bawaan distro"
-    packages=(php-fpm php-cli php-mbstring php-xml php-curl php-zip php-gd php-mysql php-sqlite3 php-intl php-bcmath php-opcache)
+    packages=(php-fpm php-cli php-mbstring php-xml php-curl php-zip php-gd php-mysql php-sqlite3 php-intl)
+    for ext in bcmath opcache; do
+      if apt-cache show "php-${ext}" >/dev/null 2>&1; then
+        packages+=("php-${ext}")
+      else
+        check_warn "Package php-${ext} tidak tersedia, dilewati"
+      fi
+    done
     installed_versions=" distro"
   fi
   log "Memastikan package PHP-FPM${installed_versions} + ekstensi terpasang..."
