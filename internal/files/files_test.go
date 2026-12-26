@@ -480,3 +480,29 @@ func TestOpenWriteTruncateAndQuota(t *testing.T) {
 		t.Fatalf("Excl file ada err = %v", err)
 	}
 }
+
+func TestNonRegularFilesRejectedWithoutBlocking(t *testing.T) {
+	m, root := newTestManager(t)
+	if err := m.Mkdir("alice", "sites"); err != nil {
+		t.Fatal(err)
+	}
+	fifo := filepath.Join(root, "alice", "sites", "pipe")
+	if err := syscall.Mkfifo(fifo, 0o644); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := m.ReadText("alice", "sites/pipe"); !errors.Is(err, ErrNotRegular) {
+		t.Fatalf("ReadText FIFO err = %v", err)
+	}
+	if _, err := m.OpenRead("alice", "sites/pipe"); !errors.Is(err, ErrNotRegular) {
+		t.Fatalf("OpenRead FIFO err = %v", err)
+	}
+	if _, err := m.OpenWrite("alice", "sites/pipe", OpenFlags{Write: true}, 10); !errors.Is(err, ErrNotRegular) {
+		t.Fatalf("OpenWrite FIFO err = %v", err)
+	}
+	if err := m.Truncate("alice", "sites/pipe", 0, 10); !errors.Is(err, ErrNotRegular) {
+		t.Fatalf("Truncate FIFO err = %v", err)
+	}
+	if _, err := m.List("alice", "sites/pipe"); !errors.Is(err, ErrNotRegular) {
+		t.Fatalf("List FIFO err = %v", err)
+	}
+}

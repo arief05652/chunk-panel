@@ -32,11 +32,34 @@ var (
 	ErrInvalidName    = errors.New("nama tidak valid")
 	ErrNotDir         = errors.New("bukan direktori")
 	ErrIsDir          = errors.New("adalah direktori")
+	ErrNotRegular     = errors.New("bukan file biasa")
 	ErrTooLarge       = errors.New("file terlalu besar")
 	ErrTooManyEntries = errors.New("arsip zip terlalu banyak file")
 	ErrQuota          = errors.New("kuota disk penuh")
 	ErrBinary         = errors.New("file biner tidak bisa diedit")
 )
+
+// openNonBlocking membuka file biasa tanpa bisa menggantung pada FIFO/device.
+func openNonBlocking(root *os.Root, rel string, flag int, perm fs.FileMode) (*os.File, error) {
+	f, err := root.OpenFile(rel, flag|syscall.O_NONBLOCK, perm)
+	if err != nil {
+		return nil, err
+	}
+	info, err := f.Stat()
+	if err != nil {
+		f.Close()
+		return nil, err
+	}
+	if info.IsDir() {
+		f.Close()
+		return nil, ErrIsDir
+	}
+	if !info.Mode().IsRegular() {
+		f.Close()
+		return nil, ErrNotRegular
+	}
+	return f, nil
+}
 
 type OwnerFunc func(username string) (uid, gid int, err error)
 
@@ -74,6 +97,13 @@ type OpenFlags struct {
 	Read, Write, Append, Creat, Trunc, Excl bool
 }
 
+type usageCacheEntry struct {
+	bytes int64
+	at    time.Time
+}
+
+const usageCacheTTL = 2 * time.Second
+
 type Manager struct {
 	hostingRoot    string
 	owner          OwnerFunc
@@ -82,6 +112,8 @@ type Manager struct {
 	reservedMu     sync.Mutex
 	reserved       map[string]int64
 	extraUsage     func(username string) (int64, error)
+	usageMu        sync.Mutex
+	usageCache     map[string]usageCacheEntry
 }
 
 func NewManager(hostingRoot string, owner OwnerFunc) *Manager {
@@ -93,6 +125,7 @@ func NewManager(hostingRoot string, owner OwnerFunc) *Manager {
 		owner:          owner,
 		maxUploadBytes: MaxUploadBytes,
 		reserved:       map[string]int64{},
+		usageCache:     map[string]usageCacheEntry{},
 	}
 }
 
@@ -123,7 +156,7 @@ func (m *Manager) addReserved(username string, delta int64) {
 func (m *Manager) quotaSnapshot(root *os.Root, username string) (int64, int64, error) {
 	m.reservedMu.Lock()
 	defer m.reservedMu.Unlock()
-	usage, err := rootUsage(root)
+	usage, err := m.cachedRootUsage(root, username)
 	if err != nil {
 		return 0, 0, err
 	}
@@ -138,7 +171,35 @@ func (m *Manager) lock(username string) func() {
 	v, _ := m.locks.LoadOrStore(username, &sync.Mutex{})
 	mu := v.(*sync.Mutex)
 	mu.Lock()
-	return mu.Unlock
+	return func() {
+		m.invalidateUsage(username)
+		mu.Unlock()
+	}
+}
+
+// cachedRootUsage menyimpan hasil walk home sebentar; ditulis ulang setelah operasi Manager.
+// shortcut: tulisan langsung dari app PHP (di luar Manager) bisa terlihat basi maksimal usageCacheTTL.
+func (m *Manager) cachedRootUsage(root *os.Root, username string) (int64, error) {
+	m.usageMu.Lock()
+	entry, ok := m.usageCache[username]
+	m.usageMu.Unlock()
+	if ok && time.Since(entry.at) < usageCacheTTL {
+		return entry.bytes, nil
+	}
+	usage, err := rootUsage(root)
+	if err != nil {
+		return 0, err
+	}
+	m.usageMu.Lock()
+	m.usageCache[username] = usageCacheEntry{bytes: usage, at: time.Now()}
+	m.usageMu.Unlock()
+	return usage, nil
+}
+
+func (m *Manager) invalidateUsage(username string) {
+	m.usageMu.Lock()
+	delete(m.usageCache, username)
+	m.usageMu.Unlock()
 }
 
 func (m *Manager) homeDir(username string) (string, error) {
@@ -338,7 +399,10 @@ func (m *Manager) List(username, p string) ([]Entry, error) {
 	}
 	defer root.Close()
 
-	f, err := root.Open(rel)
+	if linfo, err := root.Lstat(rel); err == nil && !linfo.IsDir() && !linfo.Mode().IsRegular() {
+		return nil, ErrNotRegular
+	}
+	f, err := root.OpenFile(rel, os.O_RDONLY|syscall.O_NONBLOCK, 0)
 	if err != nil {
 		return nil, err
 	}
@@ -429,7 +493,7 @@ func (m *Manager) Usage(username string) (int64, error) {
 		return 0, err
 	}
 	defer root.Close()
-	usage, err := rootUsage(root)
+	usage, err := m.cachedRootUsage(root, username)
 	if err != nil {
 		return 0, err
 	}
@@ -573,7 +637,7 @@ func (m *Manager) ReadText(username, p string) (string, error) {
 		return "", err
 	}
 	defer root.Close()
-	f, err := root.Open(rel)
+	f, err := openNonBlocking(root, rel, os.O_RDONLY, 0)
 	if err != nil {
 		return "", err
 	}
@@ -581,9 +645,6 @@ func (m *Manager) ReadText(username, p string) (string, error) {
 	info, err := f.Stat()
 	if err != nil {
 		return "", err
-	}
-	if info.IsDir() {
-		return "", ErrIsDir
 	}
 	if info.Size() > MaxTextBytes {
 		return "", ErrTooLarge
@@ -733,20 +794,7 @@ func (m *Manager) OpenRead(username, p string) (*os.File, error) {
 		return nil, err
 	}
 	defer root.Close()
-	f, err := root.Open(rel)
-	if err != nil {
-		return nil, err
-	}
-	info, err := f.Stat()
-	if err != nil {
-		f.Close()
-		return nil, err
-	}
-	if info.IsDir() {
-		f.Close()
-		return nil, ErrIsDir
-	}
-	return f, nil
+	return openNonBlocking(root, rel, os.O_RDONLY, 0)
 }
 
 type quotaFile struct {
@@ -830,6 +878,9 @@ func (m *Manager) OpenWrite(username, p string, flags OpenFlags, quotaMB int) (i
 		if info.IsDir() {
 			return nil, ErrIsDir
 		}
+		if !info.Mode().IsRegular() {
+			return nil, ErrNotRegular
+		}
 		if flags.Creat && flags.Excl {
 			return nil, os.ErrExist
 		}
@@ -880,9 +931,16 @@ func (m *Manager) OpenWrite(username, p string, flags OpenFlags, quotaMB int) (i
 	if flags.Excl {
 		openFlags |= os.O_EXCL
 	}
-	f, err := root.OpenFile(rel, openFlags, 0o644)
+	f, err := root.OpenFile(rel, openFlags|syscall.O_NONBLOCK, 0o644)
 	if err != nil {
 		return nil, err
+	}
+	if info, statErr := f.Stat(); statErr != nil || !info.Mode().IsRegular() {
+		f.Close()
+		if statErr != nil {
+			return nil, statErr
+		}
+		return nil, ErrNotRegular
 	}
 	if err := root.Chown(rel, uid, gid); err != nil {
 		f.Close()
@@ -926,10 +984,10 @@ func (m *Manager) Truncate(username, p string, size int64, quotaMB int) error {
 	if info.IsDir() {
 		return ErrIsDir
 	}
-	old := int64(0)
-	if info.Mode().IsRegular() {
-		old = info.Size()
+	if !info.Mode().IsRegular() {
+		return ErrNotRegular
 	}
+	old := info.Size()
 	usage, reserved, err := m.quotaSnapshot(root, username)
 	if err != nil {
 		return err
@@ -938,7 +996,7 @@ func (m *Manager) Truncate(username, p string, size int64, quotaMB int) error {
 	if usage+reserved-old+size > quota {
 		return ErrQuota
 	}
-	f, err := root.OpenFile(rel, os.O_WRONLY, 0)
+	f, err := openNonBlocking(root, rel, os.O_WRONLY, 0)
 	if err != nil {
 		return err
 	}
@@ -1043,7 +1101,7 @@ func (m *Manager) ExtractZipTo(username, zipPath, destDir string, quotaMB int, s
 		return err
 	}
 	defer root.Close()
-	zfFile, err := root.Open(zipRel)
+	zfFile, err := openNonBlocking(root, zipRel, os.O_RDONLY, 0)
 	if err != nil {
 		return err
 	}

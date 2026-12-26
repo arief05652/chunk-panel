@@ -34,6 +34,13 @@ func CheckPassword(hash, password string) bool {
 	return bcrypt.CompareHashAndPassword([]byte(hash), []byte(password)) == nil
 }
 
+var dummyHash, _ = bcrypt.GenerateFromPassword([]byte("chunk-panel-dummy-password"), bcrypt.DefaultCost)
+
+// DummyCheckPassword menyamakan waktu respons saat username tidak ditemukan.
+func DummyCheckPassword(password string) {
+	_ = bcrypt.CompareHashAndPassword(dummyHash, []byte(password))
+}
+
 // NewToken membuat token acak 32 byte dalam base64url.
 func NewToken() (string, error) {
 	b := make([]byte, 32)

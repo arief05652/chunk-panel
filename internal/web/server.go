@@ -132,64 +132,61 @@ func newLoginLimiter() *loginLimiter {
 	return &loginLimiter{entries: map[string]*loginEntry{}, now: time.Now}
 }
 
-func (l *loginLimiter) keys(ip, username string) [2]string {
-	return [2]string{"ip:" + ip, "user:" + username}
+func (l *loginLimiter) key(ip, username string) string {
+	return ip + "|" + username
 }
 
 func (l *loginLimiter) allow(ip, username string) bool {
 	l.mu.Lock()
 	defer l.mu.Unlock()
-	now := l.now()
-	for _, key := range l.keys(ip, username) {
-		entry := l.entries[key]
-		if entry == nil {
-			continue
-		}
-		if !now.Before(entry.resetAt) {
-			delete(l.entries, key)
-			continue
-		}
-		if entry.count >= maxLoginAttempts {
-			return false
-		}
+	key := l.key(ip, username)
+	entry := l.entries[key]
+	if entry == nil {
+		return true
 	}
-	return true
+	if !l.now().Before(entry.resetAt) {
+		delete(l.entries, key)
+		return true
+	}
+	return entry.count < maxLoginAttempts
 }
 
 func (l *loginLimiter) fail(ip, username string) {
 	l.mu.Lock()
 	defer l.mu.Unlock()
 	now := l.now()
-	for _, key := range l.keys(ip, username) {
-		entry := l.entries[key]
-		if entry == nil || !now.Before(entry.resetAt) {
-			entry = &loginEntry{resetAt: now.Add(loginWindow)}
-			l.entries[key] = entry
-		}
-		entry.count++
+	key := l.key(ip, username)
+	entry := l.entries[key]
+	if entry == nil || !now.Before(entry.resetAt) {
+		entry = &loginEntry{resetAt: now.Add(loginWindow)}
+		l.entries[key] = entry
 	}
+	entry.count++
 	if len(l.entries) > 4096 {
-		for key, entry := range l.entries {
-			if !now.Before(entry.resetAt) {
-				delete(l.entries, key)
+		for k, e := range l.entries {
+			if !now.Before(e.resetAt) {
+				delete(l.entries, k)
 			}
 		}
 	}
 }
 
-func (l *loginLimiter) success(username string) {
+func (l *loginLimiter) success(ip, username string) {
 	l.mu.Lock()
 	defer l.mu.Unlock()
-	delete(l.entries, "user:"+username)
+	delete(l.entries, l.key(ip, username))
 }
 
 func requestIP(r *http.Request) string {
-	if ip := strings.TrimSpace(r.Header.Get("CF-Connecting-IP")); ip != "" && net.ParseIP(ip) != nil {
-		return ip
-	}
 	host, _, err := net.SplitHostPort(r.RemoteAddr)
 	if err != nil {
-		return r.RemoteAddr
+		host = r.RemoteAddr
+	}
+	// Header Cloudflare hanya dipercaya dari cloudflared lokal (loopback).
+	if ip := net.ParseIP(host); ip != nil && ip.IsLoopback() {
+		if cf := strings.TrimSpace(r.Header.Get("CF-Connecting-IP")); cf != "" && net.ParseIP(cf) != nil {
+			return cf
+		}
 	}
 	return host
 }
@@ -223,6 +220,7 @@ type pageData struct {
 	FormMaxDB          int
 	FormMaxSubdomains  int
 	FormMaxTasks       int
+	FormMaxBandwidth   int
 	PHPVersions        []string
 	NodeVersions       []string
 	PythonVersions     []string
@@ -246,6 +244,7 @@ type pageData struct {
 	PHPMYAdminURL      string
 	TargetDBCount      int
 	TargetSiteCount    int
+	TargetBandwidth    bandwidthView
 	SubdomainUsed      int
 	SubdomainMax       int
 	HasParent          bool
@@ -297,6 +296,7 @@ type adminUserView struct {
 	Usage         usageView
 	DatabaseCount int
 	SiteCount     int
+	Bandwidth     bandwidthView
 	Session       *sessionView
 }
 
@@ -418,6 +418,7 @@ func NewWithFiles(cfg config.Config, st *store.Store, hosting HostingManager, fm
 	engine.GET("/sites", s.withUser(s.handleSites))
 	engine.POST("/sites", s.withUser(s.handleSiteCreate))
 	engine.POST("/sites/delete", s.withUser(s.handleSiteDelete))
+	engine.POST("/sites/rename", s.withUser(s.handleSiteRename))
 	engine.GET("/sites/detail", s.withUser(s.handleSiteDetail))
 	engine.POST("/sites/action", s.withUser(s.handleSiteAction))
 	engine.POST("/sites/services", s.withUser(s.handleSiteServices))
@@ -430,6 +431,7 @@ func NewWithFiles(cfg config.Config, st *store.Store, hosting HostingManager, fm
 	engine.POST("/apps/stop", s.withUser(s.handleAppStop))
 	engine.POST("/apps/restart", s.withUser(s.handleAppRestart))
 	engine.POST("/apps/delete", s.withUser(s.handleAppDelete))
+	engine.POST("/apps/rename", s.withUser(s.handleAppRename))
 	engine.GET("/apps/logs", s.withUser(s.handleAppLogs))
 	engine.POST("/apps/install-deps", s.withUser(s.handleAppInstallDeps))
 	engine.GET("/apps/install-deps/status", s.withUser(s.handleAppDepsStatus))
@@ -467,6 +469,7 @@ func NewWithFiles(cfg config.Config, st *store.Store, hosting HostingManager, fm
 	engine.POST("/admin/users/:username/password", s.withAdmin(s.handleAdminUserPassword))
 	engine.POST("/admin/users/:username/status", s.withAdmin(s.handleAdminUserStatus))
 	engine.POST("/admin/users/:username/delete", s.withAdmin(s.handleAdminUserDelete))
+	engine.POST("/admin/users/:username/sites/rename", s.withAdmin(s.handleAdminSiteRename))
 	engine.GET("/admin/update", s.withAdmin(s.handleAdminUpdateGet))
 	engine.GET("/admin/update/status", s.withAdmin(s.handleAdminUpdateStatus))
 	engine.POST("/admin/update", s.withAdmin(s.handleAdminUpdatePost))
@@ -681,6 +684,7 @@ func (s *Server) handleLoginPost(c *gin.Context) {
 
 	user, err := s.store.UserByUsername(c.Request.Context(), username)
 	if errors.Is(err, store.ErrNotFound) {
+		auth.DummyCheckPassword(password)
 		s.loginLimiter.fail(ip, username)
 		s.renderLogin(c, http.StatusUnauthorized, "Username atau password salah.", username)
 		return
@@ -690,28 +694,22 @@ func (s *Server) handleLoginPost(c *gin.Context) {
 		c.String(http.StatusInternalServerError, "internal error")
 		return
 	}
-	if user.Disabled || !auth.CheckPassword(user.PasswordHash, password) {
+	passwordOK := auth.CheckPassword(user.PasswordHash, password)
+	if !passwordOK || user.Disabled {
 		s.loginLimiter.fail(ip, username)
 		s.renderLogin(c, http.StatusUnauthorized, "Username atau password salah.", username)
 		return
 	}
 	now := s.now()
-	if active, err := s.store.ActiveSessionByUser(c.Request.Context(), user.ID, now); err == nil {
-		if user.Role != "admin" {
-			s.renderLogin(c, http.StatusConflict, activeSessionMessage(active), username)
-			return
-		}
+	// User biasa boleh login di beberapa perangkat; admin tetap satu sesi.
+	if user.Role == "admin" {
 		if _, err := s.store.DeleteSessionByUserID(c.Request.Context(), user.ID); err != nil {
 			log.Printf("hapus sesi admin lama %s: %v", username, err)
 			c.String(http.StatusInternalServerError, "internal error")
 			return
 		}
-	} else if !errors.Is(err, store.ErrNotFound) {
-		log.Printf("cek sesi aktif %s: %v", username, err)
-		c.String(http.StatusInternalServerError, "internal error")
-		return
 	}
-	s.loginLimiter.success(username)
+	s.loginLimiter.success(ip, username)
 
 	token, err := auth.NewToken()
 	if err != nil {
@@ -730,22 +728,8 @@ func (s *Server) handleLoginPost(c *gin.Context) {
 	if len(userAgent) > 255 {
 		userAgent = userAgent[:255]
 	}
-	createErr := s.store.CreateSession(c.Request.Context(), auth.HashToken(token), user.ID, csrf, expires, ip, userAgent)
-	if errors.Is(createErr, store.ErrSessionActive) && user.Role == "admin" {
-		if _, delErr := s.store.DeleteSessionByUserID(c.Request.Context(), user.ID); delErr == nil {
-			createErr = s.store.CreateSession(c.Request.Context(), auth.HashToken(token), user.ID, csrf, expires, ip, userAgent)
-		}
-	}
-	if createErr != nil {
-		if errors.Is(createErr, store.ErrSessionActive) {
-			if active, findErr := s.store.ActiveSessionByUser(c.Request.Context(), user.ID, now); findErr == nil {
-				s.renderLogin(c, http.StatusConflict, activeSessionMessage(active), username)
-				return
-			}
-			s.renderLogin(c, http.StatusConflict, "Akun ini sedang dipakai di perangkat lain. Logout dulu di perangkat tersebut.", username)
-			return
-		}
-		log.Printf("simpan session: %v", createErr)
+	if err := s.store.CreateSession(c.Request.Context(), auth.HashToken(token), user.ID, csrf, expires, ip, userAgent); err != nil {
+		log.Printf("simpan session: %v", err)
 		c.String(http.StatusInternalServerError, "internal error")
 		return
 	}
@@ -994,10 +978,10 @@ func (s *Server) handleAdminAPIUsage(c *gin.Context) {
 }
 
 func (s *Server) handleAdminUsers(c *gin.Context, current store.User, sess store.Session) {
-	s.renderAdminUsers(c, current, sess, http.StatusOK, "", "", defaultRAMMB, defaultCPUPercent, defaultDiskMB, defaultMaxDatabases, defaultMaxSubdomains, defaultMaxTasks)
+	s.renderAdminUsers(c, current, sess, http.StatusOK, "", "", defaultRAMMB, defaultCPUPercent, defaultDiskMB, defaultMaxDatabases, defaultMaxSubdomains, defaultMaxTasks, 0)
 }
 
-func (s *Server) renderAdminUsers(c *gin.Context, current store.User, sess store.Session, status int, errMsg, formUsername string, formRAM, formCPU, formDisk, formMaxDB, formMaxSub, formMaxTasks int) {
+func (s *Server) renderAdminUsers(c *gin.Context, current store.User, sess store.Session, status int, errMsg, formUsername string, formRAM, formCPU, formDisk, formMaxDB, formMaxSub, formMaxTasks, formMaxBandwidth int) {
 	views, summary, err := s.collectAdminData(c.Request.Context())
 	if err != nil {
 		log.Printf("list users: %v", err)
@@ -1022,6 +1006,7 @@ func (s *Server) renderAdminUsers(c *gin.Context, current store.User, sess store
 		FormMaxDB:         formMaxDB,
 		FormMaxSubdomains: formMaxSub,
 		FormMaxTasks:      formMaxTasks,
+		FormMaxBandwidth:  formMaxBandwidth,
 		Users:             views,
 		Summary:           summary,
 	})
@@ -1058,8 +1043,15 @@ func (s *Server) collectAdminData(ctx context.Context) ([]adminUserView, adminSu
 	}
 	sessionByUser := map[int64]*sessionView{}
 	for _, item := range activeSessions {
+		if _, ok := sessionByUser[item.UserID]; ok {
+			continue
+		}
 		view := sessionViewFromActive(item, "")
 		sessionByUser[item.UserID] = &view
+	}
+	bandwidthByUser, err := s.store.ListBandwidthUsage(ctx)
+	if err != nil {
+		return nil, adminSummary{}, err
 	}
 	sites, err := s.store.ListAllSites(ctx)
 	if err != nil {
@@ -1088,7 +1080,7 @@ func (s *Server) collectAdminData(ctx context.Context) ([]adminUserView, adminSu
 			dbCount = 0
 		}
 		view, raw := s.buildUsageViewRaw(ctx, u)
-		views = append(views, adminUserView{User: u, Usage: view, DatabaseCount: dbCount, SiteCount: siteCountByUser[u.ID], Session: sessionByUser[u.ID]})
+		views = append(views, adminUserView{User: u, Usage: view, DatabaseCount: dbCount, SiteCount: siteCountByUser[u.ID], Bandwidth: bandwidthViewFor(u, bandwidthByUser[u.ID]), Session: sessionByUser[u.ID]})
 		summary.DatabaseUsed += dbCount
 		summary.DatabaseMax += u.MaxDatabases
 		ramLimit += int64(u.RAMMB) << 20
@@ -1207,33 +1199,34 @@ func (s *Server) handleAdminUserCreate(c *gin.Context, current store.User, sess 
 	formMaxDB := formInt(c, "max_databases", defaultMaxDatabases)
 	formMaxSub := formInt(c, "max_subdomains", defaultMaxSubdomains)
 	formMaxTasks := formInt(c, "max_tasks", defaultMaxTasks)
+	formMaxBandwidth := formInt(c, "bandwidth_limit_mb", 0)
 
 	if err := validate.Username(username); err != nil {
-		s.renderAdminUsers(c, current, sess, http.StatusBadRequest, err.Error(), username, formRAM, formCPU, formDisk, formMaxDB, formMaxSub, formMaxTasks)
+		s.renderAdminUsers(c, current, sess, http.StatusBadRequest, err.Error(), username, formRAM, formCPU, formDisk, formMaxDB, formMaxSub, formMaxTasks, formMaxBandwidth)
 		return
 	}
-	ramMB, cpuPercent, diskMB, maxDatabases, maxSubdomains, maxTasks, err := parseLimits(c)
+	ramMB, cpuPercent, diskMB, maxDatabases, maxSubdomains, maxTasks, bandwidthLimitMB, err := parseLimits(c)
 	if err != nil {
-		s.renderAdminUsers(c, current, sess, http.StatusBadRequest, err.Error(), username, formRAM, formCPU, formDisk, formMaxDB, formMaxSub, formMaxTasks)
+		s.renderAdminUsers(c, current, sess, http.StatusBadRequest, err.Error(), username, formRAM, formCPU, formDisk, formMaxDB, formMaxSub, formMaxTasks, formMaxBandwidth)
 		return
 	}
 	hash, err := auth.HashPassword(c.Request.PostFormValue("password"))
 	if err != nil {
-		s.renderAdminUsers(c, current, sess, http.StatusBadRequest, err.Error(), username, formRAM, formCPU, formDisk, formMaxDB, formMaxSub, formMaxTasks)
+		s.renderAdminUsers(c, current, sess, http.StatusBadRequest, err.Error(), username, formRAM, formCPU, formDisk, formMaxDB, formMaxSub, formMaxTasks, formMaxBandwidth)
 		return
 	}
 
 	ctx := c.Request.Context()
 	if _, err := s.store.CreateUser(ctx, username, hash, "user"); err != nil {
 		if errors.Is(err, store.ErrConflict) {
-			s.renderAdminUsers(c, current, sess, http.StatusConflict, "Username sudah dipakai.", username, formRAM, formCPU, formDisk, formMaxDB, formMaxSub, formMaxTasks)
+			s.renderAdminUsers(c, current, sess, http.StatusConflict, "Username sudah dipakai.", username, formRAM, formCPU, formDisk, formMaxDB, formMaxSub, formMaxTasks, formMaxBandwidth)
 			return
 		}
 		log.Printf("buat user %s: %v", username, err)
 		c.String(http.StatusInternalServerError, "internal error")
 		return
 	}
-	if err := s.store.UpdateLimits(ctx, username, ramMB, cpuPercent, diskMB, maxDatabases, maxSubdomains, maxTasks); err != nil {
+	if err := s.store.UpdateLimits(ctx, username, ramMB, cpuPercent, diskMB, maxDatabases, maxSubdomains, maxTasks, bandwidthLimitMB); err != nil {
 		_ = s.store.DeleteUser(ctx, username)
 		log.Printf("set limit user %s: %v", username, err)
 		c.String(http.StatusInternalServerError, "internal error")
@@ -1243,19 +1236,19 @@ func (s *Server) handleAdminUserCreate(c *gin.Context, current store.User, sess 
 	if err := s.hosting.ProvisionUser(ctx, username); err != nil {
 		_ = s.store.DeleteUser(ctx, username)
 		log.Printf("provision user %s: %v", username, err)
-		s.renderAdminUsers(c, current, sess, http.StatusInternalServerError, "Gagal membuat OS user: "+err.Error(), username, formRAM, formCPU, formDisk, formMaxDB, formMaxSub, formMaxTasks)
+		s.renderAdminUsers(c, current, sess, http.StatusInternalServerError, "Gagal membuat OS user: "+err.Error(), username, formRAM, formCPU, formDisk, formMaxDB, formMaxSub, formMaxTasks, formMaxBandwidth)
 		return
 	}
 	if err := s.hosting.ApplySlice(ctx, username, ramMB, cpuPercent, maxTasks); err != nil {
 		_ = s.store.DeleteUser(ctx, username)
 		log.Printf("apply slice %s: %v", username, err)
-		s.renderAdminUsers(c, current, sess, http.StatusInternalServerError, "Gagal menerapkan limit: "+err.Error(), username, formRAM, formCPU, formDisk, formMaxDB, formMaxSub, formMaxTasks)
+		s.renderAdminUsers(c, current, sess, http.StatusInternalServerError, "Gagal menerapkan limit: "+err.Error(), username, formRAM, formCPU, formDisk, formMaxDB, formMaxSub, formMaxTasks, formMaxBandwidth)
 		return
 	}
 	if err := s.hosting.ApplyDiskQuota(ctx, username, diskMB); err != nil {
 		_ = s.store.DeleteUser(ctx, username)
 		log.Printf("apply quota %s: %v", username, err)
-		s.renderAdminUsers(c, current, sess, http.StatusInternalServerError, "Gagal menerapkan kuota disk: "+err.Error(), username, formRAM, formCPU, formDisk, formMaxDB, formMaxSub, formMaxTasks)
+		s.renderAdminUsers(c, current, sess, http.StatusInternalServerError, "Gagal menerapkan kuota disk: "+err.Error(), username, formRAM, formCPU, formDisk, formMaxDB, formMaxSub, formMaxTasks, formMaxBandwidth)
 		return
 	}
 
@@ -1278,7 +1271,7 @@ func (s *Server) handleAdminUserLimits(c *gin.Context, current store.User, sess 
 	if !ok {
 		return
 	}
-	ramMB, cpuPercent, diskMB, maxDatabases, maxSubdomains, maxTasks, err := parseLimits(c)
+	ramMB, cpuPercent, diskMB, maxDatabases, maxSubdomains, maxTasks, bandwidthLimitMB, err := parseLimits(c)
 	if err != nil {
 		s.renderAdminUser(c, current, sess, target, http.StatusBadRequest, err.Error())
 		return
@@ -1293,11 +1286,13 @@ func (s *Server) handleAdminUserLimits(c *gin.Context, current store.User, sess 
 		s.renderAdminUser(c, current, sess, target, http.StatusInternalServerError, "Gagal menerapkan kuota disk: "+err.Error())
 		return
 	}
-	if err := s.store.UpdateLimits(c.Request.Context(), target.Username, ramMB, cpuPercent, diskMB, maxDatabases, maxSubdomains, maxTasks); err != nil {
+	if err := s.store.UpdateLimits(c.Request.Context(), target.Username, ramMB, cpuPercent, diskMB, maxDatabases, maxSubdomains, maxTasks, bandwidthLimitMB); err != nil {
 		log.Printf("update limits %s: %v", target.Username, err)
 		c.String(http.StatusInternalServerError, "internal error")
 		return
 	}
+	// Sesi SFTP menyimpan kuota saat login; putus agar kuota baru langsung berlaku.
+	s.disconnectUserSFTP(target.Username)
 	c.Redirect(http.StatusSeeOther, "/admin/users/"+target.Username)
 }
 
@@ -1461,6 +1456,10 @@ func (s *Server) renderAdminUser(c *gin.Context, current store.User, sess store.
 	} else if !errors.Is(sessionErr, store.ErrNotFound) {
 		log.Printf("cek sesi %s: %v", target.Username, sessionErr)
 	}
+	bandwidthUsage, bwErr := s.store.ListBandwidthUsage(c.Request.Context())
+	if bwErr != nil {
+		log.Printf("bandwidth %s: %v", target.Username, bwErr)
+	}
 	s.render(c, status, "admin_user", pageData{
 		Title:           "User " + target.Username,
 		User:            &current,
@@ -1472,29 +1471,30 @@ func (s *Server) renderAdminUser(c *gin.Context, current store.User, sess store.
 		TargetDBCount:   dbCount,
 		TargetSiteCount: len(sites),
 		TargetSites:     s.adminSiteViews(c.Request.Context(), sites),
+		TargetBandwidth: bandwidthViewFor(target, bandwidthUsage[target.ID]),
 		TargetSession:   targetSession,
 	})
 }
 
-func parseLimits(c *gin.Context) (int, int, int, int, int, int, error) {
+func parseLimits(c *gin.Context) (int, int, int, int, int, int, int, error) {
 	ramMB, err := strconv.Atoi(strings.TrimSpace(c.Request.PostFormValue("ram_mb")))
 	if err != nil {
-		return 0, 0, 0, 0, 0, 0, errors.New("RAM harus berupa angka")
+		return 0, 0, 0, 0, 0, 0, 0, errors.New("RAM harus berupa angka")
 	}
 	cpuPercent, err := strconv.Atoi(strings.TrimSpace(c.Request.PostFormValue("cpu_percent")))
 	if err != nil {
-		return 0, 0, 0, 0, 0, 0, errors.New("CPU harus berupa angka")
+		return 0, 0, 0, 0, 0, 0, 0, errors.New("CPU harus berupa angka")
 	}
 	diskMB, err := strconv.Atoi(strings.TrimSpace(c.Request.PostFormValue("disk_mb")))
 	if err != nil {
-		return 0, 0, 0, 0, 0, 0, errors.New("Disk harus berupa angka")
+		return 0, 0, 0, 0, 0, 0, 0, errors.New("Disk harus berupa angka")
 	}
 	maxDBRaw := strings.TrimSpace(c.Request.PostFormValue("max_databases"))
 	maxDatabases := defaultMaxDatabases
 	if maxDBRaw != "" {
 		maxDatabases, err = strconv.Atoi(maxDBRaw)
 		if err != nil {
-			return 0, 0, 0, 0, 0, 0, errors.New("Maks database harus berupa angka")
+			return 0, 0, 0, 0, 0, 0, 0, errors.New("Maks database harus berupa angka")
 		}
 	}
 	maxSubRaw := strings.TrimSpace(c.Request.PostFormValue("max_subdomains"))
@@ -1502,7 +1502,7 @@ func parseLimits(c *gin.Context) (int, int, int, int, int, int, error) {
 	if maxSubRaw != "" {
 		maxSubdomains, err = strconv.Atoi(maxSubRaw)
 		if err != nil {
-			return 0, 0, 0, 0, 0, 0, errors.New("Maks subdomain harus berupa angka")
+			return 0, 0, 0, 0, 0, 0, 0, errors.New("Maks subdomain harus berupa angka")
 		}
 	}
 	maxTasksRaw := strings.TrimSpace(c.Request.PostFormValue("max_tasks"))
@@ -1510,25 +1510,33 @@ func parseLimits(c *gin.Context) (int, int, int, int, int, int, error) {
 	if maxTasksRaw != "" {
 		maxTasks, err = strconv.Atoi(maxTasksRaw)
 		if err != nil {
-			return 0, 0, 0, 0, 0, 0, errors.New("Maks tasks harus berupa angka")
+			return 0, 0, 0, 0, 0, 0, 0, errors.New("Maks tasks harus berupa angka")
+		}
+	}
+	bandwidthRaw := strings.TrimSpace(c.Request.PostFormValue("bandwidth_limit_mb"))
+	bandwidthLimitMB := 0
+	if bandwidthRaw != "" {
+		bandwidthLimitMB, err = strconv.Atoi(bandwidthRaw)
+		if err != nil || bandwidthLimitMB < 0 || bandwidthLimitMB > maxBandwidthLimitMB {
+			return 0, 0, 0, 0, 0, 0, 0, errors.New("Limit bandwidth harus angka 0-10485760 MB")
 		}
 	}
 	if err := validate.Limits(ramMB, cpuPercent); err != nil {
-		return 0, 0, 0, 0, 0, 0, err
+		return 0, 0, 0, 0, 0, 0, 0, err
 	}
 	if err := validate.DiskMB(diskMB); err != nil {
-		return 0, 0, 0, 0, 0, 0, err
+		return 0, 0, 0, 0, 0, 0, 0, err
 	}
 	if err := validate.MaxDatabases(maxDatabases); err != nil {
-		return 0, 0, 0, 0, 0, 0, err
+		return 0, 0, 0, 0, 0, 0, 0, err
 	}
 	if err := validate.MaxSubdomains(maxSubdomains); err != nil {
-		return 0, 0, 0, 0, 0, 0, err
+		return 0, 0, 0, 0, 0, 0, 0, err
 	}
 	if err := validate.MaxTasks(maxTasks); err != nil {
-		return 0, 0, 0, 0, 0, 0, err
+		return 0, 0, 0, 0, 0, 0, 0, err
 	}
-	return ramMB, cpuPercent, diskMB, maxDatabases, maxSubdomains, maxTasks, nil
+	return ramMB, cpuPercent, diskMB, maxDatabases, maxSubdomains, maxTasks, bandwidthLimitMB, nil
 }
 
 func formInt(c *gin.Context, key string, fallback int) int {

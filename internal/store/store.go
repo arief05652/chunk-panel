@@ -9,9 +9,8 @@ import (
 )
 
 var (
-	ErrNotFound      = errors.New("not found")
-	ErrConflict      = errors.New("already exists")
-	ErrSessionActive = errors.New("session active")
+	ErrNotFound = errors.New("not found")
+	ErrConflict = errors.New("already exists")
 )
 
 type Store struct {
@@ -27,22 +26,23 @@ func (s *Store) Ping(ctx context.Context) error {
 }
 
 type User struct {
-	ID            int64
-	Username      string
-	PasswordHash  string
-	Role          string
-	Disabled      bool
-	RAMMB         int
-	CPUPercent    int
-	DiskMB        int
-	MaxDatabases  int
-	MaxSubdomains int
-	MaxTasks      int
-	DBPasswordEnc string
-	CreatedAt     string
+	ID               int64
+	Username         string
+	PasswordHash     string
+	Role             string
+	Disabled         bool
+	RAMMB            int
+	CPUPercent       int
+	DiskMB           int
+	MaxDatabases     int
+	MaxSubdomains    int
+	MaxTasks         int
+	BandwidthLimitMB int
+	DBPasswordEnc    string
+	CreatedAt        string
 }
 
-const userColumns = `id, username, password_hash, role, disabled, ram_mb, cpu_percent, disk_mb, max_databases, max_subdomains, max_tasks, db_password_enc, created_at`
+const userColumns = `id, username, password_hash, role, disabled, ram_mb, cpu_percent, disk_mb, max_databases, max_subdomains, max_tasks, bandwidth_limit_mb, db_password_enc, created_at`
 
 type rowScanner interface {
 	Scan(dest ...any) error
@@ -53,7 +53,7 @@ func scanUser(row rowScanner) (User, error) {
 	var disabled int
 	if err := row.Scan(
 		&u.ID, &u.Username, &u.PasswordHash, &u.Role, &disabled,
-		&u.RAMMB, &u.CPUPercent, &u.DiskMB, &u.MaxDatabases, &u.MaxSubdomains, &u.MaxTasks, &u.DBPasswordEnc, &u.CreatedAt,
+		&u.RAMMB, &u.CPUPercent, &u.DiskMB, &u.MaxDatabases, &u.MaxSubdomains, &u.MaxTasks, &u.BandwidthLimitMB, &u.DBPasswordEnc, &u.CreatedAt,
 	); err != nil {
 		return User{}, err
 	}
@@ -146,10 +146,10 @@ func (s *Store) UpdatePassword(ctx context.Context, username, passwordHash strin
 	return nil
 }
 
-func (s *Store) UpdateLimits(ctx context.Context, username string, ramMB, cpuPercent, diskMB, maxDatabases, maxSubdomains, maxTasks int) error {
+func (s *Store) UpdateLimits(ctx context.Context, username string, ramMB, cpuPercent, diskMB, maxDatabases, maxSubdomains, maxTasks, bandwidthLimitMB int) error {
 	res, err := s.db.ExecContext(ctx,
-		`UPDATE users SET ram_mb = ?, cpu_percent = ?, disk_mb = ?, max_databases = ?, max_subdomains = ?, max_tasks = ?, updated_at = datetime('now') WHERE username = ?`,
-		ramMB, cpuPercent, diskMB, maxDatabases, maxSubdomains, maxTasks, username,
+		`UPDATE users SET ram_mb = ?, cpu_percent = ?, disk_mb = ?, max_databases = ?, max_subdomains = ?, max_tasks = ?, bandwidth_limit_mb = ?, updated_at = datetime('now') WHERE username = ?`,
+		ramMB, cpuPercent, diskMB, maxDatabases, maxSubdomains, maxTasks, bandwidthLimitMB, username,
 	)
 	if err != nil {
 		return err
@@ -232,7 +232,7 @@ type ActiveSession struct {
 	ExpiresAt time.Time
 }
 
-// CreateSession membuat sesi tunggal per user. Gagal dengan ErrSessionActive jika masih ada sesi aktif.
+// CreateSession menyimpan sesi baru. Satu user boleh punya beberapa sesi aktif.
 func (s *Store) CreateSession(ctx context.Context, tokenHash string, userID int64, csrf string, expires time.Time, ip, userAgent string) error {
 	now := time.Now().Unix()
 	tx, err := s.db.BeginTx(ctx, nil)
@@ -243,21 +243,10 @@ func (s *Store) CreateSession(ctx context.Context, tokenHash string, userID int6
 	if _, err := tx.ExecContext(ctx, `DELETE FROM sessions WHERE expires_at <= ?`, now); err != nil {
 		return err
 	}
-	var existing int
-	err = tx.QueryRowContext(ctx, `SELECT 1 FROM sessions WHERE user_id = ? LIMIT 1`, userID).Scan(&existing)
-	if err == nil {
-		return ErrSessionActive
-	}
-	if err != sql.ErrNoRows {
-		return err
-	}
 	if _, err := tx.ExecContext(ctx,
 		`INSERT INTO sessions (token_hash, user_id, csrf_token, expires_at, ip, user_agent, last_seen) VALUES (?, ?, ?, ?, ?, ?, ?)`,
 		tokenHash, userID, csrf, expires.Unix(), ip, userAgent, now,
 	); err != nil {
-		if strings.Contains(err.Error(), "UNIQUE constraint failed") {
-			return ErrSessionActive
-		}
 		return err
 	}
 	return tx.Commit()
@@ -281,7 +270,9 @@ func (s *Store) ActiveSessionByUser(ctx context.Context, userID int64, now time.
 		SELECT s.token_hash, s.user_id, u.username, u.role, s.ip, s.user_agent, s.created_at, s.expires_at, s.last_seen
 		FROM sessions s
 		JOIN users u ON u.id = s.user_id
-		WHERE s.user_id = ? AND s.expires_at > ?`, userID, now.Unix()))
+		WHERE s.user_id = ? AND s.expires_at > ?
+		ORDER BY s.created_at DESC, s.rowid DESC
+		LIMIT 1`, userID, now.Unix()))
 	if errors.Is(err, sql.ErrNoRows) {
 		return ActiveSession{}, ErrNotFound
 	}
@@ -294,7 +285,7 @@ func (s *Store) ListActiveSessions(ctx context.Context, now time.Time) ([]Active
 		FROM sessions s
 		JOIN users u ON u.id = s.user_id
 		WHERE s.expires_at > ?
-		ORDER BY u.username`, now.Unix())
+		ORDER BY u.username, s.created_at DESC, s.rowid DESC`, now.Unix())
 	if err != nil {
 		return nil, err
 	}
@@ -336,14 +327,14 @@ func (s *Store) SessionUser(ctx context.Context, tokenHash string, now time.Time
 	err := s.db.QueryRowContext(ctx, `
 		SELECT s.token_hash, s.user_id, s.csrf_token, s.expires_at, s.ip, s.user_agent, s.last_seen, s.created_at,
 		       u.id, u.username, u.password_hash, u.role, u.disabled,
-		       u.ram_mb, u.cpu_percent, u.disk_mb, u.max_databases, u.max_subdomains, u.max_tasks, u.db_password_enc, u.created_at
+		       u.ram_mb, u.cpu_percent, u.disk_mb, u.max_databases, u.max_subdomains, u.max_tasks, u.bandwidth_limit_mb, u.db_password_enc, u.created_at
 		FROM sessions s
 		JOIN users u ON u.id = s.user_id
 		WHERE s.token_hash = ?`, tokenHash,
 	).Scan(
 		&sess.TokenHash, &sess.UserID, &sess.CSRF, &expires, &sess.IP, &sess.UserAgent, &lastSeen, &sess.CreatedAt,
 		&u.ID, &u.Username, &u.PasswordHash, &u.Role, &disabled,
-		&u.RAMMB, &u.CPUPercent, &u.DiskMB, &u.MaxDatabases, &u.MaxSubdomains, &u.MaxTasks, &u.DBPasswordEnc, &u.CreatedAt,
+		&u.RAMMB, &u.CPUPercent, &u.DiskMB, &u.MaxDatabases, &u.MaxSubdomains, &u.MaxTasks, &u.BandwidthLimitMB, &u.DBPasswordEnc, &u.CreatedAt,
 	)
 	if errors.Is(err, sql.ErrNoRows) {
 		return User{}, Session{}, ErrNotFound
@@ -361,6 +352,38 @@ func (s *Store) SessionUser(ctx context.Context, tokenHash string, now time.Time
 		return User{}, Session{}, ErrNotFound
 	}
 	return u, sess, nil
+}
+
+// BandwidthUsage adalah total byte masuk dan keluar yang dilayani untuk situs/app user.
+type BandwidthUsage struct {
+	BytesIn  int64
+	BytesOut int64
+}
+
+func (s *Store) AddBandwidthUsage(ctx context.Context, userID, bytesIn, bytesOut int64) error {
+	_, err := s.db.ExecContext(ctx, `
+		INSERT INTO bandwidth_usage (user_id, bytes_in, bytes_out) VALUES (?, ?, ?)
+		ON CONFLICT(user_id) DO UPDATE SET bytes_in = bytes_in + excluded.bytes_in, bytes_out = bytes_out + excluded.bytes_out`,
+		userID, bytesIn, bytesOut)
+	return err
+}
+
+func (s *Store) ListBandwidthUsage(ctx context.Context) (map[int64]BandwidthUsage, error) {
+	rows, err := s.db.QueryContext(ctx, `SELECT user_id, bytes_in, bytes_out FROM bandwidth_usage`)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	out := map[int64]BandwidthUsage{}
+	for rows.Next() {
+		var userID int64
+		var usage BandwidthUsage
+		if err := rows.Scan(&userID, &usage.BytesIn, &usage.BytesOut); err != nil {
+			return nil, err
+		}
+		out[userID] = usage
+	}
+	return out, rows.Err()
 }
 
 func (s *Store) DeleteSession(ctx context.Context, tokenHash string) error {

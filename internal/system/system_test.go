@@ -407,6 +407,7 @@ func TestRemoveUserCleansLeftoverUnitsAndFiles(t *testing.T) {
 	write(filepath.Join(m.configDir, "php", "alice", "8.3", "php-fpm.conf"))
 	write(filepath.Join(m.phpRunDir, "alice-8.3.sock"))
 	write(filepath.Join(m.phpRunDir, "alice.sock"))
+	write(filepath.Join(m.phpRunDir, "alice", "8.3.sock"))
 	home := filepath.Join(root, "alice")
 	write(filepath.Join(home, "sites", "blog", "index.php"))
 	if err := m.RemoveUser(context.Background(), "alice"); err != nil {
@@ -431,6 +432,7 @@ func TestRemoveUserCleansLeftoverUnitsAndFiles(t *testing.T) {
 		filepath.Join(m.configDir, "php", "alice"),
 		filepath.Join(m.phpRunDir, "alice-8.3.sock"),
 		filepath.Join(m.phpRunDir, "alice.sock"),
+		filepath.Join(m.phpRunDir, "alice"),
 		home,
 	} {
 		if _, err := os.Stat(path); !os.IsNotExist(err) {

@@ -141,6 +141,35 @@ func (s *Store) SiteByLabel(ctx context.Context, label string) (Site, error) {
 	return site, nil
 }
 
+// RenameSiteLabel mengganti label subdomain, doc_root, dan workdir app bila diisi.
+func (s *Store) RenameSiteLabel(ctx context.Context, siteID int64, newLabel, newDocRoot, newWorkdir string) error {
+	tx, err := s.db.BeginTx(ctx, nil)
+	if err != nil {
+		return err
+	}
+	defer tx.Rollback()
+	res, err := tx.ExecContext(ctx, `UPDATE sites SET label = ?, doc_root = ? WHERE id = ?`, newLabel, newDocRoot, siteID)
+	if err != nil {
+		if strings.Contains(err.Error(), "UNIQUE constraint failed") {
+			return ErrConflict
+		}
+		return err
+	}
+	n, err := res.RowsAffected()
+	if err != nil {
+		return err
+	}
+	if n == 0 {
+		return ErrNotFound
+	}
+	if newWorkdir != "" {
+		if _, err := tx.ExecContext(ctx, `UPDATE apps SET workdir = ? WHERE site_id = ?`, newWorkdir, siteID); err != nil {
+			return err
+		}
+	}
+	return tx.Commit()
+}
+
 func (s *Store) DeleteSite(ctx context.Context, id, userID int64) error {
 	res, err := s.db.ExecContext(ctx, `DELETE FROM sites WHERE id = ? AND user_id = ?`, id, userID)
 	if err != nil {

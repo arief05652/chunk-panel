@@ -328,7 +328,21 @@ func (s *Server) renderUploadError(c *gin.Context, user store.User, sess store.S
 }
 
 func (s *Server) handleFilesUpload(c *gin.Context, user store.User, sess store.Session) {
-	c.Request.Body = http.MaxBytesReader(c.Writer, c.Request.Body, files.MaxUploadBytes+(1<<20))
+	usage, err := s.files.Usage(user.Username)
+	if err != nil {
+		s.renderUploadError(c, user, sess, http.StatusInternalServerError, ".", fileErrorMessage(err))
+		return
+	}
+	remaining := int64(user.DiskMB)<<20 - usage
+	if remaining < 0 {
+		remaining = 0
+	}
+	limit := files.MaxUploadBytes
+	if remaining < limit {
+		limit = remaining
+	}
+	// Batasi body multipart ke sisa kuota + overhead form agar tidak memenuhi /tmp.
+	c.Request.Body = http.MaxBytesReader(c.Writer, c.Request.Body, limit+(1<<20))
 	if err := c.Request.ParseMultipartForm(8 << 20); err != nil {
 		var maxErr *http.MaxBytesError
 		msg := "Form upload tidak valid."

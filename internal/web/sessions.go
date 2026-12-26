@@ -2,7 +2,6 @@ package web
 
 import (
 	"errors"
-	"fmt"
 	"log"
 	"net/http"
 	"strings"
@@ -110,15 +109,6 @@ func sessionViewFromCurrent(user store.User, sess store.Session) *sessionView {
 	view := sessionViewFromActive(active, sess.TokenHash)
 	view.IsCurrent = true
 	return &view
-}
-
-func activeSessionMessage(sess store.ActiveSession) string {
-	view := sessionViewFromActive(sess, "")
-	ip := sess.IP
-	if ip == "" {
-		ip = "IP tidak diketahui"
-	}
-	return fmt.Sprintf("Akun ini sedang dipakai di perangkat lain (%s, %s, login %s). Logout dulu di perangkat tersebut atau minta admin memaksa logout.", ip, view.Client, view.LoginAt)
 }
 
 func (s *Server) handleAdminSessions(c *gin.Context, current store.User, sess store.Session) {

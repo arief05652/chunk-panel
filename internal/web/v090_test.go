@@ -25,7 +25,7 @@ func attemptLogin(t *testing.T, h http.Handler, username, password string) (int,
 	return rec.Code, rec.Body.String()
 }
 
-func TestSingleActiveSessionAndAdminSessions(t *testing.T) {
+func TestMultiSessionUserAndAdminSessions(t *testing.T) {
 	env := newTestEnv(t)
 	createSiteUser(t, env, "alice")
 	h := env.handler
@@ -36,20 +36,47 @@ func TestSingleActiveSessionAndAdminSessions(t *testing.T) {
 		t.Fatalf("akun tidak menampilkan sesi: %d", rec.Code)
 	}
 
-	// Login kedua ke akun yang sama harus ditolak.
-	code, body := attemptLogin(t, h, "alice", "password123")
-	if code != http.StatusConflict || !strings.Contains(body, "sedang dipakai") {
-		t.Fatalf("login kedua = %d %s", code, body)
+	// Login kedua ke akun user harus berhasil dan membuat sesi baru.
+	rec = doRequest(h, http.MethodGet, "/login", nil, nil)
+	loginCSRF := extractCSRF(t, rec.Body.String())
+	csrfCookie := findCookie(rec.Result().Cookies(), csrfCookieName)
+	rec = doRequest(h, http.MethodPost, "/login", url.Values{
+		"csrf_token": {loginCSRF},
+		"username":   {"alice"},
+		"password":   {"password123"},
+	}, []*http.Cookie{csrfCookie})
+	if rec.Code != http.StatusSeeOther || rec.Header().Get("Location") != "/dashboard" {
+		t.Fatalf("login kedua user = %d %q %s", rec.Code, rec.Header().Get("Location"), rec.Body.String())
 	}
-	// Sesi pertama tetap valid.
+	aliceCookie2 := findCookie(rec.Result().Cookies(), sessionCookieName)
+	if aliceCookie2 == nil {
+		t.Fatal("cookie sesi user kedua tidak dibuat")
+	}
+	for _, cookie := range []*http.Cookie{aliceCookie, aliceCookie2} {
+		rec = doRequest(h, http.MethodGet, "/dashboard", nil, []*http.Cookie{cookie})
+		if rec.Code != http.StatusOK {
+			t.Fatalf("sesi user harus tetap valid: %d", rec.Code)
+		}
+	}
+
+	// Logout satu perangkat tidak mematikan sesi perangkat lain.
+	csrf := pageCSRF(t, h, "/dashboard", aliceCookie)
+	rec = doRequest(h, http.MethodPost, "/logout", url.Values{"csrf_token": {csrf}}, []*http.Cookie{aliceCookie})
+	if rec.Code != http.StatusSeeOther || rec.Header().Get("Location") != "/login" {
+		t.Fatalf("logout = %d %q", rec.Code, rec.Header().Get("Location"))
+	}
 	rec = doRequest(h, http.MethodGet, "/dashboard", nil, []*http.Cookie{aliceCookie})
+	if rec.Code != http.StatusSeeOther || rec.Header().Get("Location") != "/login" {
+		t.Fatalf("sesi yang logout harus tidak valid: %d", rec.Code)
+	}
+	rec = doRequest(h, http.MethodGet, "/dashboard", nil, []*http.Cookie{aliceCookie2})
 	if rec.Code != http.StatusOK {
-		t.Fatalf("sesi lama harus tetap valid: %d", rec.Code)
+		t.Fatalf("sesi perangkat lain harus tetap valid: %d", rec.Code)
 	}
 
 	adminCookie := loginAs(t, h, "admin", "password123")
 	rec = doRequest(h, http.MethodGet, "/admin/sessions", nil, []*http.Cookie{adminCookie})
-	body = rec.Body.String()
+	body := rec.Body.String()
 	if rec.Code != http.StatusOK || !strings.Contains(body, "Sesi Aktif") || !strings.Contains(body, "alice") || !strings.Contains(body, "192.0.2.1") {
 		t.Fatalf("admin sessions = %d %s", rec.Code, body)
 	}
@@ -61,20 +88,20 @@ func TestSingleActiveSessionAndAdminSessions(t *testing.T) {
 	if rec.Code != http.StatusOK || !strings.Contains(rec.Body.String(), "Sesi Aktif") {
 		t.Fatalf("detail user tidak menampilkan sesi: %d", rec.Code)
 	}
-	rec = doRequest(h, http.MethodGet, "/admin/sessions", nil, []*http.Cookie{aliceCookie})
+	rec = doRequest(h, http.MethodGet, "/admin/sessions", nil, []*http.Cookie{aliceCookie2})
 	if rec.Code != http.StatusForbidden {
 		t.Fatalf("user biasa akses sesi admin = %d", rec.Code)
 	}
 
-	// Paksa logout membebaskan akun.
-	csrf := pageCSRF(t, h, "/admin/sessions", adminCookie)
+	// Paksa logout menghapus semua sesi user.
+	csrf = pageCSRF(t, h, "/admin/sessions", adminCookie)
 	rec = doRequest(h, http.MethodPost, "/admin/sessions/logout", url.Values{
 		"csrf_token": {csrf}, "username": {"alice"},
 	}, []*http.Cookie{adminCookie})
 	if rec.Code != http.StatusSeeOther || rec.Header().Get("Location") != "/admin/sessions?revoked=1" {
 		t.Fatalf("paksa logout = %d %q", rec.Code, rec.Header().Get("Location"))
 	}
-	rec = doRequest(h, http.MethodGet, "/dashboard", nil, []*http.Cookie{aliceCookie})
+	rec = doRequest(h, http.MethodGet, "/dashboard", nil, []*http.Cookie{aliceCookie2})
 	if rec.Code != http.StatusSeeOther || rec.Header().Get("Location") != "/login" {
 		t.Fatalf("sesi lama harus tidak valid: %d", rec.Code)
 	}
@@ -82,10 +109,10 @@ func TestSingleActiveSessionAndAdminSessions(t *testing.T) {
 		t.Fatalf("login setelah paksa logout = %d %s", code, body)
 	}
 
-	// Admin boleh bypass: login kedua menggantikan sesi admin lama.
+	// Admin tetap satu sesi: login kedua menggantikan sesi admin lama.
 	rec = doRequest(h, http.MethodGet, "/login", nil, nil)
-	loginCSRF := extractCSRF(t, rec.Body.String())
-	csrfCookie := findCookie(rec.Result().Cookies(), csrfCookieName)
+	loginCSRF = extractCSRF(t, rec.Body.String())
+	csrfCookie = findCookie(rec.Result().Cookies(), csrfCookieName)
 	rec = doRequest(h, http.MethodPost, "/login", url.Values{
 		"csrf_token": {loginCSRF},
 		"username":   {"admin"},

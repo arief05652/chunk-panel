@@ -37,13 +37,13 @@ Always rebuild assets after editing `internal/web/src/*` or Tailwind classes in 
 - **Installer packages:** installer installs Composer to `/usr/local/bin/composer` with sha256 verification, `unzip`, `git`, PHP `bcmath`/`opcache`, and wraps discovered PHP CLI binaries at `/etc/hosting-panel/php-bin/<version>/php` for site/app commands.
 - **Systemd unit is duplicated** in `install.sh` (`install_unit`) and `internal/maintenance/update.go` (`writeUnit`). Change both together.
 - **Admin vs user routing:** admin is management-only and must stay blocked from `/sites`, `/apps`, `/files`, `/databases`, `/account`, `/api/usage` (`withUser`/`withAdmin`). Do not add hosting routes to admin nav.
-- **Sessions:** users are limited to one active session; admin login intentionally replaces the old admin session. Keep `sessions` unique index and behavior intact.
+- **Sessions:** regular users may have multiple active sessions at once; admin login intentionally replaces the old admin session. Do not add a unique index on `sessions.user_id`.
 - **Product invariants:** quota checks count combined sites+apps for `max_subdomains` and `cp_<user>_*` DB size in disk usage; deleting/disabling/uninstalling must keep cleaning OS users, home, apps, PHP configs, and `cp_*` DBs as implemented. Reserved subdomains `portofolio`/`wirelab` and existing DNS records must not be modified.
 - **Secrets:** `db.key` must remain `0600`; never print Cloudflare tokens, DB passwords, or private keys. `WHATSAPP_NUMBER` in production config is a placeholder until replaced.
 - **Framework/runtime tests:** `internal/web/frameworks_test.go` covers site framework presets, router deny/fallback, site actions/units, and app runtime changes; `internal/system/site_test.go` covers PHP wrapper/site command/unit generation.
 
 ## Releases
 
-- Version string appears in `install.sh`, `README.md`, `internal/web/templates/admin_update.html`, and `tests/installer_test.sh`; bump all together. Current release: `v0.10.6`.
+- Version string appears in `install.sh`, `README.md`, `internal/web/templates/admin_update.html`, and `tests/installer_test.sh`; bump all together. Current release: `v0.11.0`.
 - Pushing a `v*` tag runs `.github/workflows/release.yml`: tests, builds `linux-amd64`/`linux-arm64`, creates checksums and GitHub release. `just check` must pass before tagging.
 - Installer flags `--check`/`--dry-run` are read-only; `--upgrade` and uninstall touch the live system. Do not run destructive installer commands without explicit confirmation.

@@ -4,7 +4,7 @@ Panel hosting berbasis Go single binary untuk Linux. Mengelola user hosting, SFT
 
 Stack: **Gin** + `html/template` + **Tailwind CSS** + **Motion**. Asset CSS/JS di-build saat development/CI lalu di-embed ke binary.
 
-Rencana lengkap: [PLAN.md](PLAN.md). Status: [PROGRESS.md](PROGRESS.md). Release terbaru: `v0.10.6`.
+Rencana lengkap: [PLAN.md](PLAN.md). Status: [PROGRESS.md](PROGRESS.md). Release terbaru: `v0.11.0`.
 
 ## Tentang Panel Ini
 
@@ -12,7 +12,7 @@ Chunk Panel adalah panel hosting mandiri untuk server Linux yang dijalankan seba
 
 ### Fitur Utama
 
-- **Akun dan sesi**: login admin/user, session + CSRF, dan satu akun hanya boleh punya satu sesi aktif. Login baru ke akun user yang sedang dipakai ditolak sampai logout. Khusus admin, login baru otomatis menggantikan sesi admin lama. Admin punya halaman **Sesi Aktif** (`/admin/sessions`) dengan info IP, perangkat, waktu login, dan tombol paksa logout. CLI darurat: `sudo chunk-panel admin logout --username <user>`.
+- **Akun dan sesi**: login admin/user, session + CSRF. Akun user bisa login di beberapa perangkat sekaligus; logout di satu perangkat tidak mematikan sesi lain. Khusus admin, login baru otomatis menggantikan sesi admin lama. Admin punya halaman **Sesi Aktif** (`/admin/sessions`) dengan info IP, perangkat, waktu login, dan tombol paksa logout semua sesi user. CLI darurat: `sudo chunk-panel admin logout --username <user>`.
 - **Monitoring dan limit**: monitoring RAM/CPU/disk/tasks per user (auto-refresh 5 detik di dashboard, fallback cgroup v2). Admin bisa mengatur limit `TasksMax` per user (32–4096).
 - **Manajemen admin**: admin hanya mengelola user, kuota, monitoring, domain & situs (`/admin/sites`), sesi aktif (`/admin/sessions`), runtime (`/admin/runtimes`), dan update panel; fitur hosting hanya untuk role user.
 - **Freeze dan hapus user**: menonaktifkan user membekukan proses lewat `systemctl freeze hosting-<user>.slice`; web/SFTP/login ditolak, data tetap tersimpan. Mengaktifkan kembali menjalankan `systemctl thaw`. Menghapus user membersihkan total: semua database MariaDB `cp_<user>_*` + akun DB, unit app/PHP, slice, config, socket, home, OS user, sesi, dan record panel.
@@ -23,6 +23,8 @@ Chunk Panel adalah panel hosting mandiri untuk server Linux yang dijalankan seba
 - **Detail dan aksi situs**: halaman `/sites/detail?id=<id>` menyediakan **Composer Install** (`composer.json` di root situs), siapkan folder writable (Laravel `storage`/`bootstrap/cache`, CI4 `writable`, CI3 `application` cache/logs), aksi Laravel artisan (`key:generate`, `migrate`, `storage:link`, `optimize`, `optimize:clear`), kolom perintah PHP/framework generik, toggle queue worker dan scheduler, serta log. Semua aksi berjalan sebagai `web_<user>` lewat `systemd-run` (tanpa `runuser`), timeout 10 menit, status/log job disimpan di memori.
 - **Queue dan scheduler Laravel**: unit systemd per situs `hosting-queue-<user>-<label>.service` dan `hosting-scheduler-<user>-<label>.service` + `.timer`; dibersihkan saat situs atau user dihapus. Migrasi `006_site_framework.sql` menambah `framework`, `queue_enabled`, dan `scheduler_enabled` ke tabel `sites`.
 - **Kuota subdomain**: admin mengatur **Maks Subdomain** per user di detail user (0–50, default 5). Kuota berlaku gabungan untuk situs dan aplikasi. Pemakaian tampil di `/sites`, `/apps`, `/account`, dan daftar user admin.
+- **Ganti subdomain**: user bisa mengganti label subdomain situs di `/sites` dan aplikasi di `/apps`; admin juga bisa mengganti dari detail user (`/admin/users/<username>`). Folder situs/app dan unit systemd ikut dipindah; kuota subdomain tidak dihitung ulang.
+- **Limit bandwidth (khusus admin)**: admin mengatur **Limit Bandwidth (MB)** per user di detail user (0 = tanpa batas). Panel menghitung total byte masuk + keluar trafik situs/aplikasi user (tanpa periode/reset). Jika total melewati limit, daftar dan detail user admin menampilkan penanda **Lewat limit**; trafik tidak diblokir dan angka bandwidth tidak ditampilkan ke user.
 - **App Node/Python/PHP CLI/Custom**: `/apps` dengan port `30000–39999`, systemd unit per app, pilih runtime Node.js (versi via nvm), Python (versi via uv), PHP CLI (versi PHP), atau Custom/System (`custom`, tanpa versi; menjalankan executable/script/binary apa pun yang tersedia di server atau diupload), start/stop/restart/log, reverse proxy + WebSocket. Python memakai venv `.venv` per app; Node memakai `node_modules` per app. Tombol **Install Dependencies** memasang `requirements.txt` (Python), `package.json` (Node), atau `composer.json` (PHP) sebagai user app; runtime custom tidak punya tombol dependency. Perilaku Node/Python/static lama tetap sama.
 - **Runtime**: admin dapat install/hapus versi Node.js atau Python dan update tool uv/nvm langsung dari web (`/admin/runtimes`) dengan job background. Versi PHP tetap 8.2–8.5 saja; tidak ada UI admin untuk memasang bahasa baru/Ruby/Java/Go; runtime custom memakai tool yang sudah terpasang atau binary yang diupload.
 - **Database**: MariaDB di `/databases`: kuota per user dari admin, akun `cp_<username>`, database `cp_<username>_<label>`, dan phpMyAdmin login manual di `db.chunk.my.id` tanpa token auto-login. Pemakaian disk user menghitung file home + ukuran database `cp_<username>_*` (data + index), dan ikut masuk pengecekan kuota disk.
@@ -50,10 +52,10 @@ Belum tersedia: uji installer di VM fresh dan kuota disk level kernel. CodeIgnit
 
 Semua perintah install/update/uninstall dijalankan di server sebagai `root`/`sudo`.
 
-### Install v0.10.6
+### Install v0.11.0
 
 ```bash
-curl -fsSL -o install.sh https://raw.githubusercontent.com/arief05652/chunk-panel/v0.10.6/install.sh
+curl -fsSL -o install.sh https://raw.githubusercontent.com/arief05652/chunk-panel/v0.11.0/install.sh
 sudo bash install.sh --check
 sudo bash install.sh
 ```
@@ -88,7 +90,7 @@ Yang dilakukan installer:
 
 Opsi utama: `--check`, `--upgrade`, `--uninstall`, `--yes`, `--domain`, `--panel-host`, `--http-addr`, `--sftp-port`, `--version`, `--cf-api-token`, `--reconfigure-tunnel`, `--force-dns`, `--admin-user`, `--php/--no-php`, `--node/--no-node`, `--python/--no-python`, `--node-version`.
 
-Env: `CHUNK_PANEL_VERSION` (default `v0.10.6`), `CF_API_TOKEN`, `ADMIN_USERNAME`, `WHATSAPP_NUMBER`, `NODE_MAJOR`, `PHP_VERSIONS`, `NODE_VERSIONS`, `PYTHON_VERSIONS`, `CHUNK_PANEL_REPO`.
+Env: `CHUNK_PANEL_VERSION` (default `v0.11.0`), `CF_API_TOKEN`, `ADMIN_USERNAME`, `WHATSAPP_NUMBER`, `NODE_MAJOR`, `PHP_VERSIONS`, `NODE_VERSIONS`, `PYTHON_VERSIONS`, `CHUNK_PANEL_REPO`.
 
 ### Izin Token Cloudflare
 
@@ -145,7 +147,7 @@ Dari SSH:
 ```bash
 sudo chunk-panel update --check
 sudo chunk-panel update --yes
-sudo chunk-panel update --version v0.10.6 --yes
+sudo chunk-panel update --version v0.11.0 --yes
 sudo chunk-panel update --dry-run
 ```
 
@@ -491,7 +493,7 @@ Local run: set `DATA_DIR` dan `HOSTING_ROOT` ke folder yang bisa ditulis, atau p
 Butuh root + `useradd` + `systemctl`. Jalankan sebagai root di server, atau uji di VM Ubuntu/Debian.
 
 **Preflight installer gagal di cek systemd**
-Pastikan systemd PID 1 (`cat /proc/1/comm` = `systemd`) dan `/run/systemd/system` ada. Installer `v0.10.6` sudah memakai cek direktori yang benar.
+Pastikan systemd PID 1 (`cat /proc/1/comm` = `systemd`) dan `/run/systemd/system` ada. Installer `v0.11.0` sudah memakai cek direktori yang benar.
 
 **Tidak mau ketik token di command line**
 Jalankan `sudo bash install.sh` biasa, lalu paste token saat installer meminta. Input tidak ditampilkan dan tidak disimpan. Jangan taruh token di `.bashrc`.
@@ -532,8 +534,8 @@ Pastikan `requirements.txt` (Python) atau `package.json` (Node) ada di working d
 **App 502 atau tidak mau jalan**
 Cek `systemctl status hosting-app-<user>-<label>.service`, `journalctl -u hosting-app-<user>-<label>.service -n 100`, script `/etc/hosting-panel/apps/<user>/<label>.sh`, workdir, dan start command. Pastikan app listen di `HOST=127.0.0.1` dan `PORT` dari environment.
 
-**Akun terkunci karena sesi aktif di perangkat lain**
-Logout dari perangkat tersebut, atau admin membuka menu **Sesi Aktif** (`/admin/sessions`) lalu klik **Paksa Logout**. Jika admin sendiri terkunci, jalankan di server: `sudo chunk-panel admin logout --username <user>` atau reset password admin.
+**Sesi aktif di beberapa perangkat**
+Akun user boleh punya beberapa sesi aktif sekaligus. Untuk memaksa logout semua perangkat, admin membuka menu **Sesi Aktif** (`/admin/sessions`) lalu klik **Paksa Logout**, atau jalankan di server: `sudo chunk-panel admin logout --username <user>`. Login admin baru otomatis menggantikan sesi admin lama.
 
 **User nonaktif / freeze**
 User nonaktif tetap tercatat dan domainnya muncul di `/admin/sites` dengan status pemilik nonaktif. Proses dibekukan dengan `systemctl freeze hosting-<user>.slice`. Untuk mencairkan manual: `sudo systemctl thaw hosting-<user>.slice`.

@@ -98,6 +98,11 @@
         <span class="mt-1 block text-xs font-normal text-panel-muted">32–4096 proses.</span>
       </label>
       <label class="panel-label">
+        Limit Bandwidth (MB)
+        <input class="panel-input" type="number" name="bandwidth_limit_mb" value="{{.FormMaxBandwidth}}" min="0" max="10485760" required>
+        <span class="mt-1 block text-xs font-normal text-panel-muted">0 = tanpa batas. Hanya penanda admin, tidak memblokir.</span>
+      </label>
+      <label class="panel-label">
         RAM (MB)
         <input class="panel-input" type="number" name="ram_mb" value="{{.FormRAM}}" min="64" max="65536" required>
         <span class="mt-1 block text-xs font-normal text-panel-muted">64–65536 MB.</span>
@@ -138,6 +143,7 @@
             <th>Tasks</th>
             <th>Database</th>
             <th>Subdomain</th>
+            <th>Bandwidth</th>
             <th class="text-right">Aksi</th>
           </tr>
         </thead>
@@ -190,6 +196,11 @@
             <td data-label="Subdomain">
               <span class="panel-badge-slate">{{.SiteCount}} / {{.MaxSubdomains}}</span>
             </td>
+            <td data-label="Bandwidth">
+              <span class="font-medium text-panel-text">{{.Bandwidth.Total}}</span>
+              <div class="mt-1 text-xs text-panel-muted">{{if .Bandwidth.LimitMB}}/ {{.Bandwidth.LimitMB}} MB{{else}}Tanpa batas{{end}}</div>
+              {{if .Bandwidth.Over}}<span class="panel-badge-red mt-1">Lewat limit</span>{{end}}
+            </td>
             <td data-label="Aksi" class="text-right">
               <a class="panel-btn-secondary px-3 py-1.5" href="/admin/users/{{.Username}}">Detail</a>
               <div class="mt-1 text-xs text-panel-muted">{{.Usage.Status}}</div>
@@ -197,7 +208,7 @@
           </tr>
           {{else}}
           <tr>
-            <td class="py-8 text-center text-sm text-panel-muted" colspan="9">Belum ada user.</td>
+            <td class="py-8 text-center text-sm text-panel-muted" colspan="10">Belum ada user.</td>
           </tr>
           {{end}}
         </tbody>

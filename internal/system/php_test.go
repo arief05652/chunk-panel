@@ -29,11 +29,18 @@ func TestApplyPHPWritesConfigUnitAndSystemd(t *testing.T) {
 		t.Fatal(err)
 	}
 	unit := string(unitData)
+	if strings.Contains(unit, "RuntimeDirectory=hosting-php") {
+		t.Errorf("unit PHP tidak boleh memakai RuntimeDirectory bersama:\n%s", unit)
+	}
+	if info, err := os.Stat(m.phpRunDir); err != nil || info.Mode().Perm() != 0o755 {
+		t.Fatalf("mode direktori socket PHP = %v, %v; mau 0755", info, err)
+	}
 	for _, want := range []string{
 		"User=web_alice",
 		"Group=web_alice",
 		"Slice=hosting-alice.slice",
 		"ExecStart=/usr/sbin/php-fpm8.3 --nodaemonize --fpm-config " + filepath.ToSlash(m.configDir) + "/php/alice/8.3/php-fpm.conf -c " + filepath.ToSlash(m.configDir) + "/php/alice/8.3/php.ini",
+		"ExecStartPre=+/usr/bin/install -d -m 0750 -o web_alice -g web_alice " + filepath.Join(m.phpRunDir, "alice"),
 		"ExecReload=/bin/kill -USR2 $MAINPID",
 		"Restart=on-failure",
 		"NoNewPrivileges=true",
@@ -57,7 +64,7 @@ func TestApplyPHPWritesConfigUnitAndSystemd(t *testing.T) {
 	for _, want := range []string{
 		"user = web_alice",
 		"group = web_alice",
-		"listen = " + filepath.Join(m.phpRunDir, "alice-8.3.sock"),
+		"listen = " + filepath.Join(m.phpRunDir, "alice", "8.3.sock"),
 		"pm = ondemand",
 		"chdir = " + filepath.Join(root, "alice"),
 		"php_admin_value[open_basedir] = " + filepath.Join(root, "alice") + ":/tmp",
@@ -95,6 +102,8 @@ func TestApplyPHPWritesConfigUnitAndSystemd(t *testing.T) {
 	joined := strings.Join(runner.calls, "\n")
 	for _, want := range []string{
 		"install -d -m 0700 -o web_alice -g web_alice " + filepath.Join(root, "alice", ".php-tmp"),
+		"install -d -m 0750 -o web_alice -g web_alice " + filepath.Join(m.phpRunDir, "alice"),
+		"chown root:root " + m.phpRunDir,
 		"systemctl daemon-reload",
 		"systemctl enable --now hosting-php-alice-8.3.service",
 		"systemctl reload-or-restart hosting-php-alice-8.3.service",
@@ -172,10 +181,10 @@ func TestApplyPHPDefaultsHighestVersion(t *testing.T) {
 	if _, err := os.Stat(filepath.Join(m.configDir, "php", "alice", "8.5", "php-fpm.conf")); err != nil {
 		t.Fatalf("config versi tertinggi tidak dibuat: %v", err)
 	}
-	if got := PHPSocketPath("alice", "8.5"); got != filepath.Join("/run/hosting-php", "alice-8.5.sock") {
+	if got := PHPSocketPath("alice", "8.5"); got != filepath.Join("/run/hosting-php", "alice", "8.5.sock") {
 		t.Fatalf("socket versi = %q", got)
 	}
-	if got := PHPSocketPath("alice"); got != filepath.Join("/run/hosting-php", "alice.sock") {
+	if got := PHPSocketPath("alice"); got != filepath.Join("/run/hosting-php", "alice", "default.sock") {
 		t.Fatalf("socket legacy = %q", got)
 	}
 }

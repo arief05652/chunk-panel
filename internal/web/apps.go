@@ -132,6 +132,8 @@ func (s *Server) handleApps(c *gin.Context, user store.User, sess store.Session)
 		notice = "Aplikasi berhasil dibuat dan dijalankan."
 	case "deleted":
 		notice = "Aplikasi dihapus. File working directory tetap disimpan."
+	case "renamed":
+		notice = "Subdomain aplikasi berhasil diganti."
 	}
 	if c.Query("started") == "1" {
 		notice = "Aplikasi dijalankan."

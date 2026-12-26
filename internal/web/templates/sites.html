@@ -85,6 +85,12 @@
             <td data-label="Aksi" class="text-right">
               <div class="flex flex-wrap items-center justify-end gap-2">
                 <a class="panel-btn-secondary px-3 py-1.5" href="/sites/detail?id={{.ID}}">Kelola</a>
+                <form method="post" action="/sites/rename" class="inline-flex items-center gap-1" data-confirm="Ganti subdomain {{.Hostname}}?">
+                  <input type="hidden" name="csrf_token" value="{{$.CSRF}}">
+                  <input type="hidden" name="id" value="{{.ID}}">
+                  <input class="panel-input w-28 px-2 py-1 text-xs" type="text" name="label" placeholder="subdomain baru" autocomplete="off" maxlength="30" required>
+                  <button class="panel-btn-secondary px-3 py-1.5" type="submit">Ganti</button>
+                </form>
                 <form method="post" action="/sites/delete" class="inline-flex" data-confirm="Hapus situs {{.Hostname}} beserta seluruh foldernya?">
                   <input type="hidden" name="csrf_token" value="{{$.CSRF}}">
                   <input type="hidden" name="id" value="{{.ID}}">

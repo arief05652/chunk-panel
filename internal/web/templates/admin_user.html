@@ -8,6 +8,7 @@
         <span class="panel-badge-slate capitalize">{{.Target.Role}}</span>
         {{if .Target.Disabled}}<span class="panel-badge-red">Nonaktif</span>{{else}}<span class="panel-badge-green">Aktif</span>{{end}}
         {{if .TargetSession}}<span class="panel-badge-blue">Sedang login</span>{{end}}
+        {{if .TargetBandwidth.Over}}<span class="panel-badge-red">Traffic lewat limit</span>{{end}}
       </div>
       <p class="mt-1 text-sm text-panel-muted">Dibuat {{.Target.CreatedAt}}</p>
     </div>
@@ -140,6 +141,11 @@
           <input class="panel-input" type="number" name="max_tasks" value="{{.Target.MaxTasks}}" min="32" max="4096" required>
           <span class="mt-1 block text-xs font-normal text-panel-muted">32–4096 proses (systemd TasksMax).</span>
         </label>
+        <label class="panel-label">
+          Limit Bandwidth (MB)
+          <input class="panel-input" type="number" name="bandwidth_limit_mb" value="{{.Target.BandwidthLimitMB}}" min="0" max="10485760" required>
+          <span class="mt-1 block text-xs font-normal text-panel-muted">Total traffic {{.TargetBandwidth.Total}} (masuk {{.TargetBandwidth.In}}, keluar {{.TargetBandwidth.Out}}). 0 = tanpa batas.</span>
+        </label>
         <div class="sm:col-span-2">
           <button class="panel-btn-primary" type="submit">Simpan Limit</button>
         </div>
@@ -190,7 +196,17 @@
               {{if .RuntimeLabel}}<div class="mt-1 text-xs text-panel-muted">{{.RuntimeLabel}}</div>{{end}}
             </td>
             <td data-label="Status"><span class="panel-badge {{if .Running}}panel-badge-green{{else if eq .StatusLabel "Aktif"}}panel-badge-green{{else}}panel-badge-slate{{end}}">{{.StatusLabel}}</span></td>
-            <td data-label="Aksi" class="text-right"><a class="panel-btn-secondary px-3 py-1.5" href="{{.URL}}" target="_blank" rel="noopener">Buka</a></td>
+            <td data-label="Aksi" class="text-right">
+              <div class="flex flex-wrap items-center justify-end gap-2">
+                <a class="panel-btn-secondary px-3 py-1.5" href="{{.URL}}" target="_blank" rel="noopener">Buka</a>
+                <form method="post" action="/admin/users/{{$.Target.Username}}/sites/rename" class="inline-flex items-center gap-1" data-confirm="Ganti subdomain {{.Hostname}}?">
+                  <input type="hidden" name="csrf_token" value="{{$.CSRF}}">
+                  <input type="hidden" name="id" value="{{.ID}}">
+                  <input class="panel-input w-28 px-2 py-1 text-xs" type="text" name="label" placeholder="subdomain baru" autocomplete="off" maxlength="30" required>
+                  <button class="panel-btn-secondary px-3 py-1.5" type="submit">Ganti</button>
+                </form>
+              </div>
+            </td>
           </tr>
           {{else}}
           <tr>
@@ -218,7 +234,7 @@
   <section class="panel-card p-4 sm:p-6">
     <h2 class="text-lg font-semibold text-panel-text">Sesi Aktif</h2>
     {{if .TargetSession}}
-    <p class="mt-1 text-sm text-panel-muted">Akun ini sedang login. Login baru akan ditolak sampai sesi ini logout.</p>
+    <p class="mt-1 text-sm text-panel-muted">Sesi terbaru akun ini. Akun user bisa punya beberapa sesi aktif sekaligus.</p>
     <dl class="mt-4 grid grid-cols-1 gap-3 text-sm sm:grid-cols-2 lg:grid-cols-4">
       <div class="rounded-lg border border-panel-border bg-panel-subtle p-4">
         <dt class="text-panel-muted">Perangkat</dt>
@@ -240,7 +256,7 @@
     <form method="post" action="/admin/sessions/logout" class="mt-4" data-confirm="Paksa logout sesi {{.Target.Username}}?">
       <input type="hidden" name="csrf_token" value="{{.CSRF}}">
       <input type="hidden" name="username" value="{{.Target.Username}}">
-      <button class="panel-btn-danger" type="submit">Paksa Logout</button>
+      <button class="panel-btn-danger" type="submit">Paksa Logout Semua Sesi</button>
     </form>
     {{else}}
     <p class="mt-1 text-sm text-panel-muted">Tidak ada sesi aktif untuk akun ini.</p>

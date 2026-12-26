@@ -1,0 +1,6 @@
+ALTER TABLE users ADD COLUMN bandwidth_limit_mb INTEGER NOT NULL DEFAULT 0;
+CREATE TABLE bandwidth_usage (
+    user_id INTEGER PRIMARY KEY REFERENCES users(id) ON DELETE CASCADE,
+    bytes_in INTEGER NOT NULL DEFAULT 0,
+    bytes_out INTEGER NOT NULL DEFAULT 0
+);

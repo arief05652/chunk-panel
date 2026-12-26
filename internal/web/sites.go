@@ -42,6 +42,8 @@ func (s *Server) handleSites(c *gin.Context, user store.User, sess store.Session
 		notice = "Situs berhasil dibuat."
 	case "deleted":
 		notice = "Situs dihapus."
+	case "renamed":
+		notice = "Subdomain berhasil diganti."
 	}
 	s.renderSites(c, user, sess, http.StatusOK, "", "", "static", "", "static", "", notice)
 }
@@ -374,6 +376,11 @@ func (s *Server) serveSite(w http.ResponseWriter, r *http.Request, label string)
 		http.Error(w, "Situs sedang dihentikan.", http.StatusServiceUnavailable)
 		return
 	}
+	in := &countingReader{r: r.Body}
+	r.Body = in
+	out := &trafficWriter{ResponseWriter: w}
+	w = out
+	defer func() { s.recordSiteTraffic(site.UserID, in.n, out.written) }()
 	if site.Type == "app" {
 		s.serveAppSite(w, r, site)
 		return

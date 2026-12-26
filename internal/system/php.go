@@ -23,18 +23,24 @@ func PHPSocketPath(username string, version ...string) string {
 	return phpSocketPathIn("/run/hosting-php", username, ver)
 }
 
-func phpSocketPathIn(runDir, username, version string) string {
+// phpUserRunDir adalah folder socket per user (0750) agar user lain tidak bisa menanam socket.
+func phpUserRunDir(runDir, username string) string {
+	return filepath.Join(runDir, username)
+}
+
+func phpRunName(version string) string {
 	if version == "" {
-		return filepath.Join(runDir, username+".sock")
+		return "default"
 	}
-	return filepath.Join(runDir, username+"-"+version+".sock")
+	return version
+}
+
+func phpSocketPathIn(runDir, username, version string) string {
+	return filepath.Join(phpUserRunDir(runDir, username), phpRunName(version)+".sock")
 }
 
 func phpPIDPathIn(runDir, username, version string) string {
-	if version == "" {
-		return filepath.Join(runDir, username+".pid")
-	}
-	return filepath.Join(runDir, username+"-"+version+".pid")
+	return filepath.Join(phpUserRunDir(runDir, username), phpRunName(version)+".pid")
 }
 
 func (m *Manager) phpSocketPath(username, version string) string {
@@ -117,12 +123,21 @@ func (m *Manager) ApplyPHP(ctx context.Context, username string, ramMB int, vers
 	if err := os.MkdirAll(m.unitDir, 0o755); err != nil {
 		return fmt.Errorf("buat direktori unit: %w", err)
 	}
-	if err := os.MkdirAll(m.phpRunDir, 0o1777); err != nil {
+	if err := os.MkdirAll(m.phpRunDir, 0o755); err != nil {
 		return fmt.Errorf("buat direktori socket PHP: %w", err)
 	}
-	_ = os.Chmod(m.phpRunDir, 0o1777)
+	if err := os.Chmod(m.phpRunDir, 0o755); err != nil {
+		return fmt.Errorf("atur izin direktori socket PHP: %w", err)
+	}
+	if _, err := m.runner.Run(ctx, "chown", "root:root", m.phpRunDir); err != nil {
+		return fmt.Errorf("atur pemilik direktori socket PHP: %w", err)
+	}
 	home := m.HomeDir(username)
 	osName := OSUsername(username)
+	userRunDir := phpUserRunDir(m.phpRunDir, username)
+	if _, err := m.runner.Run(ctx, "install", "-d", "-m", "0750", "-o", osName, "-g", osName, userRunDir); err != nil {
+		return fmt.Errorf("siapkan direktori socket PHP %s: %w", username, err)
+	}
 	for _, sub := range []string{".php-tmp", ".php-logs"} {
 		if _, err := m.runner.Run(ctx, "install", "-d", "-m", "0700", "-o", osName, "-g", osName, filepath.Join(home, sub)); err != nil {
 			return fmt.Errorf("siapkan folder PHP %s: %w", username, err)
@@ -216,9 +231,7 @@ Type=simple
 User=%s
 Group=%s
 Slice=%s
-RuntimeDirectory=%s
-RuntimeDirectoryMode=1777
-RuntimeDirectoryPreserve=yes
+ExecStartPre=+/usr/bin/install -d -m 0750 -o %s -g %s %s
 ExecStart=%s --nodaemonize --fpm-config %s -c %s
 ExecReload=/bin/kill -USR2 $MAINPID
 Restart=on-failure
@@ -242,7 +255,7 @@ UMask=0027
 
 [Install]
 WantedBy=multi-user.target
-`, username, resolvedVersion, osName, osName, SliceName(username), filepath.Base(m.phpRunDir),
+`, username, resolvedVersion, osName, osName, SliceName(username), osName, osName, systemdEscape(userRunDir),
 		binary, filepath.ToSlash(fpmConfPath), filepath.ToSlash(phpIniPath))
 	unitPath := filepath.Join(m.unitDir, PHPUnitName(username, resolvedVersion))
 	if err := writeFileAtomic(unitPath, []byte(unit), 0o644); err != nil {
@@ -310,6 +323,7 @@ func (m *Manager) DisablePHPVersion(ctx context.Context, username, version strin
 		_ = os.Remove(m.phpSocketPath(username, ""))
 		_ = os.Remove(phpPIDPathIn(m.phpRunDir, username, ""))
 	}
+	_ = os.Remove(phpUserRunDir(m.phpRunDir, username))
 	return nil
 }
 
@@ -340,6 +354,7 @@ func (m *Manager) DisablePHP(ctx context.Context, username string) error {
 			_ = os.Remove(path)
 		}
 	}
+	_ = os.RemoveAll(phpUserRunDir(m.phpRunDir, username))
 	if removed {
 		if _, err := m.runner.Run(ctx, "systemctl", "daemon-reload"); err != nil {
 			return fmt.Errorf("systemctl daemon-reload: %w", err)

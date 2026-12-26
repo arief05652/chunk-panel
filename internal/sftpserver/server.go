@@ -101,55 +101,49 @@ func newLoginLimiter(max int, window time.Duration) *loginLimiter {
 	}
 }
 
-func (l *loginLimiter) keys(ip, username string) [2]string {
-	return [2]string{"ip:" + ip, "user:" + username}
+func (l *loginLimiter) key(ip, username string) string {
+	return ip + "|" + username
 }
 
 func (l *loginLimiter) Allow(ip, username string) bool {
 	l.mu.Lock()
 	defer l.mu.Unlock()
-	now := l.now()
-	for _, key := range l.keys(ip, username) {
-		entry := l.entries[key]
-		if entry == nil {
-			continue
-		}
-		if !now.Before(entry.resetAt) {
-			delete(l.entries, key)
-			continue
-		}
-		if entry.count >= l.max {
-			return false
-		}
+	key := l.key(ip, username)
+	entry := l.entries[key]
+	if entry == nil {
+		return true
 	}
-	return true
+	if !l.now().Before(entry.resetAt) {
+		delete(l.entries, key)
+		return true
+	}
+	return entry.count < l.max
 }
 
 func (l *loginLimiter) Fail(ip, username string) {
 	l.mu.Lock()
 	defer l.mu.Unlock()
 	now := l.now()
-	for _, key := range l.keys(ip, username) {
-		entry := l.entries[key]
-		if entry == nil || !now.Before(entry.resetAt) {
-			entry = &loginEntry{resetAt: now.Add(l.window)}
-			l.entries[key] = entry
-		}
-		entry.count++
+	key := l.key(ip, username)
+	entry := l.entries[key]
+	if entry == nil || !now.Before(entry.resetAt) {
+		entry = &loginEntry{resetAt: now.Add(l.window)}
+		l.entries[key] = entry
 	}
+	entry.count++
 	if len(l.entries) > 4096 {
-		for key, entry := range l.entries {
-			if !now.Before(entry.resetAt) {
-				delete(l.entries, key)
+		for k, e := range l.entries {
+			if !now.Before(e.resetAt) {
+				delete(l.entries, k)
 			}
 		}
 	}
 }
 
-func (l *loginLimiter) Success(_ string, username string) {
+func (l *loginLimiter) Success(ip, username string) {
 	l.mu.Lock()
 	defer l.mu.Unlock()
-	delete(l.entries, "user:"+username)
+	delete(l.entries, l.key(ip, username))
 }
 
 type Server struct {
@@ -204,7 +198,13 @@ func (s *Server) authenticate(conn ssh.ConnMetadata, password []byte) (*ssh.Perm
 	ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
 	defer cancel()
 	user, err := s.store.UserByUsername(ctx, username)
-	if err != nil || !auth.CheckPassword(user.PasswordHash, string(password)) || user.Disabled {
+	if err != nil {
+		auth.DummyCheckPassword(string(password))
+		s.limiter.Fail(ip, username)
+		return nil, errors.New("autentikasi gagal")
+	}
+	passwordOK := auth.CheckPassword(user.PasswordHash, string(password))
+	if !passwordOK || user.Disabled {
 		s.limiter.Fail(ip, username)
 		return nil, errors.New("autentikasi gagal")
 	}

@@ -112,7 +112,9 @@ func runServe(args []string) error {
 		owner = func(string) (int, int, error) { return os.Getuid(), os.Getgid(), nil }
 	}
 	fm := files.NewManager(cfg.HostingRoot, owner)
-	srv, err := web.NewWithFiles(cfg, st, system.NewManager(cfg.HostingRoot, nil), fm)
+	manager := system.NewManager(cfg.HostingRoot, nil)
+	reapplyPHPSites(context.Background(), st, manager)
+	srv, err := web.NewWithFiles(cfg, st, manager, fm)
 	if err != nil {
 		return err
 	}
@@ -170,6 +172,35 @@ func runServe(args []string) error {
 		ctx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
 		defer cancel()
 		return httpServer.Shutdown(ctx)
+	}
+}
+
+// reapplyPHPSites menulis ulang config/unit PHP-FPM situs yang ada saat panel start,
+// sehingga perubahan layout socket dan unit langsung berlaku setelah upgrade.
+func reapplyPHPSites(ctx context.Context, st *store.Store, manager *system.Manager) {
+	sites, err := st.ListAllSites(ctx)
+	if err != nil {
+		log.Printf("reapply PHP: %v", err)
+		return
+	}
+	seen := map[string]bool{}
+	for _, site := range sites {
+		if site.Type != "php" || site.PHPVersion == "" || site.OwnerDisabled {
+			continue
+		}
+		key := site.Username + "|" + site.PHPVersion
+		if seen[key] {
+			continue
+		}
+		seen[key] = true
+		user, err := st.UserByUsername(ctx, site.Username)
+		if err != nil {
+			log.Printf("reapply PHP %s: %v", site.Username, err)
+			continue
+		}
+		if err := manager.ApplyPHP(ctx, site.Username, user.RAMMB, site.PHPVersion); err != nil {
+			log.Printf("reapply PHP %s %s: %v", site.Username, site.PHPVersion, err)
+		}
 	}
 }
 

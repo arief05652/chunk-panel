@@ -372,18 +372,15 @@ func TestLoginLimiterPerIPAndUsername(t *testing.T) {
 	if l.Allow("1.1.1.1", "alice") {
 		t.Fatal("harus terblokir untuk IP+username")
 	}
-	if l.Allow("2.2.2.2", "alice") {
-		t.Fatal("username sama dari IP lain harus terblokir")
-	}
-	if l.Allow("1.1.1.1", "bob") {
-		t.Fatal("IP sama dengan username lain harus terblokir")
-	}
-	if !l.Allow("2.2.2.2", "bob") {
-		t.Fatal("IP dan username berbeda harus allow")
-	}
-	l.Success("2.2.2.2", "alice")
 	if !l.Allow("2.2.2.2", "alice") {
-		t.Fatal("username sukses harus reset blokir username")
+		t.Fatal("username sama dari IP lain tidak boleh ikut terblokir")
+	}
+	if !l.Allow("1.1.1.1", "bob") {
+		t.Fatal("IP sama dengan username lain tidak boleh ikut terblokir")
+	}
+	l.Success("1.1.1.1", "alice")
+	if !l.Allow("1.1.1.1", "alice") {
+		t.Fatal("login sukses harus reset blokir IP+username")
 	}
 }
 

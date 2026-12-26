@@ -414,6 +414,7 @@ func (m *Manager) RemoveUser(ctx context.Context, username string) error {
 			_ = os.Remove(path)
 		}
 	}
+	_ = os.RemoveAll(phpUserRunDir(m.phpRunDir, username))
 	if _, err := m.runner.Run(ctx, "id", "-u", osName); err == nil {
 		if _, err := m.runner.Run(ctx, "userdel", osName); err != nil {
 			return fmt.Errorf("hapus OS user %s: %w", osName, err)
